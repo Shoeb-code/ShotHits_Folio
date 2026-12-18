@@ -8,10 +8,12 @@ import { GameCard } from './GameCard';
 
 export function GameRail({
   title,
+  subtitle,
   href,
   games,
 }: {
   title: string;
+  subtitle?: string;
   href?: string;
   games: GameRegistryEntry[];
 }) {
@@ -25,24 +27,28 @@ export function GameRail({
 
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">{title}</h2>
-          {href && (
-            <Link
-              href={href}
-              className="text-xs font-medium text-indigo-400 hover:text-indigo-300 transition-colors"
-            >
-              View all →
-            </Link>
-          )}
+      <div className="flex items-end justify-between gap-4">
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-3">
+            <h2 className="text-xl sm:text-2xl font-extrabold text-[#1E1B4B] tracking-tight">{title}</h2>
+            {href && (
+              <Link
+                href={href}
+                className="text-xs font-bold text-violet-600 hover:text-violet-700 bg-violet-50 hover:bg-violet-100 px-3 py-1 rounded-full transition-colors"
+              >
+                View all →
+              </Link>
+            )}
+          </div>
+          {subtitle && <p className="text-sm text-slate-500">{subtitle}</p>}
         </div>
-        <div className="hidden sm:flex items-center gap-1.5">
+
+        <div className="hidden sm:flex items-center gap-2">
           <button
             type="button"
             onClick={() => scrollByAmount(-1)}
             aria-label={`Scroll ${title} left`}
-            className="w-8 h-8 rounded-lg bg-[#121621] border border-white/10 flex items-center justify-center text-slate-300 hover:text-white hover:border-white/20 cursor-pointer"
+            className="w-9 h-9 rounded-full bg-white border border-[#E3DCFA] flex items-center justify-center text-slate-600 hover:text-violet-700 hover:border-violet-300 shadow-sm cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -50,7 +56,7 @@ export function GameRail({
             type="button"
             onClick={() => scrollByAmount(1)}
             aria-label={`Scroll ${title} right`}
-            className="w-8 h-8 rounded-lg bg-[#121621] border border-white/10 flex items-center justify-center text-slate-300 hover:text-white hover:border-white/20 cursor-pointer"
+            className="w-9 h-9 rounded-full bg-white border border-[#E3DCFA] flex items-center justify-center text-slate-600 hover:text-violet-700 hover:border-violet-300 shadow-sm cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>

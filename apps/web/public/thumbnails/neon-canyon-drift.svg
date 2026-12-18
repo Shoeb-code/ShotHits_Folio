@@ -1,8 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
-  <rect width="800" height="450" fill="#140D1B"/>
-  <circle cx="580" cy="140" r="140" fill="#F59E0B" opacity="0.14"/>
-  <path d="M100 450 Q380 280 510 150 L620 150 Q480 300 720 450 Z" fill="#1F192E"/>
-  <path d="M350 320 L405 268 L478 268 L525 320 Z" fill="#F59E0B"/>
-  <text x="48" y="64" fill="#FCD34D" font-family="system-ui, sans-serif" font-size="16" font-weight="700" letter-spacing="3">3D TIME ATTACK</text>
-  <text x="48" y="102" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="34" font-weight="800">NEON CANYON DRIFT</text>
+  <defs>
+    <linearGradient id="canyonBg" x1="0" y1="0" x2="800" y2="450" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDBA74"/>
+      <stop offset="100%" stop-color="#FB7185"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="450" fill="url(#canyonBg)"/>
+  <circle cx="610" cy="115" r="68" fill="#FEF08A"/>
+  <path d="M0 290 Q240 220 420 265 Q640 310 800 245 V450 H0 Z" fill="#F59E0B"/>
+  <path d="M110 450 Q380 280 510 165 L615 165 Q480 310 715 450 Z" fill="#334155"/>
+  <rect x="360" y="280" width="120" height="58" rx="16" fill="#FFFFFF"/>
+  <rect x="382" y="262" width="76" height="28" rx="10" fill="#38BDF8"/>
+  <text x="42" y="64" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="18" font-weight="800" letter-spacing="2">DRIFT CHALLENGE</text>
 </svg>

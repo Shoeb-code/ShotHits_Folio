@@ -33,8 +33,8 @@ export default async function CategoryPage({
             href={`/category/${c.slug}`}
             className={`px-3.5 py-1.5 rounded-full text-xs font-medium border shrink-0 transition-colors ${
               c.slug === slug
-                ? 'bg-indigo-500 text-white border-indigo-400'
-                : 'bg-[#121621] text-slate-300 border-white/[0.08] hover:text-white'
+                ? 'bg-violet-600 text-white border-violet-500'
+                : 'bg-white text-slate-600 border-[#E7E1FA] hover:text-violet-700'
             }`}
           >
             {c.name}
@@ -42,18 +42,18 @@ export default async function CategoryPage({
         ))}
       </div>
 
-      <div className="rounded-3xl bg-gradient-to-r from-[#141928] to-[#111521] border border-white/[0.08] p-7 space-y-2">
-        <span className="text-xs font-semibold uppercase tracking-widest text-indigo-400">
+      <div className="rounded-3xl bg-gradient-to-r from-[#EEF6FF] via-[#F4F0FF] to-[#FFF6EE] border border-[#E7E1FA] p-7 space-y-2">
+        <span className="text-xs font-bold uppercase tracking-widest text-violet-600">
           Category Collection
         </span>
-        <h1 className="text-3xl font-extrabold text-white">{category.name}</h1>
-        <p className="text-sm text-slate-400 max-w-2xl">{category.description}</p>
+        <h1 className="text-3xl font-black text-[#1E1B4B]">{category.name}</h1>
+        <p className="text-sm text-slate-600 max-w-2xl">{category.description}</p>
       </div>
 
       {filteredGames.length === 0 ? (
-        <div className="rounded-2xl bg-[#121621] border border-white/[0.08] p-12 text-center text-slate-400">
+        <div className="rounded-3xl bg-white border border-[#E7E1FA] p-12 text-center text-slate-500">
           No published games in this category yet. Check back soon or explore{' '}
-          <Link href="/games" className="text-indigo-400 underline">
+          <Link href="/games" className="text-violet-600 font-semibold underline">
             all games
           </Link>
           .

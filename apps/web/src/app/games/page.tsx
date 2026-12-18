@@ -62,8 +62,8 @@ function GamesDiscoveryContent() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-3xl font-extrabold text-white tracking-tight">Discover Games</h1>
-          <p className="text-sm text-slate-400">
+          <h1 className="text-3xl font-extrabold text-[#1E1B4B] tracking-tight">Discover Games</h1>
+          <p className="text-sm text-slate-600">
             Filter instant 3D Babylon.js titles, real-time Colyseus multiplayer arenas, and HTML5 classics.
           </p>
         </div>
@@ -73,7 +73,7 @@ function GamesDiscoveryContent() {
       </div>
 
       {/* Filter Toolbar */}
-      <div className="rounded-2xl bg-[#121621] border border-white/[0.08] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-center">
+      <div className="rounded-3xl bg-white border border-[#E7E1FA] shadow-sm p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-center">
         <div className="relative lg:col-span-2">
           <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <Input
@@ -94,7 +94,7 @@ function GamesDiscoveryContent() {
             setPage(1);
           }}
           aria-label="Filter by category"
-          className="h-10 px-3 rounded-xl bg-[#0D111A] border border-white/10 text-sm text-slate-200 focus:outline-none focus:border-indigo-400/60"
+          className="h-11 px-3 rounded-2xl bg-[#F8F6FF] border border-[#DFD8F7] text-sm text-[#1E1B4B] focus:outline-none focus:border-violet-400"
         >
           <option value="all">All Categories</option>
           {(categoriesQuery.data?.categories ?? []).map((cat) => (
@@ -112,7 +112,7 @@ function GamesDiscoveryContent() {
               setPage(1);
             }}
             aria-label="Filter by player mode"
-            className="flex-1 h-10 px-2.5 rounded-xl bg-[#0D111A] border border-white/10 text-sm text-slate-200"
+            className="flex-1 h-11 px-2.5 rounded-2xl bg-[#F8F6FF] border border-[#DFD8F7] text-sm text-[#1E1B4B]"
           >
             <option value="all">All Modes</option>
             <option value="singleplayer">Single-Player</option>
@@ -126,7 +126,7 @@ function GamesDiscoveryContent() {
               setPage(1);
             }}
             aria-label="Filter by dimension"
-            className="w-24 h-10 px-2.5 rounded-xl bg-[#0D111A] border border-white/10 text-sm text-slate-200"
+            className="w-24 h-11 px-2.5 rounded-2xl bg-[#F8F6FF] border border-[#DFD8F7] text-sm text-[#1E1B4B]"
           >
             <option value="all">2D/3D</option>
             <option value="3d">3D</option>
@@ -141,7 +141,7 @@ function GamesDiscoveryContent() {
             setPage(1);
           }}
           aria-label="Sort games"
-          className="h-10 px-3 rounded-xl bg-[#0D111A] border border-white/10 text-sm text-slate-200"
+          className="h-11 px-3 rounded-2xl bg-[#F8F6FF] border border-[#DFD8F7] text-sm text-[#1E1B4B]"
         >
           <option value="popular">Sort: Popular</option>
           <option value="most_played">Sort: Most Played</option>
@@ -154,14 +154,14 @@ function GamesDiscoveryContent() {
       {gamesQuery.isLoading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="h-64 rounded-2xl bg-[#121621] animate-pulse border border-white/5" />
+            <div key={i} className="h-64 rounded-3xl bg-white/70 animate-pulse border border-[#E7E1FA]" />
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-2xl bg-[#121621] border border-white/[0.08] p-12 text-center space-y-3">
-          <SlidersHorizontal className="w-8 h-8 text-slate-500 mx-auto" />
-          <h3 className="text-lg font-semibold text-white">No matching games found</h3>
-          <p className="text-sm text-slate-400">Try clearing filters or searching another genre.</p>
+        <div className="rounded-3xl bg-white border border-[#E7E1FA] p-12 text-center space-y-3">
+          <SlidersHorizontal className="w-8 h-8 text-violet-400 mx-auto" />
+          <h3 className="text-lg font-bold text-[#1E1B4B]">No matching games found</h3>
+          <p className="text-sm text-slate-500">Try clearing filters or searching another genre.</p>
           <Button
             variant="secondary"
             onClick={() => {

@@ -36,8 +36,8 @@ export default function LeaderboardsPage() {
             <Trophy className="w-4 h-4" />
             Competitive Rankings
           </div>
-          <h1 className="text-3xl font-extrabold text-white tracking-tight">Leaderboards</h1>
-          <p className="text-sm text-slate-400">
+          <h1 className="text-3xl font-black text-[#1E1B4B] tracking-tight">Leaderboards</h1>
+          <p className="text-sm text-slate-600">
             Verified scores recorded from authoritative Colyseus matches and tracked game sessions.
           </p>
         </div>
@@ -59,7 +59,7 @@ export default function LeaderboardsPage() {
             value={gameSlug}
             onChange={(e) => setGameSlug(e.target.value)}
             aria-label="Filter leaderboard by game"
-            className="h-8 px-3 rounded-lg bg-[#121621] border border-white/10 text-xs text-slate-200"
+            className="h-9 px-3 rounded-full bg-white border border-[#DFD8F7] text-xs font-medium text-[#1E1B4B]"
           >
             <option value="all">All Games</option>
             {(gamesQuery.data?.items ?? []).map((g) => (
@@ -74,7 +74,7 @@ export default function LeaderboardsPage() {
       <SurfaceCard className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="bg-[#0D111A] text-xs uppercase text-slate-400 border-b border-white/[0.08]">
+            <thead className="bg-[#F5F2FF] text-xs uppercase text-slate-500 border-b border-[#E7E1FA]">
               <tr>
                 <th className="py-3.5 px-5">Rank</th>
                 <th className="py-3.5 px-5">Player</th>
@@ -84,13 +84,13 @@ export default function LeaderboardsPage() {
                 <th className="py-3.5 px-5 text-right">Score</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.06]">
+            <tbody className="divide-y divide-[#F5F2FF]">
               {entries.map((entry) => (
-                <tr key={`${entry.rank}-${entry.userId}-${entry.achievedAt}`} className="hover:bg-white/[0.02]">
-                  <td className="py-3.5 px-5 font-bold text-amber-300">#{entry.rank}</td>
-                  <td className="py-3.5 px-5 font-semibold text-white">{entry.username}</td>
-                  <td className="py-3.5 px-5 text-slate-300">
-                    <Link href={`/games/${entry.gameSlug}`} className="hover:text-indigo-300">
+                <tr key={`${entry.rank}-${entry.userId}-${entry.achievedAt}`} className="hover:bg-violet-50/40">
+                  <td className="py-3.5 px-5 font-extrabold text-amber-600">#{entry.rank}</td>
+                  <td className="py-3.5 px-5 font-semibold text-[#1E1B4B]">{entry.username}</td>
+                  <td className="py-3.5 px-5 text-slate-600">
+                    <Link href={`/games/${entry.gameSlug}`} className="hover:text-violet-700 font-medium">
                       {entry.gameTitle}
                     </Link>
                   </td>
@@ -107,7 +107,7 @@ export default function LeaderboardsPage() {
                   <td className="py-3.5 px-5 text-xs text-slate-400">
                     {new Date(entry.achievedAt).toLocaleDateString()}
                   </td>
-                  <td className="py-3.5 px-5 text-right font-mono font-bold text-white">
+                  <td className="py-3.5 px-5 text-right font-mono font-bold text-violet-700">
                     {entry.score.toLocaleString()}
                   </td>
                 </tr>

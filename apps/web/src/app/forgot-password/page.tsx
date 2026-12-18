@@ -33,8 +33,8 @@ export default function ForgotPasswordPage() {
     <div className="max-w-md mx-auto px-4 py-16">
       <SurfaceCard className="p-8 space-y-6">
         <div className="space-y-1.5">
-          <h1 className="text-2xl font-bold text-white">Reset password</h1>
-          <p className="text-sm text-slate-400">Enter your email address to receive a password reset link.</p>
+          <h1 className="text-2xl font-extrabold text-[#1E1B4B]">Reset password</h1>
+          <p className="text-sm text-slate-500">Enter your email address to receive a password reset link.</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -60,8 +60,8 @@ export default function ForgotPasswordPage() {
           </Button>
         </form>
 
-        <div className="text-center text-xs text-slate-400">
-          <Link href="/login" className="text-indigo-400 hover:text-indigo-300">
+        <div className="text-center text-xs text-slate-500">
+          <Link href="/login" className="text-violet-600 hover:text-violet-700 font-semibold">
             ← Back to sign in
           </Link>
         </div>

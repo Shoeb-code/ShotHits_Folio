@@ -5,15 +5,15 @@ import { Providers } from '@/components/Providers';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'PlayGrid — Premium Browser Gaming Platform',
+  title: 'PlayGrid — Instant Browser Games',
   description:
-    'Play free 3D Babylon.js racers, endless runners, and real-time Colyseus multiplayer arena games directly in your browser.',
+    'Explore free online 2D and 3D browser games, relax your mind, play with friends, and enjoy instant fun anytime.',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark">
-      <body className="min-h-screen flex flex-col bg-[#0A0D14] text-slate-100">
+    <html lang="en">
+      <body className="min-h-screen flex flex-col bg-[#FAF8FF] text-[#1E1B4B]">
         <Providers>
           <Navbar />
           <main className="flex-1">{children}</main>

@@ -291,15 +291,15 @@ export function GamePlayerClient({ game }: { game: GameRegistryEntry }) {
             <LogOut className="w-4 h-4" />
             <span className="hidden sm:inline">Exit</span>
           </Button>
-          <div className="h-5 w-px bg-white/10" />
+          <div className="h-5 w-px bg-[#E7E1FA]" />
           <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-bold text-white truncate">{game.title}</h1>
-            <div className="flex items-center gap-2 text-[11px] text-slate-400">
+            <h1 className="text-sm sm:text-base font-bold text-[#1E1B4B] truncate">{game.title}</h1>
+            <div className="flex items-center gap-2 text-[11px] text-slate-500">
               <span className="uppercase">{game.engine}</span>
               {metrics && (
                 <>
                   <span>·</span>
-                  <span className="font-mono text-emerald-400">{metrics.fps} FPS</span>
+                  <span className="font-mono font-semibold text-emerald-600">{metrics.fps} FPS</span>
                   <span>·</span>
                   <span className="uppercase font-mono">{metrics.backend}</span>
                 </>
@@ -438,12 +438,12 @@ export function GamePlayerClient({ game }: { game: GameRegistryEntry }) {
         {(paused || hud.isGameOver) && !loading && !errorMsg && (
           <div className="absolute inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-6">
             <SurfaceCard className="p-6 max-w-sm w-full text-center space-y-4">
-              <h2 className="text-2xl font-extrabold text-white">
+              <h2 className="text-2xl font-extrabold text-[#1E1B4B]">
                 {hud.isGameOver ? (hud.winnerName ? `${hud.winnerName} Wins!` : 'Run Complete') : 'Game Paused'}
               </h2>
               {typeof hud.score === 'number' && (
-                <p className="text-sm text-slate-300">
-                  Final Score: <span className="font-mono font-bold text-indigo-300">{hud.score.toLocaleString()}</span>
+                <p className="text-sm text-slate-600">
+                  Final Score: <span className="font-mono font-bold text-violet-700">{hud.score.toLocaleString()}</span>
                 </p>
               )}
               <div className="flex flex-col gap-2.5 pt-2">
@@ -621,10 +621,10 @@ export function GamePlayerClient({ game }: { game: GameRegistryEntry }) {
             </div>
           </div>
 
-          <div className="flex items-center justify-between p-3 rounded-xl bg-[#0D111A] border border-white/10">
+          <div className="flex items-center justify-between p-3.5 rounded-2xl bg-[#F8F6FF] border border-[#E7E1FA]">
             <div>
-              <div className="font-medium text-white">Adaptive Resolution</div>
-              <div className="text-xs text-slate-400">Automatically adjusts render scale to hold smooth frame rates</div>
+              <div className="font-semibold text-[#1E1B4B]">Adaptive Resolution</div>
+              <div className="text-xs text-slate-500">Automatically adjusts render scale to hold smooth frame rates</div>
             </div>
             <input
               type="checkbox"
@@ -663,15 +663,15 @@ export function GamePlayerClient({ game }: { game: GameRegistryEntry }) {
       {/* Instructions Dialog */}
       <Dialog open={showHelp} onClose={() => setShowHelp(false)} title={`${game.title} — Instructions`}>
         <div className="space-y-4 text-sm">
-          <p className="text-slate-300 leading-relaxed">{game.instructions}</p>
+          <p className="text-slate-600 leading-relaxed">{game.instructions}</p>
           <div className="space-y-2">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Controls</h4>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Controls</h4>
             {game.controls.map((c) => (
-              <div key={c.action} className="flex items-center justify-between py-1.5 border-b border-white/5">
-                <span className="text-slate-300">{c.action}</span>
+              <div key={c.action} className="flex items-center justify-between py-1.5 border-b border-[#EFEAFB]">
+                <span className="text-slate-700 font-medium">{c.action}</span>
                 <div className="flex gap-1">
                   {c.keys.map((k) => (
-                    <kbd key={k} className="px-2 py-0.5 rounded bg-slate-800 text-xs font-mono text-slate-200">
+                    <kbd key={k} className="px-2 py-0.5 rounded bg-[#F5F2FF] border border-[#DDD5F8] text-xs font-mono text-[#1E1B4B]">
                       {k}
                     </kbd>
                   ))}

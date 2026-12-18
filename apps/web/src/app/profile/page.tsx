@@ -50,7 +50,7 @@ export default function ProfilePage() {
           </div>
           <div className="space-y-1">
             <div className="flex items-center gap-2.5">
-              <h1 className="text-2xl font-extrabold text-white">{profileUser.displayName}</h1>
+              <h1 className="text-2xl font-extrabold text-[#1E1B4B]">{profileUser.displayName}</h1>
               <Badge variant={profileUser.role === 'admin' ? 'emerald' : 'accent'} className="uppercase">
                 {profileUser.role}
               </Badge>
@@ -77,14 +77,14 @@ export default function ProfilePage() {
             <Gamepad2 className="w-4 h-4 text-indigo-400" />
             Games Played
           </div>
-          <div className="text-2xl font-extrabold text-white">{profileUser.stats.gamesPlayed}</div>
+          <div className="text-2xl font-extrabold text-[#1E1B4B]">{profileUser.stats.gamesPlayed}</div>
         </SurfaceCard>
         <SurfaceCard className="p-5 space-y-1.5">
           <div className="flex items-center gap-2 text-xs text-slate-400">
             <Clock className="w-4 h-4 text-sky-400" />
             Total Playtime
           </div>
-          <div className="text-2xl font-extrabold text-white">
+          <div className="text-2xl font-extrabold text-[#1E1B4B]">
             {formatDuration(profileUser.stats.totalPlaytimeSeconds)}
           </div>
         </SurfaceCard>
@@ -93,7 +93,7 @@ export default function ProfilePage() {
             <Swords className="w-4 h-4 text-emerald-400" />
             Multiplayer Record
           </div>
-          <div className="text-2xl font-extrabold text-white">
+          <div className="text-2xl font-extrabold text-[#1E1B4B]">
             {profileUser.stats.multiplayerWins}W / {profileUser.stats.multiplayerMatches}M
           </div>
         </SurfaceCard>
@@ -102,7 +102,7 @@ export default function ProfilePage() {
             <Trophy className="w-4 h-4 text-amber-400" />
             Best Score
           </div>
-          <div className="text-2xl font-extrabold text-white font-mono">
+          <div className="text-2xl font-extrabold text-[#1E1B4B] font-mono">
             {profileUser.stats.bestScore.toLocaleString()}
           </div>
         </SurfaceCard>
@@ -113,7 +113,7 @@ export default function ProfilePage() {
         <SurfaceCard className="p-6 space-y-4">
           <div className="flex items-center gap-2">
             <Award className="w-5 h-5 text-amber-400" />
-            <h2 className="text-lg font-bold text-white">Achievements</h2>
+            <h2 className="text-lg font-bold text-[#1E1B4B]">Achievements</h2>
           </div>
           <div className="space-y-3">
             {(data?.achievements ?? []).map((ach) => (
@@ -121,13 +121,13 @@ export default function ProfilePage() {
                 key={ach.id}
                 className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 ${
                   ach.unlockedAt
-                    ? 'bg-emerald-500/10 border-emerald-400/30'
-                    : 'bg-[#0D111A] border-white/[0.06] opacity-60'
+                    ? 'bg-emerald-50 border-emerald-200'
+                    : 'bg-[#F8F6FF] border-[#E7E1FA] opacity-70'
                 }`}
               >
                 <div>
-                  <div className="text-sm font-semibold text-white">{ach.title}</div>
-                  <div className="text-xs text-slate-400">{ach.description}</div>
+                  <div className="text-sm font-bold text-[#1E1B4B]">{ach.title}</div>
+                  <div className="text-xs text-slate-500">{ach.description}</div>
                 </div>
                 <Badge variant={ach.unlockedAt ? 'emerald' : 'default'}>
                   {ach.unlockedAt ? `+${ach.points} pts` : 'Locked'}
@@ -140,17 +140,17 @@ export default function ProfilePage() {
         <SurfaceCard className="p-6 space-y-4">
           <div className="flex items-center gap-2">
             <Trophy className="w-5 h-5 text-indigo-400" />
-            <h2 className="text-lg font-bold text-white">Personal Best Scores</h2>
+            <h2 className="text-lg font-bold text-[#1E1B4B]">Personal Best Scores</h2>
           </div>
           <div className="space-y-2.5">
             {(data?.bestScores ?? []).map((s) => (
               <Link
                 key={s.gameId}
                 href={`/games/${s.gameSlug}`}
-                className="flex items-center justify-between p-3.5 rounded-xl bg-[#0D111A] border border-white/[0.06] hover:border-indigo-400/30"
+                className="flex items-center justify-between p-3.5 rounded-2xl bg-[#F8F6FF] border border-[#E7E1FA] hover:border-violet-300"
               >
-                <span className="text-sm font-medium text-white">{s.gameTitle}</span>
-                <span className="font-mono font-bold text-indigo-300">{s.score.toLocaleString()}</span>
+                <span className="text-sm font-semibold text-[#1E1B4B]">{s.gameTitle}</span>
+                <span className="font-mono font-bold text-violet-700">{s.score.toLocaleString()}</span>
               </Link>
             ))}
             {(!data || data.bestScores.length === 0) && (
@@ -164,7 +164,7 @@ export default function ProfilePage() {
       <section className="space-y-4">
         <div className="flex items-center gap-2">
           <Heart className="w-5 h-5 text-rose-400" />
-          <h2 className="text-xl font-bold text-white">Favorite Games</h2>
+          <h2 className="text-xl font-extrabold text-[#1E1B4B]">Favorite Games</h2>
         </div>
         {(data?.favorites ?? []).length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -181,20 +181,20 @@ export default function ProfilePage() {
 
       {/* Recent Sessions */}
       <SurfaceCard className="p-6 space-y-4">
-        <h2 className="text-lg font-bold text-white">Recent Gaming History</h2>
+        <h2 className="text-lg font-bold text-[#1E1B4B]">Recent Gaming History</h2>
         <div className="space-y-2.5">
           {(data?.recentSessions ?? []).map((sess) => (
             <div
               key={sess.id}
-              className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-[#0D111A] border border-white/[0.06] text-sm"
+              className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-2xl bg-[#F8F6FF] border border-[#E7E1FA] text-sm"
             >
-              <Link href={`/play/${sess.gameSlug}`} className="font-medium text-white hover:text-indigo-300">
+              <Link href={`/play/${sess.gameSlug}`} className="font-semibold text-[#1E1B4B] hover:text-violet-700">
                 {sess.gameTitle}
               </Link>
-              <div className="flex items-center gap-4 text-xs text-slate-400">
+              <div className="flex items-center gap-4 text-xs text-slate-500">
                 <span>Duration: {sess.durationSeconds}s</span>
                 {typeof sess.score === 'number' && (
-                  <span className="font-mono text-indigo-300">Score: {sess.score.toLocaleString()}</span>
+                  <span className="font-mono font-bold text-violet-700">Score: {sess.score.toLocaleString()}</span>
                 )}
                 <span>{new Date(sess.startedAt).toLocaleDateString()}</span>
               </div>

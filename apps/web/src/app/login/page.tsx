@@ -52,13 +52,13 @@ function LoginForm() {
           <div className="w-12 h-12 rounded-2xl bg-indigo-500/15 border border-indigo-400/30 flex items-center justify-center mx-auto">
             <Gamepad2 className="w-6 h-6 text-indigo-400" />
           </div>
-          <h1 className="text-2xl font-bold text-white">Welcome back</h1>
-          <p className="text-sm text-slate-400">Sign in to track scores, favorites, and multiplayer stats.</p>
+          <h1 className="text-2xl font-extrabold text-[#1E1B4B]">Welcome back</h1>
+          <p className="text-sm text-slate-500">Sign in to track scores, favorites, and multiplayer stats.</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-300">Email</label>
+            <label className="text-xs font-semibold text-slate-700">Email</label>
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <Input
@@ -74,8 +74,8 @@ function LoginForm() {
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-slate-300">Password</label>
-              <Link href="/forgot-password" className="text-xs text-indigo-400 hover:text-indigo-300">
+              <label className="text-xs font-semibold text-slate-700">Password</label>
+              <Link href="/forgot-password" className="text-xs font-semibold text-violet-600 hover:text-violet-700">
                 Forgot password?
               </Link>
             </div>
@@ -108,7 +108,7 @@ function LoginForm() {
             <div className="w-full border-t border-white/10" />
           </div>
           <div className="relative flex justify-center text-xs">
-            <span className="px-2 bg-[#121621] text-slate-500">or continue with</span>
+            <span className="px-2 bg-white text-slate-400">or continue with</span>
           </div>
         </div>
 
@@ -116,9 +116,9 @@ function LoginForm() {
           Continue with Google
         </Button>
 
-        <p className="text-center text-xs text-slate-400">
+        <p className="text-center text-xs text-slate-500">
           Don&apos;t have an account?{' '}
-          <Link href="/register" className="text-indigo-400 hover:text-indigo-300 font-medium">
+          <Link href="/register" className="text-violet-600 hover:text-violet-700 font-semibold">
             Create one
           </Link>
         </p>

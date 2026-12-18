@@ -2,19 +2,21 @@
 @source "../../../../packages/ui/src";
 
 :root {
-  --bg-canvas: #0a0d14;
-  --bg-surface: #121621;
-  --bg-elevated: #181e2c;
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --accent: #6366f1;
+  --bg-canvas: #faf8ff;
+  --bg-surface: #ffffff;
+  --bg-lavender: #f3effd;
+  --border-soft: #e7e1fa;
+  --text-main: #1e1b4b;
+  --accent-purple: #7c3aed;
 }
 
 html,
 body {
   background-color: var(--bg-canvas);
-  color: #f8fafc;
-  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--text-main);
+  font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Quicksand', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
+  scroll-behavior: smooth;
 }
 
 /* Custom sleek horizontal scrollbar for game rails */

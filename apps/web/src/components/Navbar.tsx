@@ -1,92 +1,82 @@
 'use client';
 
 import { Button } from '@playgrid/ui';
-import { Gamepad2, LogOut, Menu, Search, ShieldCheck, Trophy, User, X } from 'lucide-react';
+import { Gamepad2, LogOut, Menu, ShieldCheck, Sparkles, User, X } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import React, { useState } from 'react';
+import { GameSearch } from '@/components/GameSearch';
 import { useAuthStore } from '@/store/useAuthStore';
 
 export function Navbar() {
-  const router = useRouter();
-  const [search, setSearch] = useState('');
   const [mobileOpen, setMobileOpen] = useState(false);
   const { user, logout } = useAuthStore();
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = search.trim();
-    router.push(q ? `/games?search=${encodeURIComponent(q)}` : '/games');
-    setMobileOpen(false);
-  };
-
   return (
-    <header className="sticky top-0 z-40 border-b border-white/[0.08] bg-[#0A0D14]/85 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 border-b border-[#EAE4FA] bg-white/90 backdrop-blur-lg">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-5">
           <Link href="/" className="flex items-center gap-2.5 group shrink-0">
-            <div className="w-9 h-9 rounded-xl bg-indigo-500/15 border border-indigo-400/30 flex items-center justify-center group-hover:bg-indigo-500/25 transition-colors">
-              <Gamepad2 className="w-5 h-5 text-indigo-400" />
+            <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-sky-400 via-violet-500 to-purple-500 flex items-center justify-center shadow-md shadow-violet-200 group-hover:scale-105 transition-transform">
+              <Gamepad2 className="w-5 h-5 text-white" />
             </div>
-            <span className="text-lg font-bold tracking-tight text-white">
-              Play<span className="text-indigo-400">Grid</span>
+            <span className="text-lg font-extrabold tracking-tight text-[#1E1B4B]">
+              Play<span className="text-violet-600">Grid</span>
             </span>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-1">
+          <nav aria-label="Primary Navigation" className="hidden lg:flex items-center gap-1">
             <Link
-              href="/games"
-              className="px-3 py-1.5 rounded-lg text-sm font-medium text-slate-300 hover:text-white hover:bg-white/5 transition-colors"
+              href="/"
+              className="px-3 py-1.5 rounded-full text-sm font-semibold text-slate-600 hover:text-violet-700 hover:bg-violet-50 transition-colors"
             >
-              Discover
+              Home
             </Link>
             <Link
-              href="/category/3d-games"
-              className="px-3 py-1.5 rounded-lg text-sm font-medium text-slate-300 hover:text-white hover:bg-white/5 transition-colors"
+              href="/games"
+              className="px-3 py-1.5 rounded-full text-sm font-semibold text-slate-600 hover:text-violet-700 hover:bg-violet-50 transition-colors"
             >
-              3D Games
+              All Games
+            </Link>
+            <Link
+              href="/#categories"
+              className="px-3 py-1.5 rounded-full text-sm font-semibold text-slate-600 hover:text-violet-700 hover:bg-violet-50 transition-colors"
+            >
+              Categories
             </Link>
             <Link
               href="/category/multiplayer"
-              className="px-3 py-1.5 rounded-lg text-sm font-medium text-slate-300 hover:text-white hover:bg-white/5 transition-colors"
+              className="px-3 py-1.5 rounded-full text-sm font-semibold text-slate-600 hover:text-violet-700 hover:bg-violet-50 transition-colors"
             >
               Multiplayer
             </Link>
             <Link
-              href="/leaderboards"
-              className="px-3 py-1.5 rounded-lg text-sm font-medium text-slate-300 hover:text-white hover:bg-white/5 transition-colors inline-flex items-center gap-1.5"
+              href="/#relax-and-play"
+              className="px-3 py-1.5 rounded-full text-sm font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors inline-flex items-center gap-1.5"
             >
-              <Trophy className="w-3.5 h-3.5 text-amber-400" />
-              Leaderboards
+              <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
+              Relax &amp; Play
             </Link>
           </nav>
         </div>
 
-        <form onSubmit={handleSearch} className="hidden sm:flex flex-1 max-w-md relative">
-          <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search games, 3D racers, multiplayer..."
-            className="w-full h-10 pl-10 pr-4 rounded-xl bg-[#121621] border border-white/10 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-indigo-400/60"
-          />
-        </form>
+        <div className="hidden md:block flex-1 max-w-sm">
+          <GameSearch compact placeholder="What do you feel like playing?" />
+        </div>
 
-        <div className="hidden md:flex items-center gap-2.5">
+        <div className="hidden md:flex items-center gap-2">
           {user ? (
             <>
               {user.role === 'admin' && (
                 <Link href="/admin">
                   <Button variant="outline" size="sm">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
                     Admin
                   </Button>
                 </Link>
               )}
               <Link href="/profile">
                 <Button variant="secondary" size="sm">
-                  <User className="w-3.5 h-3.5 text-indigo-400" />
+                  <User className="w-3.5 h-3.5 text-violet-600" />
                   {user.username}
                 </Button>
               </Link>
@@ -104,12 +94,12 @@ export function Navbar() {
             <>
               <Link href="/login">
                 <Button variant="ghost" size="sm">
-                  Log in
+                  Login
                 </Button>
               </Link>
               <Link href="/register">
                 <Button variant="primary" size="sm">
-                  Create Account
+                  Register
                 </Button>
               </Link>
             </>
@@ -118,7 +108,7 @@ export function Navbar() {
 
         <button
           type="button"
-          className="md:hidden p-2 rounded-lg text-slate-300 hover:bg-white/5"
+          className="md:hidden p-2 rounded-xl text-slate-600 hover:bg-violet-50"
           onClick={() => setMobileOpen((o) => !o)}
           aria-label="Toggle Menu"
         >
@@ -127,37 +117,31 @@ export function Navbar() {
       </div>
 
       {mobileOpen && (
-        <div className="md:hidden border-t border-white/[0.08] bg-[#0D111A] px-4 py-4 space-y-3">
-          <form onSubmit={handleSearch} className="relative">
-            <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search games..."
-              className="w-full h-10 pl-10 pr-4 rounded-xl bg-[#121621] border border-white/10 text-sm text-slate-100"
-            />
-          </form>
+        <div className="md:hidden border-t border-[#EAE4FA] bg-white px-4 py-4 space-y-3">
+          <GameSearch compact placeholder="What do you feel like playing?" />
           <div className="flex flex-col gap-1">
-            <Link href="/games" onClick={() => setMobileOpen(false)} className="px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-white/5">
+            <Link href="/" onClick={() => setMobileOpen(false)} className="px-3 py-2 rounded-xl text-sm font-semibold text-slate-700 hover:bg-violet-50">
+              Home
+            </Link>
+            <Link href="/games" onClick={() => setMobileOpen(false)} className="px-3 py-2 rounded-xl text-sm font-semibold text-slate-700 hover:bg-violet-50">
               All Games
             </Link>
-            <Link href="/category/3d-games" onClick={() => setMobileOpen(false)} className="px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-white/5">
-              3D Games
+            <Link href="/#categories" onClick={() => setMobileOpen(false)} className="px-3 py-2 rounded-xl text-sm font-semibold text-slate-700 hover:bg-violet-50">
+              Categories
             </Link>
-            <Link href="/category/multiplayer" onClick={() => setMobileOpen(false)} className="px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-white/5">
+            <Link href="/category/multiplayer" onClick={() => setMobileOpen(false)} className="px-3 py-2 rounded-xl text-sm font-semibold text-slate-700 hover:bg-violet-50">
               Multiplayer
             </Link>
-            <Link href="/leaderboards" onClick={() => setMobileOpen(false)} className="px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-white/5">
-              Leaderboards
+            <Link href="/#relax-and-play" onClick={() => setMobileOpen(false)} className="px-3 py-2 rounded-xl text-sm font-semibold text-emerald-700 hover:bg-emerald-50">
+              Relax &amp; Play
             </Link>
             {user ? (
               <>
-                <Link href="/profile" onClick={() => setMobileOpen(false)} className="px-3 py-2 rounded-lg text-sm text-indigo-300 hover:bg-white/5">
+                <Link href="/profile" onClick={() => setMobileOpen(false)} className="px-3 py-2 rounded-xl text-sm font-semibold text-violet-700 hover:bg-violet-50">
                   Profile ({user.username})
                 </Link>
                 {user.role === 'admin' && (
-                  <Link href="/admin" onClick={() => setMobileOpen(false)} className="px-3 py-2 rounded-lg text-sm text-emerald-300 hover:bg-white/5">
+                  <Link href="/admin" onClick={() => setMobileOpen(false)} className="px-3 py-2 rounded-xl text-sm font-semibold text-emerald-700 hover:bg-emerald-50">
                     Admin Console
                   </Link>
                 )}
@@ -167,7 +151,7 @@ export function Navbar() {
                     void logout();
                     setMobileOpen(false);
                   }}
-                  className="text-left px-3 py-2 rounded-lg text-sm text-rose-400 hover:bg-white/5"
+                  className="text-left px-3 py-2 rounded-xl text-sm font-semibold text-rose-600 hover:bg-rose-50"
                 >
                   Logout
                 </button>
@@ -175,10 +159,10 @@ export function Navbar() {
             ) : (
               <div className="flex gap-2 pt-2">
                 <Link href="/login" onClick={() => setMobileOpen(false)} className="flex-1">
-                  <Button variant="secondary" className="w-full">Log in</Button>
+                  <Button variant="secondary" className="w-full">Login</Button>
                 </Link>
                 <Link href="/register" onClick={() => setMobileOpen(false)} className="flex-1">
-                  <Button variant="primary" className="w-full">Sign Up</Button>
+                  <Button variant="primary" className="w-full">Register</Button>
                 </Link>
               </div>
             )}
