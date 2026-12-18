@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" fill="none">
+  <rect width="640" height="420" fill="#F8FAFC"/>
+  <ellipse cx="320" cy="342" rx="220" ry="34" fill="#E0F2FE"/>
+  <ellipse cx="320" cy="336" rx="196" ry="26" fill="#FFFFFF" stroke="#BAE6FD" stroke-width="4"/>
+  <!-- Cozy Bean Bag Chair -->
+  <ellipse cx="235" cy="316" rx="92" ry="18" fill="#0369A1" opacity="0.18"/>
+  <ellipse cx="235" cy="264" rx="88" ry="58" fill="#0EA5E9"/>
+  <ellipse cx="222" cy="215" rx="64" ry="52" fill="#0284C7"/>
+  <rect x="192" y="218" width="68" height="42" rx="16" fill="#E0F2FE" transform="rotate(-12 192 218)"/>
+  <!-- Side Table + Ceramic Coffee Cup -->
+  <rect x="424" y="246" width="8" height="72" rx="4" fill="#CBD5E1"/>
+  <rect x="386" y="246" width="8" height="72" rx="4" fill="#CBD5E1" transform="rotate(10 386 246)"/>
+  <rect x="462" y="246" width="8" height="72" rx="4" fill="#CBD5E1" transform="rotate(-10 462 246)"/>
+  <ellipse cx="428" cy="244" rx="64" ry="14" fill="#FFFFFF" stroke="#BAE6FD" stroke-width="4"/>
+  <rect x="408" y="204" width="34" height="36" rx="8" fill="#FFFFFF" stroke="#BAE6FD" stroke-width="3"/>
+  <path d="M442 214 C452 214 452 230 442 230" stroke="#0284C7" stroke-width="4" fill="none"/>
+  <circle cx="425" cy="182" r="5" fill="#BAE6FD"/>
+  <circle cx="430" cy="166" r="4" fill="#BAE6FD"/>
+  <!-- Miniature Screen -->
+  <rect x="320" y="130" width="96" height="66" rx="14" fill="#FFFFFF" stroke="#BAE6FD" stroke-width="4"/>
+  <rect x="330" y="140" width="76" height="46" rx="8" fill="#0F172A"/>
+  <circle cx="368" cy="163" r="14" fill="#38BDF8"/>
+</svg>

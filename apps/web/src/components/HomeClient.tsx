@@ -7,21 +7,19 @@ import {
   Compass,
   Play,
   ShieldCheck,
-  Sparkles,
   Trophy,
 } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import React, { useEffect, useState } from 'react';
-import { GameCard } from '@/components/GameCard';
 import { FindYourKindOfFun } from '@/components/FindYourKindOfFun';
 import { GameRail } from '@/components/GameRail';
 import { GameSearch } from '@/components/GameSearch';
+import { NeedALittleBreak } from '@/components/NeedALittleBreak';
 import { PlayWithFriends } from '@/components/PlayWithFriends';
 import { PopularRightNow } from '@/components/PopularRightNow';
 import { MascotFallbackSvg } from '@/components/three/MascotFallbackSvg';
-import { PlayfulMascot } from '@/components/three/PlayfulMascot';
 import { apiFetch, type ProfilePayload } from '@/lib/api-client';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -193,6 +191,11 @@ export function HomeClient({
          ===================================================================== */}
       <PlayWithFriends multiplayerGames={multiplayerGames} />
 
+      {/* =====================================================================
+          5. RELAX & PLAY SECTION — Need a Little Break?
+         ===================================================================== */}
+      <NeedALittleBreak games={relaxGames} categories={categories} />
+
       <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-16 space-y-20">
         {/* Recently Played for Logged-in Users */}
         {user && recentlyPlayedGames.length > 0 && (
@@ -203,66 +206,6 @@ export function HomeClient({
             games={recentlyPlayedGames}
           />
         )}
-
-        {/* ===================================================================
-            5. RELAX & PLAY SECTION — Need a Little Break?
-           =================================================================== */}
-        <motion.section
-          id="relax-and-play"
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.15 }}
-          transition={{ duration: 0.4 }}
-          className="scroll-mt-20 rounded-[2rem] bg-gradient-to-br from-[#ECFDF5] via-[#F0F9FF] to-[#FEFCE8] border border-emerald-200/80 p-6 sm:p-10 space-y-8"
-        >
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="space-y-3 max-w-2xl">
-              <Badge variant="emerald">
-                <Sparkles className="w-3.5 h-3.5" />
-                Relax &amp; Play
-              </Badge>
-              <h2 className="text-3xl sm:text-4xl font-black text-[#064E3B] tracking-tight">
-                Need a Little Break?
-              </h2>
-              <p className="text-base text-slate-600 leading-relaxed">
-                Slow down, unwind and enjoy a little moment of fun. Browse easygoing puzzle, casual, and cozy arcade experiences at your own pace.
-              </p>
-
-              <div className="flex flex-wrap gap-2 pt-1">
-                {[
-                  { label: 'Puzzle Games', href: '/category/puzzle' },
-                  { label: 'Casual Games', href: '/category/casual-games' },
-                  { label: 'Simple Arcade', href: '/category/arcade' },
-                  { label: 'Brain Games', href: '/games?category=puzzle' },
-                  { label: 'Cozy & Coloring', href: '/games?category=casual-games' },
-                ].map((pill) => (
-                  <Link
-                    key={pill.label}
-                    href={pill.href}
-                    className="px-3.5 py-1.5 rounded-full bg-white/90 hover:bg-white border border-emerald-200 text-xs font-bold text-emerald-800 shadow-sm transition-colors"
-                  >
-                    {pill.label}
-                  </Link>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-4 self-center lg:self-auto">
-              <PlayfulMascot
-                variant="yellow"
-                animation="idle"
-                size="md"
-                interactive3d={false}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
-            {relaxGames.slice(0, 4).map((g) => (
-              <GameCard key={g.id} game={g} />
-            ))}
-          </div>
-        </motion.section>
 
         {/* ===================================================================
             6. NEW & DISCOVERED GAMES — Horizontal Carousels

@@ -408,6 +408,155 @@ function buildToyPropsScene() {
   return scene;
 }
 
+function fabricMat(color, roughness = 0.78) {
+  return new THREE.MeshPhysicalMaterial({
+    color,
+    roughness,
+    metalness: 0.02,
+    sheen: 0.75,
+    sheenRoughness: 0.65,
+    sheenColor: new THREE.Color('#E0F2FE'),
+  });
+}
+
+function buildCozyLoungeScene() {
+  const scene = new THREE.Scene();
+  const root = new THREE.Group();
+  root.name = 'LoungeRoot';
+
+  const chairFabric = fabricMat('#0EA5E9', 0.8);
+  const cushionFabric = fabricMat('#E0F2FE', 0.72);
+  const whiteCeramic = siliconeMat('#FFFFFF', 0.22, 0.04);
+  const softGray = siliconeMat('#E2E8F0', 0.52, 0.05);
+  const deepCyan = siliconeMat('#0369A1', 0.42, 0.08);
+  const screenGlass = glossyGlassMat('#0F172A');
+  const screenGlow = satinMetalMat('#38BDF8', 0.16, 0.25);
+
+  // 1. Circular Studio Rug Platform
+  const rug = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.22, 0.08, 64), whiteCeramic);
+  rug.position.set(0, -1.04, 0);
+  const rugRing = new THREE.Mesh(new THREE.TorusGeometry(2.12, 0.03, 14, 64), cushionFabric);
+  rugRing.rotation.x = Math.PI / 2;
+  rugRing.position.set(0, -0.99, 0);
+  root.add(rug, rugRing);
+
+  // 2. Cozy Sculpted Bean Bag Lounge Chair (Lathe seat + curved backrest)
+  const chairGroup = new THREE.Group();
+  chairGroup.name = 'LoungeChair';
+  chairGroup.position.set(-0.52, -0.98, 0.08);
+  chairGroup.rotation.y = 0.42;
+
+  const beanPts = [
+    new THREE.Vector2(0.01, 0.0),
+    new THREE.Vector2(0.68, 0.03),
+    new THREE.Vector2(0.84, 0.24),
+    new THREE.Vector2(0.8, 0.46),
+    new THREE.Vector2(0.64, 0.54),
+    new THREE.Vector2(0.32, 0.46),
+    new THREE.Vector2(0.01, 0.44),
+  ];
+  const seatBase = new THREE.Mesh(new THREE.LatheGeometry(beanPts, 48), chairFabric);
+  chairGroup.add(seatBase);
+
+  const backrest = new THREE.Mesh(new THREE.SphereGeometry(0.62, 36, 28), chairFabric);
+  backrest.scale.set(1.05, 1.15, 0.62);
+  backrest.position.set(0, 0.68, -0.34);
+  backrest.rotation.x = -0.22;
+  chairGroup.add(backrest);
+
+  // Soft Pillow resting on bean bag
+  const pillow = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.36, 0.18, 6, 0.08), cushionFabric);
+  pillow.name = 'Pillow';
+  pillow.position.set(0.05, 0.62, -0.06);
+  pillow.rotation.set(-0.38, 0.14, -0.08);
+  chairGroup.add(pillow);
+
+  root.add(chairGroup);
+
+  // 3. Minimalist Side Table (Round bevel top + 3 tripod legs)
+  const tableGroup = new THREE.Group();
+  tableGroup.name = 'SideTable';
+  tableGroup.position.set(0.92, -0.98, 0.25);
+
+  const tableTop = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.48, 0.07, 40), whiteCeramic);
+  tableTop.position.set(0, 0.56, 0);
+  const tableRim = new THREE.Mesh(new THREE.TorusGeometry(0.49, 0.02, 12, 40), cushionFabric);
+  tableRim.rotation.x = Math.PI / 2;
+  tableRim.position.set(0, 0.59, 0);
+  tableGroup.add(tableTop, tableRim);
+
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.3;
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.024, 0.58, 14), softGray);
+    leg.position.set(Math.cos(a) * 0.28, 0.28, Math.sin(a) * 0.28);
+    leg.rotation.z = -Math.cos(a) * 0.14;
+    leg.rotation.x = Math.sin(a) * 0.14;
+    tableGroup.add(leg);
+  }
+
+  // 4. Ceramic Coffee Cup on Side Table
+  const cupGroup = new THREE.Group();
+  cupGroup.name = 'CoffeeCup';
+  cupGroup.position.set(-0.12, 0.6, 0.06);
+
+  const cupPts = [
+    new THREE.Vector2(0.01, 0.0),
+    new THREE.Vector2(0.11, 0.01),
+    new THREE.Vector2(0.135, 0.12),
+    new THREE.Vector2(0.14, 0.22),
+    new THREE.Vector2(0.12, 0.22),
+    new THREE.Vector2(0.105, 0.04),
+    new THREE.Vector2(0.01, 0.04),
+  ];
+  const mug = new THREE.Mesh(new THREE.LatheGeometry(cupPts, 28), whiteCeramic);
+  const coffeeSurface = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.015, 24), deepCyan);
+  coffeeSurface.position.set(0, 0.18, 0);
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.018, 12, 20, Math.PI), whiteCeramic);
+  handle.rotation.z = -Math.PI / 2;
+  handle.position.set(0.13, 0.12, 0);
+  cupGroup.add(mug, coffeeSurface, handle);
+
+  // Subtle Steam Puffs
+  for (let s = 0; s < 3; s++) {
+    const puff = new THREE.Mesh(
+      new THREE.SphereGeometry(0.032 - s * 0.004, 14, 14),
+      new THREE.MeshPhysicalMaterial({ color: '#FFFFFF', transparent: true, opacity: 0.65, roughness: 0.9 })
+    );
+    puff.name = `SteamPuff-${s}`;
+    puff.position.set(Math.sin(s) * 0.02, 0.28 + s * 0.08, 0);
+    cupGroup.add(puff);
+  }
+  tableGroup.add(cupGroup);
+
+  root.add(tableGroup);
+
+  // 5. Miniature Cozy Game Portal / Tablet Display
+  const portalGroup = new THREE.Group();
+  portalGroup.name = 'GamePortal';
+  portalGroup.position.set(0.55, -0.98, -0.68);
+  portalGroup.rotation.y = -0.35;
+
+  const stand = new THREE.Mesh(new RoundedBoxGeometry(0.95, 0.14, 0.42, 4, 0.05), softGray);
+  stand.position.set(0, 0.07, 0);
+  const bezel = new THREE.Mesh(new RoundedBoxGeometry(1.18, 0.82, 0.1, 6, 0.05), whiteCeramic);
+  bezel.position.set(0, 0.56, 0);
+  bezel.rotation.x = -0.12;
+  const screen = new THREE.Mesh(new RoundedBoxGeometry(1.04, 0.68, 0.03, 4, 0.02), screenGlass);
+  screen.position.set(0, 0.56, 0.045);
+  screen.rotation.x = -0.12;
+  const screenOrb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 24, 24), screenGlow);
+  screenOrb.position.set(0, 0.56, 0.08);
+  const screenRing = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.02, 12, 32), cushionFabric);
+  screenRing.position.set(0, 0.56, 0.08);
+  screenRing.rotation.x = -0.12;
+
+  portalGroup.add(stand, bezel, screen, screenOrb, screenRing);
+  root.add(portalGroup);
+
+  scene.add(root);
+  return scene;
+}
+
 const exporter = new GLTFExporter();
 
 async function writeGlb(scene, filename) {
@@ -418,3 +567,4 @@ async function writeGlb(scene, filename) {
 
 await writeGlb(buildMascotScene(), 'playful-mascot.glb');
 await writeGlb(buildToyPropsScene(), 'toy-props.glb');
+await writeGlb(buildCozyLoungeScene(), 'cozy-lounge.glb');
