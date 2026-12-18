@@ -21,6 +21,7 @@ import { CategoryIcon3D } from '@/components/CategoryIcon3D';
 import { GameCard } from '@/components/GameCard';
 import { GameRail } from '@/components/GameRail';
 import { GameSearch } from '@/components/GameSearch';
+import { PopularRightNow } from '@/components/PopularRightNow';
 import { MascotFallbackSvg } from '@/components/three/MascotFallbackSvg';
 import { PlayfulMascot } from '@/components/three/PlayfulMascot';
 import { apiFetch, type ProfilePayload } from '@/lib/api-client';
@@ -92,7 +93,9 @@ export function HomeClient({
     .filter((g, i, arr) => arr.findIndex((x) => x.slug === g.slug) === i);
 
   const trending = games.filter((g) => g.trending);
-  const popularRightNow = (trending.length > 0 ? trending : games).slice(0, 8);
+  const popularRightNow = [...(trending.length > 0 ? trending : games)]
+    .sort((a, b) => b.playCount - a.playCount)
+    .slice(0, 8);
   const multiplayerGames = games.filter((g) => g.playerMode === 'multiplayer' || g.playerMode === 'both');
   const relaxGames = games.filter(
     (g) =>
@@ -125,7 +128,7 @@ export function HomeClient({
   };
 
   return (
-    <div className="space-y-20 pb-10 overflow-x-hidden">
+    <div className="pb-10 overflow-x-hidden">
       {/* =====================================================================
           1. HERO SECTION — Realistic Monochromatic 3D Playground
          ===================================================================== */}
@@ -208,7 +211,12 @@ export function HomeClient({
         </div>
       </section>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-20">
+      {/* =====================================================================
+          2. TRENDING GAMES — Popular Right Now
+         ===================================================================== */}
+      <PopularRightNow games={popularRightNow} />
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-16 space-y-20">
         {/* Recently Played for Logged-in Users */}
         {user && recentlyPlayedGames.length > 0 && (
           <GameRail
@@ -218,40 +226,6 @@ export function HomeClient({
             games={recentlyPlayedGames}
           />
         )}
-
-        {/* ===================================================================
-            2. TRENDING GAMES — Popular Right Now
-           =================================================================== */}
-        <motion.section
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.15 }}
-          transition={{ duration: 0.4 }}
-          className="space-y-6"
-        >
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-            <div className="space-y-1">
-              <Badge variant="amber">Trending</Badge>
-              <h2 className="text-2xl sm:text-3xl font-black text-[#1E1B4B] tracking-tight">
-                Popular Right Now
-              </h2>
-              <p className="text-sm text-slate-500">Games everyone is enjoying.</p>
-            </div>
-            <Link
-              href="/games?sort=popular"
-              className="inline-flex items-center gap-1.5 text-sm font-bold text-violet-700 hover:text-violet-800 bg-violet-100/80 hover:bg-violet-200/70 px-4 py-2 rounded-full transition-colors self-start sm:self-auto"
-            >
-              View all games
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
-            {popularRightNow.map((game) => (
-              <GameCard key={game.id} game={game} />
-            ))}
-          </div>
-        </motion.section>
 
         {/* ===================================================================
             3. EXPLORE CATEGORIES — Find Your Kind of Fun

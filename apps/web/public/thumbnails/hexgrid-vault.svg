@@ -1,21 +1,40 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
   <defs>
-    <linearGradient id="hexBg" x1="0" y1="0" x2="800" y2="450" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#6EE7B7"/>
-      <stop offset="100%" stop-color="#38BDF8"/>
+    <linearGradient id="vaultBg" x1="0" y1="0" x2="800" y2="500" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F0F9FF"/>
+      <stop offset="100%" stop-color="#BAE6FD"/>
+    </linearGradient>
+    <linearGradient id="tileActive" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0284C7"/>
     </linearGradient>
   </defs>
-  <rect width="800" height="450" fill="url(#hexBg)"/>
-  <g transform="translate(268,125)">
-    <rect x="0" y="0" width="76" height="76" rx="18" fill="#FFFFFF"/>
-    <rect x="92" y="0" width="76" height="76" rx="18" fill="#FDE047"/>
-    <rect x="184" y="0" width="76" height="76" rx="18" fill="#FFFFFF"/>
-    <rect x="0" y="92" width="76" height="76" rx="18" fill="#A78BFA"/>
-    <rect x="92" y="92" width="76" height="76" rx="18" fill="#7C3AED"/>
-    <rect x="184" y="92" width="76" height="76" rx="18" fill="#A78BFA"/>
-    <rect x="0" y="184" width="76" height="76" rx="18" fill="#FFFFFF"/>
-    <rect x="92" y="184" width="76" height="76" rx="18" fill="#FB7185"/>
-    <rect x="184" y="184" width="76" height="76" rx="18" fill="#FFFFFF"/>
+  <rect width="800" height="500" fill="url(#vaultBg)"/>
+  <!-- Recessed 3D Board Base -->
+  <rect x="215" y="72" width="370" height="366" rx="34" fill="#0369A1"/>
+  <rect x="215" y="58" width="370" height="366" rx="34" fill="#E0F2FE" stroke="#7DD3FC" stroke-width="4"/>
+  <!-- 3x3 Beveled 3D Puzzle Blocks -->
+  <g transform="translate(252,95)">
+    <rect x="0" y="6" width="88" height="88" rx="20" fill="#0369A1"/>
+    <rect x="0" y="0" width="88" height="88" rx="20" fill="url(#tileActive)"/>
+    <rect x="104" y="6" width="88" height="88" rx="20" fill="#94A3B8"/>
+    <rect x="104" y="0" width="88" height="88" rx="20" fill="#FFFFFF"/>
+    <rect x="208" y="6" width="88" height="88" rx="20" fill="#0369A1"/>
+    <rect x="208" y="0" width="88" height="88" rx="20" fill="url(#tileActive)"/>
+
+    <rect x="0" y="110" width="88" height="88" rx="20" fill="#94A3B8"/>
+    <rect x="0" y="104" width="88" height="88" rx="20" fill="#FFFFFF"/>
+    <rect x="104" y="110" width="88" height="88" rx="20" fill="#075985"/>
+    <rect x="104" y="104" width="88" height="88" rx="20" fill="#0284C7"/>
+    <circle cx="148" cy="148" r="16" fill="#E0F2FE"/>
+    <rect x="208" y="110" width="88" height="88" rx="20" fill="#94A3B8"/>
+    <rect x="208" y="104" width="88" height="88" rx="20" fill="#FFFFFF"/>
+
+    <rect x="0" y="214" width="88" height="88" rx="20" fill="#0369A1"/>
+    <rect x="0" y="208" width="88" height="88" rx="20" fill="url(#tileActive)"/>
+    <rect x="104" y="214" width="88" height="88" rx="20" fill="#0369A1"/>
+    <rect x="104" y="208" width="88" height="88" rx="20" fill="url(#tileActive)"/>
+    <rect x="208" y="214" width="88" height="88" rx="20" fill="#94A3B8"/>
+    <rect x="208" y="208" width="88" height="88" rx="20" fill="#FFFFFF"/>
   </g>
-  <text x="42" y="64" fill="#064E3B" font-family="system-ui, sans-serif" font-size="18" font-weight="800" letter-spacing="2">PUZZLE &amp; LOGIC</text>
 </svg>

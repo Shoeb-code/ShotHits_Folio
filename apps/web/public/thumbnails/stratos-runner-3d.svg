@@ -1,23 +1,53 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
   <defs>
-    <linearGradient id="skyR" x1="0" y1="0" x2="800" y2="450" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#A78BFA"/>
-      <stop offset="55%" stop-color="#60A5FA"/>
-      <stop offset="100%" stop-color="#38BDF8"/>
+    <linearGradient id="skyRun" x1="0" y1="0" x2="800" y2="500" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0369A1"/>
+      <stop offset="55%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#BAE6FD"/>
+    </linearGradient>
+    <linearGradient id="trackRun" x1="400" y1="170" x2="400" y2="500" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0F2FE"/>
+      <stop offset="100%" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <linearGradient id="runnerCoat" x1="365" y1="260" x2="440" y2="410" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0369A1"/>
     </linearGradient>
   </defs>
-  <rect width="800" height="450" fill="url(#skyR)"/>
-  <circle cx="635" cy="95" r="70" fill="#FDE047" opacity="0.85"/>
-  <ellipse cx="170" cy="120" rx="85" ry="30" fill="#FFFFFF" opacity="0.65"/>
-  <path d="M150 450 L330 155 L470 155 L650 450 Z" fill="#EEF2FF"/>
-  <path d="M312 450 L376 155" stroke="#818CF8" stroke-width="5"/>
-  <path d="M488 450 L424 155" stroke="#818CF8" stroke-width="5"/>
-  <rect x="260" y="235" width="84" height="34" rx="10" fill="#FB7185"/>
-  <rect x="454" y="195" width="76" height="24" rx="8" fill="#F59E0B"/>
-  <circle cx="400" cy="245" r="20" fill="#FACC15" stroke="#FFFFFF" stroke-width="5"/>
-  <rect x="370" y="290" width="60" height="84" rx="22" fill="#7C3AED"/>
-  <circle cx="400" cy="274" r="28" fill="#38BDF8"/>
-  <circle cx="390" cy="272" r="5" fill="#1E1B4B"/>
-  <circle cx="410" cy="272" r="5" fill="#1E1B4B"/>
-  <text x="42" y="64" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="18" font-weight="800" letter-spacing="2">3D ENDLESS RUNNER</text>
+  <rect width="800" height="500" fill="url(#skyRun)"/>
+  <!-- Atmospheric Horizon City Pylons -->
+  <rect x="65" y="160" width="44" height="340" rx="10" fill="#0284C7" opacity="0.45"/>
+  <rect x="130" y="120" width="52" height="380" rx="10" fill="#0369A1" opacity="0.35"/>
+  <rect x="625" y="135" width="52" height="365" rx="10" fill="#0369A1" opacity="0.35"/>
+  <rect x="695" y="175" width="42" height="325" rx="10" fill="#0284C7" opacity="0.45"/>
+  <!-- 3D Elevated Skyway -->
+  <path d="M125 500 L330 165 L470 165 L675 500 Z" fill="url(#trackRun)"/>
+  <path d="M110 500 L322 165 L334 165 L140 500 Z" fill="#0284C7"/>
+  <path d="M660 500 L466 165 L478 165 L690 500 Z" fill="#0284C7"/>
+  <!-- 3-Lane Guides -->
+  <path d="M306 500 L376 165" stroke="#7DD3FC" stroke-width="6"/>
+  <path d="M494 500 L424 165" stroke="#7DD3FC" stroke-width="6"/>
+  <!-- 3D Dimensional Barriers -->
+  <g>
+    <rect x="242" y="268" width="88" height="38" rx="10" fill="#0369A1"/>
+    <rect x="242" y="262" width="88" height="14" rx="7" fill="#38BDF8"/>
+  </g>
+  <g>
+    <rect x="462" y="218" width="82" height="24" rx="8" fill="#0C4A6E"/>
+    <rect x="462" y="212" width="82" height="10" rx="5" fill="#7DD3FC"/>
+  </g>
+  <!-- Collectible Energy Orbs with Specular Glow -->
+  <circle cx="400" cy="242" r="22" fill="#0284C7"/>
+  <circle cx="394" cy="236" r="8" fill="#E0F2FE"/>
+  <circle cx="400" cy="196" r="14" fill="#38BDF8"/>
+  <circle cx="396" cy="192" r="5" fill="#FFFFFF"/>
+  <!-- Ground Shadow -->
+  <ellipse cx="400" cy="422" rx="48" ry="12" fill="#0369A1" opacity="0.32"/>
+  <!-- 3D Hover Runner -->
+  <rect x="368" y="308" width="64" height="92" rx="28" fill="url(#runnerCoat)"/>
+  <ellipse cx="400" cy="354" rx="20" ry="24" fill="#FFFFFF" opacity="0.92"/>
+  <circle cx="400" cy="284" r="36" fill="#FFFFFF"/>
+  <rect x="374" y="272" width="52" height="24" rx="12" fill="#0F172A"/>
+  <circle cx="389" cy="284" r="5" fill="#38BDF8"/>
+  <circle cx="411" cy="284" r="5" fill="#38BDF8"/>
 </svg>

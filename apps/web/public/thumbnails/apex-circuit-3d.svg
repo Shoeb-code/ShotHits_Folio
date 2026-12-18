@@ -1,29 +1,62 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="800" y2="450" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#38BDF8"/>
-      <stop offset="65%" stop-color="#818CF8"/>
-      <stop offset="100%" stop-color="#6366F1"/>
+    <linearGradient id="skyApex" x1="0" y1="0" x2="0" y2="500" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0C4A6E"/>
+      <stop offset="48%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
     </linearGradient>
-    <linearGradient id="road" x1="400" y1="160" x2="400" y2="450" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#334155"/>
-      <stop offset="100%" stop-color="#1E293B"/>
+    <linearGradient id="asphalt" x1="400" y1="200" x2="400" y2="500" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
     </linearGradient>
+    <linearGradient id="carShell" x1="270" y1="240" x2="530" y2="395" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="48%" stop-color="#E0F2FE"/>
+      <stop offset="100%" stop-color="#7DD3FC"/>
+    </linearGradient>
+    <linearGradient id="carWing" x1="310" y1="250" x2="490" y2="275" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#0369A1"/>
+    </linearGradient>
+    <radialGradient id="sunHalo" cx="50%" cy="38%" r="45%">
+      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#0284C7" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <rect width="800" height="450" fill="url(#sky)"/>
-  <circle cx="145" cy="110" r="65" fill="#FDE047" opacity="0.9"/>
-  <ellipse cx="640" cy="115" rx="90" ry="34" fill="#FFFFFF" opacity="0.75"/>
-  <ellipse cx="585" cy="128" rx="60" ry="26" fill="#FFFFFF" opacity="0.65"/>
-  <path d="M0 245 Q220 185 400 220 Q610 260 800 205 V450 H0 Z" fill="#34D399"/>
-  <path d="M110 450 L318 205 L482 205 L690 450 Z" fill="url(#road)"/>
-  <path d="M135 450 L328 205" stroke="#F8FAFC" stroke-width="8"/>
-  <path d="M665 450 L472 205" stroke="#F8FAFC" stroke-width="8"/>
-  <path d="M400 218 L400 450" stroke="#FDE047" stroke-width="6" stroke-dasharray="20 16"/>
-  <rect x="295" y="180" width="210" height="18" rx="9" fill="#FB7185"/>
-  <path d="M308 352 L344 282 L456 282 L492 352 L476 376 L324 376 Z" fill="#F43F5E"/>
-  <path d="M352 286 L372 256 L428 256 L448 286 Z" fill="#E0F2FE"/>
-  <circle cx="348" cy="376" r="22" fill="#1E293B"/>
-  <circle cx="452" cy="376" r="22" fill="#1E293B"/>
-  <rect x="366" y="324" width="68" height="14" rx="7" fill="#FDE047"/>
-  <text x="42" y="64" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="18" font-weight="800" letter-spacing="2">3D RACING</text>
+  <rect width="800" height="500" fill="url(#skyApex)"/>
+  <circle cx="400" cy="180" r="240" fill="url(#sunHalo)"/>
+  <!-- Distant sculpted stadium / track hills -->
+  <path d="M0 240 L160 190 L310 225 L520 185 L680 215 L800 195 V500 H0 Z" fill="#075985" opacity="0.55"/>
+  <path d="M0 265 Q230 225 400 245 Q600 268 800 232 V500 H0 Z" fill="#0369A1"/>
+  <!-- 3D Perspective Circuit Track -->
+  <path d="M60 500 L310 228 L490 228 L740 500 Z" fill="url(#asphalt)"/>
+  <!-- Beveled Curbs -->
+  <path d="M44 500 L302 228 L314 228 L82 500 Z" fill="#E0F2FE"/>
+  <path d="M718 500 L486 228 L498 228 L756 500 Z" fill="#E0F2FE"/>
+  <path d="M400 234 L400 500" stroke="#7DD3FC" stroke-width="6" stroke-dasharray="24 18" opacity="0.75"/>
+  <!-- Overhead Checkpoint Gantry -->
+  <rect x="280" y="168" width="14" height="72" rx="4" fill="#E0F2FE"/>
+  <rect x="506" y="168" width="14" height="72" rx="4" fill="#E0F2FE"/>
+  <rect x="276" y="162" width="248" height="20" rx="8" fill="#38BDF8"/>
+  <rect x="292" y="167" width="216" height="8" rx="4" fill="#FFFFFF" opacity="0.85"/>
+  <!-- Ground Contact Shadow under 3D Sports Car -->
+  <ellipse cx="400" cy="408" rx="145" ry="26" fill="#020617" opacity="0.65"/>
+  <!-- 3D GT Race Car -->
+  <path d="M275 376 L310 318 L490 318 L525 376 L508 400 L292 400 Z" fill="url(#carShell)"/>
+  <!-- Side air intakes & shadows -->
+  <path d="M295 360 L328 338 L345 368 Z" fill="#0369A1" opacity="0.5"/>
+  <path d="M505 360 L472 338 L455 368 Z" fill="#0369A1" opacity="0.5"/>
+  <!-- Glossy Canopy -->
+  <path d="M335 318 L364 282 L436 282 L465 318 Z" fill="#0F172A"/>
+  <path d="M366 286 L418 286 L432 304 L358 304 Z" fill="#38BDF8" opacity="0.32"/>
+  <!-- Sculpted Rear Spoiler -->
+  <rect x="304" y="294" width="192" height="14" rx="7" fill="url(#carWing)"/>
+  <rect x="342" y="308" width="12" height="14" fill="#0369A1"/>
+  <rect x="446" y="308" width="12" height="14" fill="#0369A1"/>
+  <!-- Taillight bar & diffuser -->
+  <rect x="315" y="352" width="170" height="10" rx="5" fill="#38BDF8"/>
+  <rect x="330" y="354" width="140" height="4" rx="2" fill="#FFFFFF"/>
+  <!-- 3D Rear Tires -->
+  <rect x="284" y="366" width="38" height="42" rx="10" fill="#0F172A"/>
+  <rect x="478" y="366" width="38" height="42" rx="10" fill="#0F172A"/>
 </svg>

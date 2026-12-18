@@ -1,73 +1,170 @@
 'use client';
 
 import type { GameRegistryEntry } from '@playgrid/shared-types';
-import { Badge } from '@playgrid/ui';
-import { Box, Play, Star, Users } from 'lucide-react';
-import { motion } from 'motion/react';
+import { Play, Users } from 'lucide-react';
+import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from 'motion/react';
 import Link from 'next/link';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
-export function GameCard({ game, compact = false }: { game: GameRegistryEntry; compact?: boolean }) {
+function formatPlayCount(count: number): string {
+  if (count >= 1000) {
+    return `${(count / 1000).toFixed(1).replace(/\.0$/, '')}k plays`;
+  }
+  return `${count} plays`;
+}
+
+export function GameCard({
+  game,
+  compact = false,
+  variant = 'default',
+}: {
+  game: GameRegistryEntry;
+  compact?: boolean;
+  variant?: 'default' | 'showcase';
+}) {
+  const prefersReducedMotion = Boolean(useReducedMotion());
+  const [isTouch, setIsTouch] = useState(false);
+
+  useEffect(() => {
+    setIsTouch(window.matchMedia('(pointer: coarse)').matches);
+  }, []);
+
   const isMultiplayer = game.playerMode === 'multiplayer' || game.playerMode === 'both';
+  const isShowcase = variant === 'showcase';
+
+  const pointerX = useMotionValue(0);
+  const pointerY = useMotionValue(0);
+
+  const rotateY = useSpring(useTransform(pointerX, [-0.5, 0.5], [-4.5, 4.5]), {
+    stiffness: 240,
+    damping: 22,
+  });
+  const rotateX = useSpring(useTransform(pointerY, [-0.5, 0.5], [4.5, -4.5]), {
+    stiffness: 240,
+    damping: 22,
+  });
+  const imgX = useSpring(useTransform(pointerX, [-0.5, 0.5], [5, -5]), {
+    stiffness: 220,
+    damping: 24,
+  });
+  const imgY = useSpring(useTransform(pointerY, [-0.5, 0.5], [4, -4]), {
+    stiffness: 220,
+    damping: 24,
+  });
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    if (prefersReducedMotion || isTouch) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / rect.width - 0.5;
+    const ny = (e.clientY - rect.top) / rect.height - 0.5;
+    pointerX.set(nx);
+    pointerY.set(ny);
+  };
+
+  const handlePointerLeave = () => {
+    pointerX.set(0);
+    pointerY.set(0);
+  };
 
   return (
-    <motion.div
-      whileHover={{ y: -6, scale: 1.01 }}
-      transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-      className={compact ? 'w-[245px] sm:w-[265px] shrink-0' : 'w-full'}
+    <div
+      style={prefersReducedMotion || isTouch ? undefined : { perspective: 950 }}
+      className={
+        isShowcase
+          ? 'w-full h-full'
+          : compact
+            ? 'w-[245px] sm:w-[265px] shrink-0'
+            : 'w-full'
+      }
     >
-      <Link
-        href={`/games/${game.slug}`}
-        className="group block rounded-3xl overflow-hidden bg-white border border-[#E7E1FA] hover:border-violet-300 shadow-[0_10px_28px_-14px_rgba(109,40,217,0.18)] hover:shadow-[0_18px_36px_-14px_rgba(109,40,217,0.28)] transition-all"
+      <motion.article
+        onPointerMove={handlePointerMove}
+        onPointerLeave={handlePointerLeave}
+        style={
+          prefersReducedMotion || isTouch
+            ? undefined
+            : { rotateX, rotateY, transformStyle: 'preserve-3d' }
+        }
+        whileHover={prefersReducedMotion ? undefined : { y: -6 }}
+        transition={{ type: 'spring', stiffness: 280, damping: 24 }}
+        className="group relative flex flex-col h-full rounded-[1.5rem] bg-white border border-slate-200/90 hover:border-[#7DD3FC] shadow-[0_14px_34px_-16px_rgba(15,23,42,0.16),0_2px_6px_rgba(2,132,199,0.06)] hover:shadow-[0_24px_44px_-16px_rgba(2,132,199,0.28),0_4px_12px_rgba(15,23,42,0.08)] transition-shadow duration-300 overflow-hidden"
       >
-        <div className="relative aspect-video overflow-hidden bg-violet-50">
-          <img
+        {/* Full-card accessible link to Game Details */}
+        <Link
+          href={`/games/${game.slug}`}
+          aria-label={`Open ${game.title} details`}
+          className="absolute inset-0 z-10 rounded-[1.5rem] focus:outline-none focus:ring-2 focus:ring-[#0284C7] focus:ring-inset"
+        />
+
+        {/* Artwork Window */}
+        <div
+          className={`relative overflow-hidden bg-[#F0F9FF] ${
+            isShowcase ? 'aspect-[16/10]' : 'aspect-video'
+          }`}
+        >
+          <motion.img
             src={game.thumbnail}
             alt={game.title}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            style={
+              prefersReducedMotion || isTouch
+                ? undefined
+                : { x: imgX, y: imgY }
+            }
+            className="w-full h-full object-cover scale-[1.03] group-hover:scale-[1.08] transition-transform duration-300 will-change-transform"
             loading="lazy"
           />
 
-          <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-            {game.gameType === '3d' && (
-              <Badge variant="sky" className="shadow-sm">
-                <Box className="w-3 h-3" />
-                3D
-              </Badge>
-            )}
-            {isMultiplayer && (
-              <Badge variant="emerald" className="shadow-sm">
-                <Users className="w-3 h-3" />
-                Multiplayer
-              </Badge>
-            )}
-          </div>
+          {/* Subtle surface reflection sheen */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/10 to-white/25 opacity-60 group-hover:opacity-100 transition-opacity duration-300"
+          />
 
-          <div className="absolute top-2.5 right-2.5 flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/90 backdrop-blur-sm text-[11px] font-bold text-amber-600 border border-amber-200 shadow-sm">
-            <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-            {game.rating.toFixed(1)}
-          </div>
+          {/* Bottom soft contrast vignette for Play Now readability */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-slate-950/55 via-slate-950/15 to-transparent opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-200"
+          />
 
-          <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 bg-violet-950/20">
-            <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-violet-700 text-xs font-bold shadow-lg">
-              <Play className="w-3.5 h-3.5 fill-violet-600" />
-              Play Now
-            </span>
-          </div>
+          {/* Direct Play Now action (visible always on touch devices, and on hover/focus on desktop) */}
+          <Link
+            href={`/play/${game.slug}`}
+            className={`absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold shadow-[0_4px_0_#0369A1,0_10px_20px_-4px_rgba(2,132,199,0.55)] transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-white ${
+              isTouch
+                ? 'opacity-100'
+                : 'opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0'
+            }`}
+          >
+            <Play className="w-3.5 h-3.5 fill-white" />
+            Play Now
+          </Link>
         </div>
 
-        <div className="p-4 space-y-1.5">
-          <h3 className="font-bold text-[15px] text-[#1E1B4B] truncate group-hover:text-violet-700 transition-colors">
-            {game.title}
-          </h3>
-          <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
-            <span className="capitalize">{game.primaryCategory.replace('-', ' ')}</span>
-            <span className="px-2 py-0.5 rounded-full bg-[#F5F2FF] text-violet-700">
-              {isMultiplayer ? 'With Friends' : 'Solo Fun'}
+        {/* Clean Uncluttered Card Metadata */}
+        <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-2.5">
+          <div className="space-y-1">
+            <h3 className="font-extrabold text-base text-slate-900 truncate group-hover:text-[#0284C7] transition-colors">
+              {game.title}
+            </h3>
+            <p className="text-xs font-semibold text-slate-500 capitalize">
+              {game.primaryCategory.replace('-', ' ')}
+            </p>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+            <span className="inline-flex items-center gap-1 font-semibold text-[#0369A1] bg-[#F0F9FF] border border-[#BAE6FD] px-2.5 py-0.5 rounded-lg">
+              {isMultiplayer && <Users className="w-3 h-3" />}
+              {isMultiplayer ? 'Multiplayer' : 'Single Player'}
             </span>
+
+            {game.playCount > 0 && (
+              <span className="font-semibold text-slate-500 tabular-nums">
+                {formatPlayCount(game.playCount)}
+              </span>
+            )}
           </div>
         </div>
-      </Link>
-    </motion.div>
+      </motion.article>
+    </div>
   );
 }
