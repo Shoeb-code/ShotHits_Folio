@@ -1,0 +1,27 @@
+@import "tailwindcss";
+@source "../../../../packages/ui/src";
+
+:root {
+  --bg-canvas: #0a0d14;
+  --bg-surface: #121621;
+  --bg-elevated: #181e2c;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --accent: #6366f1;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: #f8fafc;
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Custom sleek horizontal scrollbar for game rails */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

@@ -1,0 +1,67 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: playgrid
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile.api
+    restart: unless-stopped
+    env_file:
+      - ../../.env
+    environment:
+      API_PORT: 4000
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/playgrid?schema=public
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  multiplayer:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile.multiplayer
+    restart: unless-stopped
+    env_file:
+      - ../../.env
+    environment:
+      MULTIPLAYER_PORT: 2567
+      API_INTERNAL_URL: http://api:4000
+    ports:
+      - "2567:2567"
+    depends_on:
+      - api
+
+  web:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile.web
+    restart: unless-stopped
+    env_file:
+      - ../../.env
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+      NEXT_PUBLIC_COLYSEUS_URL: ws://localhost:2567
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+      - multiplayer
+
+volumes:
+  pg_data:

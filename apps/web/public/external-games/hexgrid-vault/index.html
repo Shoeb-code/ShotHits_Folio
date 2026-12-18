@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HexGrid Vault</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0a0f1a;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      gap: 20px;
+      user-select: none;
+    }
+    .header { text-align: center; }
+    .header h1 { font-size: 1.4rem; letter-spacing: 0.04em; }
+    .meta { color: #94a3b8; font-size: 0.9rem; margin-top: 6px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, 72px);
+      gap: 10px;
+      padding: 18px;
+      background: #121826;
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 16px;
+    }
+    .cell {
+      width: 72px;
+      height: 72px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: #1e293b;
+      cursor: pointer;
+      transition: transform 0.12s, background 0.15s;
+    }
+    .cell.active {
+      background: #10b981;
+      border-color: #6ee7b7;
+      box-shadow: 0 0 18px rgba(16, 185, 129, 0.35);
+    }
+    .cell:active { transform: scale(0.94); }
+    .btn {
+      background: #6366f1;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 10px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>HEXGRID VAULT — STAGE <span id="stage">1</span></h1>
+    <div class="meta">Moves: <span id="moves">0</span> · Score: <span id="score">0</span></div>
+  </div>
+  <div class="grid" id="grid"></div>
+  <button class="btn" id="resetBtn">Reset Stage</button>
+  <script>
+    const size = 4;
+    let grid = [];
+    let stage = 1;
+    let moves = 0;
+    let score = 0;
+    let paused = false;
+
+    const gridEl = document.getElementById('grid');
+    const stageEl = document.getElementById('stage');
+    const movesEl = document.getElementById('moves');
+    const scoreEl = document.getElementById('score');
+
+    function post(type, payload = {}) {
+      window.parent.postMessage({ type, ...payload }, '*');
+    }
+
+    function toggleAt(r, c) {
+      const dirs = [[0,0],[1,0],[-1,0],[0,1],[0,-1]];
+      for (const [dr, dc] of dirs) {
+        const nr = r + dr, nc = c + dc;
+        if (nr >= 0 && nr < size && nc >= 0 && nc < size) {
+          grid[nr][nc] = !grid[nr][nc];
+        }
+      }
+    }
+
+    function initStage() {
+      grid = Array.from({ length: size }, () => Array(size).fill(true));
+      const scrambles = 3 + stage * 2;
+      for (let i = 0; i < scrambles; i++) {
+        toggleAt(Math.floor(Math.random() * size), Math.floor(Math.random() * size));
+      }
+      moves = 0;
+      render();
+    }
+
+    function render() {
+      stageEl.textContent = stage;
+      movesEl.textContent = moves;
+      scoreEl.textContent = score;
+      gridEl.innerHTML = '';
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          const btn = document.createElement('button');
+          btn.className = 'cell' + (grid[r][c] ? ' active' : '');
+          btn.onclick = () => {
+            if (paused) return;
+            toggleAt(r, c);
+            moves += 1;
+            render();
+            const solved = grid.every((row) => row.every(Boolean));
+            if (solved) {
+              score += Math.max(150, 800 - moves * 25);
+              stage += 1;
+              post('PLAYGRID_SCORE', { score, statusText: 'STAGE ' + stage });
+              initStage();
+            }
+          };
+          gridEl.appendChild(btn);
+        }
+      }
+    }
+
+    document.getElementById('resetBtn').onclick = () => initStage();
+
+    window.addEventListener('message', (e) => {
+      if (!e.data || typeof e.data.type !== 'string') return;
+      if (e.data.type === 'PLAYGRID_PAUSE') paused = true;
+      if (e.data.type === 'PLAYGRID_RESUME') paused = false;
+      if (e.data.type === 'PLAYGRID_RESTART') {
+        stage = 1;
+        score = 0;
+        initStage();
+        post('PLAYGRID_SCORE', { score: 0, statusText: 'STAGE 1' });
+      }
+    });
+
+    initStage();
+    post('PLAYGRID_GAME_READY');
+  </script>
+</body>
+</html>

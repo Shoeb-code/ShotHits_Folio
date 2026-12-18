@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <rect width="800" height="450" fill="#140D1B"/>
+  <circle cx="580" cy="140" r="140" fill="#F59E0B" opacity="0.14"/>
+  <path d="M100 450 Q380 280 510 150 L620 150 Q480 300 720 450 Z" fill="#1F192E"/>
+  <path d="M350 320 L405 268 L478 268 L525 320 Z" fill="#F59E0B"/>
+  <text x="48" y="64" fill="#FCD34D" font-family="system-ui, sans-serif" font-size="16" font-weight="700" letter-spacing="3">3D TIME ATTACK</text>
+  <text x="48" y="102" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="34" font-weight="800">NEON CANYON DRIFT</text>
+</svg>

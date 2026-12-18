@@ -1,0 +1,262 @@
+import { PrismaClient, GameEngine, GameDimension, PlayerMode, GameStatus, UserRole } from '@prisma/client';
+import { randomBytes, scryptSync } from 'node:crypto';
+
+const prisma = new PrismaClient();
+
+function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString('hex');
+  const derived = scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+async function main() {
+  console.log('Seeding PlayGrid database...');
+
+  const categories = [
+    { name: 'Racing', slug: 'racing', description: 'High-speed circuit racers and drift challenges.', icon: 'Gauge', sortOrder: 1 },
+    { name: 'Action', slug: 'action', description: 'Fast-paced reflexes, combat, and arcade intensity.', icon: 'Zap', sortOrder: 2 },
+    { name: 'Adventure', slug: 'adventure', description: 'Explore worlds, dodge hazards, and conquer runs.', icon: 'Compass', sortOrder: 3 },
+    { name: 'Shooting', slug: 'shooting', description: 'Precision aim, arena skirmishes, and tactical battles.', icon: 'Crosshair', sortOrder: 4 },
+    { name: 'Sports', slug: 'sports', description: 'Competitive athletic and stadium challenges.', icon: 'Trophy', sortOrder: 5 },
+    { name: 'Simulation', slug: 'simulation', description: 'Physics-driven vehicles, builders, and tactical sims.', icon: 'Cpu', sortOrder: 6 },
+    { name: 'Puzzle', slug: 'puzzle', description: 'Brain teasers, logic grids, and spatial challenges.', icon: 'Puzzle', sortOrder: 7 },
+    { name: 'Arcade', slug: 'arcade', description: 'Pick-up-and-play score chasers and retro classics.', icon: 'Joystick', sortOrder: 8 },
+    { name: 'Multiplayer', slug: 'multiplayer', description: 'Real-time online arenas and private friend rooms.', icon: 'Users', sortOrder: 9 },
+    { name: '3D Games', slug: '3d-games', description: 'Hardware-accelerated Babylon.js 3D browser worlds.', icon: 'Box', sortOrder: 10 },
+    { name: 'Casual Games', slug: 'casual-games', description: 'Accessible, relaxing, and instant browser fun.', icon: 'Sparkles', sortOrder: 11 },
+  ];
+
+  for (const cat of categories) {
+    await prisma.category.upsert({
+      where: { slug: cat.slug },
+      update: cat,
+      create: cat,
+    });
+  }
+
+  const dev = await prisma.developer.upsert({
+    where: { email: 'studios@playgrid.gg' },
+    update: {},
+    create: {
+      name: 'PlayGrid Originals Studio',
+      email: 'studios@playgrid.gg',
+      website: 'https://playgrid.gg',
+      verified: true,
+    },
+  });
+
+  const adminUser = await prisma.user.upsert({
+    where: { email: 'admin@playgrid.gg' },
+    update: {},
+    create: {
+      email: 'admin@playgrid.gg',
+      username: 'playgrid_admin',
+      displayName: 'Platform Admin',
+      role: UserRole.admin,
+      passwordHash: hashPassword('AdminPlayGrid2026!'),
+      gamesPlayed: 42,
+      totalPlaytimeSeconds: 18400,
+    },
+  });
+
+  const playerUser = await prisma.user.upsert({
+    where: { email: 'alex@playgrid.gg' },
+    update: {},
+    create: {
+      email: 'alex@playgrid.gg',
+      username: 'apex_alex',
+      displayName: 'Alex Mercer',
+      role: UserRole.player,
+      passwordHash: hashPassword('PlayerPlayGrid2026!'),
+      gamesPlayed: 18,
+      totalPlaytimeSeconds: 7400,
+      multiplayerMatches: 9,
+      multiplayerWins: 5,
+    },
+  });
+
+  const achievements = [
+    { code: 'FIRST_LAUNCH', title: 'First Ignition', description: 'Play your first game on PlayGrid.', icon: 'Rocket', points: 10 },
+    { code: 'SPEED_DEMON', title: 'Apex Lap', description: 'Complete a 3-lap race in Apex Circuit 3D.', icon: 'Gauge', points: 25 },
+    { code: 'RUNNER_1000', title: 'Stratos Sprinter', description: 'Score 1,000+ points in Stratos Runner 3D.', icon: 'Zap', points: 25 },
+    { code: 'ARENA_CHAMP', title: 'Arena Victor', description: 'Win a real-time match in Strike Sector Arena.', icon: 'Swords', points: 50 },
+  ];
+
+  for (const ach of achievements) {
+    await prisma.achievement.upsert({
+      where: { code: ach.code },
+      update: ach,
+      create: ach,
+    });
+  }
+
+  const seededGames = [
+    {
+      title: 'Apex Circuit 3D',
+      slug: 'apex-circuit-3d',
+      shortDescription: 'High-speed 3D track racer with real vehicle physics, checkpoints, and lap telemetry.',
+      description:
+        'Tear through a sweeping floodlit circuit in Apex Circuit 3D. Powered by Babylon.js with WebGL 2 and optional WebGPU acceleration, responsive suspension steering, checkpoint validation, lap timing, and synthesized engine acoustics.',
+      instructions: 'Complete 3 laps as fast as possible. Pass through every glowing checkpoint gate in sequence.',
+      thumbnail: '/thumbnails/apex-circuit-3d.svg',
+      bannerImage: '/thumbnails/apex-circuit-3d.svg',
+      engine: GameEngine.babylonjs,
+      gameType: GameDimension.dim_3d,
+      playerMode: PlayerMode.singleplayer,
+      assetLocation: 'internal://games/racing-3d',
+      launchConfig: { allowFullscreen: true, supportsWebGPU: true, recommendedBackend: 'webgl2' },
+      controls: [
+        { action: 'Accelerate', keys: ['W', 'ArrowUp'], touchLabel: 'GAS' },
+        { action: 'Brake / Reverse', keys: ['S', 'ArrowDown'], touchLabel: 'BRAKE' },
+        { action: 'Steer Left / Right', keys: ['A', 'D', 'ArrowLeft', 'ArrowRight'], touchLabel: 'STEER' },
+        { action: 'Handbrake Drift', keys: ['Space'], touchLabel: 'DRIFT' },
+      ],
+      supportedDevices: ['desktop', 'mobile', 'tablet'],
+      version: '1.2.0',
+      status: GameStatus.published,
+      featured: true,
+      trending: true,
+      rating: 4.9,
+      playCount: 14820,
+      cats: ['racing', '3d-games', 'simulation', 'sports'],
+    },
+    {
+      title: 'Stratos Runner 3D',
+      slug: 'stratos-runner-3d',
+      shortDescription: 'Dodge orbital barriers across three sky-lanes, leap energy gaps, and collect cores.',
+      description:
+        'Sprint across an elevated orbital skyway in Stratos Runner 3D. Switch cleanly between three lanes, jump over laser barriers, slide beneath security beams, and chain energy cores as velocity ramps up.',
+      instructions: 'Switch lanes to avoid obstacles, jump over low barriers, slide under overhead beams, and grab energy cores.',
+      thumbnail: '/thumbnails/stratos-runner-3d.svg',
+      bannerImage: '/thumbnails/stratos-runner-3d.svg',
+      engine: GameEngine.babylonjs,
+      gameType: GameDimension.dim_3d,
+      playerMode: PlayerMode.singleplayer,
+      assetLocation: 'internal://games/endless-runner',
+      launchConfig: { allowFullscreen: true, supportsWebGPU: true, recommendedBackend: 'webgl2' },
+      controls: [
+        { action: 'Move Left / Right', keys: ['A', 'D', 'ArrowLeft', 'ArrowRight'], touchLabel: 'LANE' },
+        { action: 'Jump', keys: ['W', 'ArrowUp', 'Space'], touchLabel: 'JUMP' },
+        { action: 'Slide', keys: ['S', 'ArrowDown'], touchLabel: 'SLIDE' },
+      ],
+      supportedDevices: ['desktop', 'mobile', 'tablet'],
+      version: '1.1.0',
+      status: GameStatus.published,
+      featured: true,
+      trending: true,
+      rating: 4.8,
+      playCount: 11240,
+      cats: ['adventure', 'action', '3d-games', 'arcade', 'casual-games'],
+    },
+    {
+      title: 'Strike Sector Arena',
+      slug: 'strike-sector-arena',
+      shortDescription: 'Real-time 2D multiplayer tactical arena powered by Phaser 3 and Colyseus.',
+      description:
+        'Drop into live, server-authoritative 2D arena battles with real players. Join quick matchmaking or host a private 6-character room code for friends. Move, dash, aim, fire plasma bolts, collect shields, and top the match scoreboard.',
+      instructions: 'Move with WASD, aim with your mouse, click to fire. Eliminate opponents before the 120-second timer expires.',
+      thumbnail: '/thumbnails/strike-sector-arena.svg',
+      bannerImage: '/thumbnails/strike-sector-arena.svg',
+      engine: GameEngine.phaser3,
+      gameType: GameDimension.dim_2d,
+      playerMode: PlayerMode.multiplayer,
+      assetLocation: 'internal://games/multiplayer-arena',
+      launchConfig: { allowFullscreen: true, supportsWebGPU: false, recommendedBackend: 'webgl2' },
+      multiplayerConfig: {
+        roomName: 'arena_room',
+        minPlayers: 1,
+        maxPlayers: 8,
+        supportsPrivateRooms: true,
+        supportsMatchmaking: true,
+        tickRateHz: 20,
+        matchDurationSeconds: 120,
+      },
+      controls: [
+        { action: 'Move', keys: ['W', 'A', 'S', 'D'], touchLabel: 'MOVE' },
+        { action: 'Aim & Fire', keys: ['Mouse', 'Click'], touchLabel: 'FIRE' },
+        { action: 'Tactical Dash', keys: ['Space', 'Shift'], touchLabel: 'DASH' },
+      ],
+      supportedDevices: ['desktop', 'mobile', 'tablet'],
+      version: '1.4.0',
+      status: GameStatus.published,
+      featured: true,
+      trending: true,
+      rating: 4.9,
+      playCount: 19350,
+      cats: ['shooting', 'multiplayer', 'action', 'arcade'],
+    },
+    {
+      title: 'HexGrid Vault',
+      slug: 'hexgrid-vault',
+      shortDescription: 'Licensed HTML5 tactical tile-flip puzzle running in a hardened sandbox.',
+      description:
+        'Crack sequential security vaults by aligning geometric conduits in minimum moves. Runs inside PlayGrid’s domain-allowlisted HTML5 sandboxed iframe bridge with bidirectional score telemetry.',
+      instructions: 'Click adjacent circuit nodes to flip polarity until every core reaches equilibrium.',
+      thumbnail: '/thumbnails/hexgrid-vault.svg',
+      bannerImage: '/thumbnails/hexgrid-vault.svg',
+      engine: GameEngine.html5,
+      gameType: GameDimension.dim_2d,
+      playerMode: PlayerMode.singleplayer,
+      assetLocation: '/external-games/hexgrid-vault/index.html',
+      launchConfig: {
+        iframeUrl: '/external-games/hexgrid-vault/index.html',
+        allowFullscreen: true,
+        sandboxPermissions: ['allow-scripts'],
+      },
+      controls: [{ action: 'Flip Conduit', keys: ['Click', 'Tap'], touchLabel: 'TAP' }],
+      supportedDevices: ['desktop', 'mobile', 'tablet'],
+      version: '1.0.2',
+      status: GameStatus.published,
+      featured: false,
+      trending: true,
+      rating: 4.6,
+      playCount: 6410,
+      cats: ['puzzle', 'casual-games', 'arcade'],
+    },
+  ];
+
+  for (const g of seededGames) {
+    const { cats, ...gameData } = g;
+    const game = await prisma.game.upsert({
+      where: { slug: gameData.slug },
+      update: { ...gameData, developerId: dev.id },
+      create: { ...gameData, developerId: dev.id },
+    });
+
+    for (let i = 0; i < cats.length; i++) {
+      const cat = await prisma.category.findUnique({ where: { slug: cats[i] } });
+      if (cat) {
+        await prisma.gameCategory.upsert({
+          where: { gameId_categoryId: { gameId: game.id, categoryId: cat.id } },
+          update: { isPrimary: i === 0 },
+          create: { gameId: game.id, categoryId: cat.id, isPrimary: i === 0 },
+        });
+      }
+    }
+  }
+
+  // Initial verified leaderboard scores
+  const apexGame = await prisma.game.findUnique({ where: { slug: 'apex-circuit-3d' } });
+  const arenaGame = await prisma.game.findUnique({ where: { slug: 'strike-sector-arena' } });
+  if (apexGame && arenaGame) {
+    await prisma.score.createMany({
+      data: [
+        { userId: playerUser.id, gameId: apexGame.id, score: 9450, verified: true, source: 'session' },
+        { userId: adminUser.id, gameId: apexGame.id, score: 8820, verified: true, source: 'session' },
+        { userId: playerUser.id, gameId: arenaGame.id, score: 2400, verified: true, source: 'colyseus' },
+      ],
+      skipDuplicates: true,
+    });
+  }
+
+  console.log('Seed completed successfully.');
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

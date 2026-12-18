@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <rect width="800" height="450" fill="#0B111E"/>
+  <circle cx="400" cy="245" r="150" stroke="#334155" stroke-width="3"/>
+  <circle cx="400" cy="245" r="105" stroke="#6366F1" stroke-width="3" stroke-dasharray="18 12"/>
+  <circle cx="400" cy="245" r="56" stroke="#38BDF8" stroke-width="3"/>
+  <circle cx="400" cy="245" r="16" fill="#F59E0B"/>
+  <circle cx="505" cy="245" r="12" fill="#F8FAFC"/>
+  <text x="48" y="64" fill="#93C5FD" font-family="system-ui, sans-serif" font-size="16" font-weight="700" letter-spacing="3">HTML5 CASUAL ARCADE</text>
+  <text x="48" y="102" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="34" font-weight="800">ORBIT PULSE</text>
+</svg>

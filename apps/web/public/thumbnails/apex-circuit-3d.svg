@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="800" y2="450" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1021"/>
+      <stop offset="55%" stop-color="#1A1F3C"/>
+      <stop offset="100%" stop-color="#0E1424"/>
+    </linearGradient>
+    <linearGradient id="track" x1="200" y1="450" x2="600" y2="140" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#27304A"/>
+      <stop offset="100%" stop-color="#111626"/>
+    </linearGradient>
+    <linearGradient id="car" x1="300" y1="240" x2="520" y2="330" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#818CF8"/>
+      <stop offset="100%" stop-color="#4F46E5"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="450" fill="url(#bg)"/>
+  <circle cx="650" cy="95" r="140" fill="#6366F1" opacity="0.14"/>
+  <path d="M90 450 L315 160 L485 160 L710 450 Z" fill="url(#track)"/>
+  <path d="M120 450 L325 160" stroke="#6366F1" stroke-width="6"/>
+  <path d="M680 450 L475 160" stroke="#6366F1" stroke-width="6"/>
+  <path d="M400 175 L400 450" stroke="#F8FAFC" stroke-width="4" stroke-dasharray="22 18" opacity="0.4"/>
+  <rect x="285" y="132" width="230" height="16" rx="4" fill="#10B981" opacity="0.6"/>
+  <path d="M310 330 L345 268 L455 268 L490 330 L475 352 L325 352 Z" fill="url(#car)"/>
+  <path d="M352 272 L370 245 L430 245 L448 272 Z" fill="#0F172A"/>
+  <rect x="332" y="318" width="28" height="10" rx="4" fill="#F59E0B"/>
+  <rect x="440" y="318" width="28" height="10" rx="4" fill="#F59E0B"/>
+  <text x="48" y="64" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="16" font-weight="700" letter-spacing="3">BABYLON.JS 3D RACING</text>
+  <text x="48" y="102" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="34" font-weight="800">APEX CIRCUIT 3D</text>
+</svg>
