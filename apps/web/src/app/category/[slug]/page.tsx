@@ -31,10 +31,10 @@ export default async function CategoryPage({
           <Link
             key={c.id}
             href={`/category/${c.slug}`}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-medium border shrink-0 transition-colors ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border shrink-0 transition-colors ${
               c.slug === slug
-                ? 'bg-violet-600 text-white border-violet-500'
-                : 'bg-white text-slate-600 border-[#E7E1FA] hover:text-violet-700'
+                ? 'bg-[#0284C7] text-white border-[#0284C7]'
+                : 'bg-white text-slate-600 border-slate-200 hover:text-[#0284C7] hover:border-[#7DD3FC]'
             }`}
           >
             {c.name}
@@ -42,18 +42,18 @@ export default async function CategoryPage({
         ))}
       </div>
 
-      <div className="rounded-3xl bg-gradient-to-r from-[#EEF6FF] via-[#F4F0FF] to-[#FFF6EE] border border-[#E7E1FA] p-7 space-y-2">
-        <span className="text-xs font-bold uppercase tracking-widest text-violet-600">
+      <div className="rounded-3xl bg-[#F8FAFC] border border-slate-200 p-7 space-y-2">
+        <span className="text-xs font-extrabold uppercase tracking-widest text-[#0284C7]">
           Category Collection
         </span>
-        <h1 className="text-3xl font-black text-[#1E1B4B]">{category.name}</h1>
+        <h1 className="text-3xl font-black text-slate-900">{category.name}</h1>
         <p className="text-sm text-slate-600 max-w-2xl">{category.description}</p>
       </div>
 
       {filteredGames.length === 0 ? (
-        <div className="rounded-3xl bg-white border border-[#E7E1FA] p-12 text-center text-slate-500">
+        <div className="rounded-3xl bg-white border border-slate-200 p-12 text-center text-slate-500">
           No published games in this category yet. Check back soon or explore{' '}
-          <Link href="/games" className="text-violet-600 font-semibold underline">
+          <Link href="/games" className="text-[#0284C7] font-semibold underline">
             all games
           </Link>
           .

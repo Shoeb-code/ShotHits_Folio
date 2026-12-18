@@ -17,8 +17,8 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
-import { CategoryIcon3D } from '@/components/CategoryIcon3D';
 import { GameCard } from '@/components/GameCard';
+import { FindYourKindOfFun } from '@/components/FindYourKindOfFun';
 import { GameRail } from '@/components/GameRail';
 import { GameSearch } from '@/components/GameSearch';
 import { PopularRightNow } from '@/components/PopularRightNow';
@@ -31,19 +31,6 @@ const HeroPlaygroundCanvas = dynamic(
   () => import('@/components/three/HeroPlaygroundCanvas'),
   { ssr: false }
 );
-
-const EXPLORE_CATEGORY_ORDER = [
-  'racing',
-  'adventure',
-  'puzzle',
-  'sports',
-  'shooting',
-  'arcade',
-  'simulation',
-  'multiplayer',
-  'casual-games',
-  '3d-games',
-];
 
 export function HomeClient({
   games,
@@ -109,10 +96,6 @@ export function HomeClient({
   const recommendedGames = [...games].sort((a, b) => b.rating - a.rating);
   const discoveredGames = [...games].sort((a, b) => a.playCount - b.playCount);
   const adventures3D = games.filter((g) => g.gameType === '3d');
-
-  const orderedCategories = EXPLORE_CATEGORY_ORDER.map((slug) =>
-    categories.find((c) => c.slug === slug)
-  ).filter((c): c is CategorySummary => Boolean(c));
 
   const quickPlayTarget = games.find((g) => g.slug === 'stratos-runner-3d') ?? games[0];
 
@@ -216,6 +199,11 @@ export function HomeClient({
          ===================================================================== */}
       <PopularRightNow games={popularRightNow} />
 
+      {/* =====================================================================
+          3. EXPLORE CATEGORIES — Find Your Kind of Fun
+         ===================================================================== */}
+      <FindYourKindOfFun categories={categories} games={games} />
+
       <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-16 space-y-20">
         {/* Recently Played for Logged-in Users */}
         {user && recentlyPlayedGames.length > 0 && (
@@ -226,116 +214,6 @@ export function HomeClient({
             games={recentlyPlayedGames}
           />
         )}
-
-        {/* ===================================================================
-            3. EXPLORE CATEGORIES — Find Your Kind of Fun
-           =================================================================== */}
-        <motion.section
-          id="categories"
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.1 }}
-          transition={{ duration: 0.4 }}
-          className="space-y-8 scroll-mt-20"
-        >
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-            <div className="space-y-1">
-              <Badge variant="sky">Categories</Badge>
-              <h2 className="text-2xl sm:text-3xl font-black text-[#1E1B4B] tracking-tight">
-                Find Your Kind of Fun
-              </h2>
-              <p className="text-sm text-slate-500">
-                Choose a mood, pick a world, and start playing in one click.
-              </p>
-            </div>
-          </div>
-
-          {/* Mascot Guide Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {[
-              {
-                variant: 'blue' as const,
-                anim: 'point-right' as const,
-                label: 'Speed & Thrills',
-                catSlug: 'racing',
-                catName: 'Racing',
-                bg: 'bg-sky-50 border-sky-200',
-              },
-              {
-                variant: 'purple' as const,
-                anim: 'point-right' as const,
-                label: 'Play With Friends',
-                catSlug: 'multiplayer',
-                catName: 'Multiplayer',
-                bg: 'bg-violet-50 border-violet-200',
-              },
-              {
-                variant: 'yellow' as const,
-                anim: 'wave' as const,
-                label: 'Easy & Cozy',
-                catSlug: 'casual-games',
-                catName: 'Casual Games',
-                bg: 'bg-amber-50 border-amber-200',
-              },
-              {
-                variant: 'green' as const,
-                anim: 'point-right' as const,
-                label: 'Explore Worlds',
-                catSlug: 'adventure',
-                catName: 'Adventure',
-                bg: 'bg-emerald-50 border-emerald-200',
-              },
-            ].map((guide) => (
-              <Link
-                key={guide.catSlug}
-                href={`/category/${guide.catSlug}`}
-                className={`flex items-center gap-3 p-3.5 rounded-3xl border ${guide.bg} hover:shadow-md transition-all group`}
-              >
-                <PlayfulMascot
-                  variant={guide.variant}
-                  animation={guide.anim}
-                  size="sm"
-                  interactive3d={false}
-                />
-                <div className="min-w-0">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    {guide.label}
-                  </div>
-                  <div className="text-base font-extrabold text-[#1E1B4B] group-hover:text-violet-700 flex items-center gap-1">
-                    {guide.catName}
-                    <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-                  </div>
-                </div>
-              </Link>
-            ))}
-          </div>
-
-          {/* All 10 Clay-Style Category Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-            {orderedCategories.map((cat) => (
-              <motion.div
-                key={cat.id}
-                whileHover={{ y: -4 }}
-                transition={{ type: 'spring', stiffness: 300, damping: 22 }}
-              >
-                <Link
-                  href={`/category/${cat.slug}`}
-                  className="flex flex-col items-start gap-3 p-4 rounded-3xl bg-white border border-[#E7E1FA] hover:border-violet-300 shadow-[0_8px_24px_-12px_rgba(99,102,241,0.14)] transition-all h-full"
-                >
-                  <CategoryIcon3D slug={cat.slug} />
-                  <div className="space-y-1">
-                    <div className="font-extrabold text-sm sm:text-base text-[#1E1B4B]">
-                      {cat.name}
-                    </div>
-                    <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">
-                      {cat.description}
-                    </p>
-                  </div>
-                </Link>
-              </motion.div>
-            ))}
-          </div>
-        </motion.section>
 
         {/* ===================================================================
             4. MULTIPLAYER SECTION — Fun Is Better Together

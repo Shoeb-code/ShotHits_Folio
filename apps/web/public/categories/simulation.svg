@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none">
+  <rect width="640" height="400" fill="#F8FAFC"/>
+  <!-- Isometric Base City Slab -->
+  <polygon points="320,135 535,238 320,342 105,238" fill="#E0F2FE"/>
+  <polygon points="105,238 320,342 320,362 105,258" fill="#BAE6FD"/>
+  <polygon points="320,342 535,238 535,258 320,362" fill="#7DD3FC"/>
+  <!-- 3D Architectural Towers -->
+  <g transform="translate(260,72)">
+    <polygon points="60,0 120,30 60,60 0,30" fill="#FFFFFF"/>
+    <polygon points="0,30 60,60 60,196 0,166" fill="#0EA5E9"/>
+    <polygon points="60,60 120,30 120,166 60,196" fill="#0369A1"/>
+  </g>
+  <g transform="translate(175,134)">
+    <polygon points="44,0 88,22 44,44 0,22" fill="#FFFFFF"/>
+    <polygon points="0,22 44,44 44,126 0,104" fill="#38BDF8"/>
+    <polygon points="44,44 88,22 88,104 44,126" fill="#0284C7"/>
+  </g>
+  <g transform="translate(362,148)">
+    <polygon points="42,0 84,21 42,42 0,21" fill="#E0F2FE"/>
+    <polygon points="0,21 42,42 42,112 0,91" fill="#7DD3FC"/>
+    <polygon points="42,42 84,21 84,91 42,112" fill="#0284C7"/>
+  </g>
+</svg>

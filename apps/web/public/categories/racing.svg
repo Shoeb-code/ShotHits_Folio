@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none">
+  <defs>
+    <linearGradient id="pedR" x1="120" y1="220" x2="520" y2="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0F2FE"/>
+      <stop offset="100%" stop-color="#BAE6FD"/>
+    </linearGradient>
+    <linearGradient id="carTop" x1="180" y1="120" x2="470" y2="270" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="55%" stop-color="#E0F2FE"/>
+      <stop offset="100%" stop-color="#7DD3FC"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" fill="#F8FAFC"/>
+  <!-- 3D Curved Track Platform -->
+  <path d="M55 295 Q320 205 585 280 L550 355 Q320 285 90 365 Z" fill="#0369A1"/>
+  <path d="M55 278 Q320 188 585 263 L550 338 Q320 268 90 348 Z" fill="#0F172A"/>
+  <path d="M62 278 Q320 192 578 263" stroke="#E0F2FE" stroke-width="6"/>
+  <path d="M125 320 Q320 245 520 308" stroke="#38BDF8" stroke-width="5" stroke-dasharray="18 14"/>
+  <!-- Ground Contact Shadow -->
+  <ellipse cx="325" cy="285" rx="165" ry="30" fill="#020617" opacity="0.48"/>
+  <!-- 3/4 Perspective 3D Sports Car -->
+  <path d="M155 245 L205 182 L418 176 L488 232 L470 266 L172 268 Z" fill="url(#carTop)"/>
+  <!-- Side Sculpted Door Recess -->
+  <path d="M225 224 L375 218 L398 244 L238 248 Z" fill="#0284C7" opacity="0.22"/>
+  <!-- Glossy Cockpit Canopy -->
+  <path d="M235 184 L278 140 L376 138 L414 180 Z" fill="#0F172A"/>
+  <path d="M282 146 L354 145 L368 166 L266 168 Z" fill="#38BDF8" opacity="0.38"/>
+  <!-- Rear Wing -->
+  <path d="M150 188 L208 176 L216 190 L158 202 Z" fill="#0284C7"/>
+  <rect x="176" y="196" width="12" height="16" fill="#0369A1"/>
+  <!-- Headlight Strip -->
+  <path d="M442 214 L484 226 L478 238 L438 226 Z" fill="#38BDF8"/>
+  <!-- 3D Wheels with Alloy Rims -->
+  <g>
+    <circle cx="232" cy="264" r="34" fill="#0F172A"/>
+    <circle cx="232" cy="264" r="20" fill="#E0F2FE"/>
+    <circle cx="232" cy="264" r="10" fill="#0284C7"/>
+  </g>
+  <g>
+    <circle cx="420" cy="260" r="34" fill="#0F172A"/>
+    <circle cx="420" cy="260" r="20" fill="#E0F2FE"/>
+    <circle cx="420" cy="260" r="10" fill="#0284C7"/>
+  </g>
+</svg>

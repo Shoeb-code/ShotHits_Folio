@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none">
+  <rect width="640" height="400" fill="#F8FAFC"/>
+  <ellipse cx="320" cy="324" rx="185" ry="32" fill="#E0F2FE"/>
+  <!-- Cozy Floating 3D Toy Spheres, Dice & Star Token -->
+  <ellipse cx="220" cy="306" rx="52" ry="13" fill="#0369A1" opacity="0.18"/>
+  <ellipse cx="395" cy="306" rx="54" ry="13" fill="#0369A1" opacity="0.18"/>
+  <!-- Rounded 3D Die -->
+  <rect x="172" y="182" width="96" height="96" rx="26" fill="#FFFFFF" stroke="#BAE6FD" stroke-width="4"/>
+  <circle cx="202" cy="212" r="9" fill="#0284C7"/>
+  <circle cx="238" cy="248" r="9" fill="#0284C7"/>
+  <circle cx="220" cy="230" r="9" fill="#38BDF8"/>
+  <!-- Glossy Cyan Play Sphere -->
+  <circle cx="396" cy="222" r="64" fill="#38BDF8"/>
+  <circle cx="372" cy="196" r="20" fill="#E0F2FE" opacity="0.8"/>
+  <!-- Floating 3D Star Token -->
+  <polygon points="310,66 328,112 378,116 340,148 352,196 310,170 268,196 280,148 242,116 292,112" fill="#0284C7" stroke="#FFFFFF" stroke-width="6" stroke-linejoin="round"/>
+</svg>

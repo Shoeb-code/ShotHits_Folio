@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none">
+  <rect width="640" height="400" fill="#F8FAFC"/>
+  <ellipse cx="320" cy="325" rx="170" ry="30" fill="#E0F2FE"/>
+  <ellipse cx="320" cy="316" rx="95" ry="18" fill="#0369A1" opacity="0.25"/>
+  <!-- 3D Sculpted Sports Sphere / Football -->
+  <defs>
+    <radialGradient id="ballShade" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="55%" stop-color="#E0F2FE"/>
+      <stop offset="100%" stop-color="#7DD3FC"/>
+    </radialGradient>
+  </defs>
+  <circle cx="320" cy="200" r="112" fill="url(#ballShade)" stroke="#BAE6FD" stroke-width="4"/>
+  <!-- Pentagon Facets in Monochromatic Cyan -->
+  <polygon points="320,162 356,188 342,230 298,230 284,188" fill="#0284C7"/>
+  <polygon points="320,96 348,120 320,138 292,120" fill="#0369A1"/>
+  <polygon points="222,172 254,162 264,196 236,214 214,196" fill="#0369A1"/>
+  <polygon points="418,172 386,162 376,196 404,214 426,196" fill="#0369A1"/>
+  <path d="M320 138 V162 M264 196 L284 188 M376 196 L356 188" stroke="#0284C7" stroke-width="5"/>
+</svg>

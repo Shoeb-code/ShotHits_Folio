@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none">
+  <rect width="640" height="400" fill="#F8FAFC"/>
+  <ellipse cx="320" cy="338" rx="150" ry="26" fill="#E0F2FE"/>
+  <ellipse cx="320" cy="330" rx="110" ry="18" fill="#0369A1" opacity="0.22"/>
+  <!-- 3D Retro-Modern Arcade Cabinet -->
+  <path d="M210 68 L405 68 L430 112 L430 326 L210 326 Z" fill="#0284C7"/>
+  <path d="M405 68 L455 88 L455 314 L430 326 L430 112 Z" fill="#0369A1"/>
+  <!-- Marquee Header -->
+  <rect x="226" y="82" width="166" height="32" rx="8" fill="#FFFFFF"/>
+  <rect x="242" y="92" width="134" height="12" rx="6" fill="#38BDF8"/>
+  <!-- Recessed Screen -->
+  <rect x="232" y="128" width="162" height="114" rx="14" fill="#0F172A"/>
+  <rect x="248" y="144" width="130" height="82" rx="8" fill="#0EA5E9" opacity="0.32"/>
+  <circle cx="313" cy="185" r="20" fill="#7DD3FC"/>
+  <!-- Control Deck -->
+  <polygon points="196,246 436,246 452,272 212,272" fill="#E0F2FE"/>
+  <rect x="250" y="226" width="8" height="26" rx="4" fill="#0F172A"/>
+  <circle cx="254" cy="224" r="12" fill="#38BDF8"/>
+  <circle cx="348" cy="258" r="9" fill="#0284C7"/>
+  <circle cx="378" cy="258" r="9" fill="#0369A1"/>
+</svg>

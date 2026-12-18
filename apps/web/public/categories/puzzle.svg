@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none">
+  <rect width="640" height="400" fill="#F8FAFC"/>
+  <ellipse cx="320" cy="326" rx="180" ry="32" fill="#E0F2FE"/>
+  <!-- Isometric 3D Puzzle Cube Cluster -->
+  <!-- Bottom Left Cube -->
+  <g transform="translate(175,180)">
+    <polygon points="75,0 150,42 75,84 0,42" fill="#FFFFFF"/>
+    <polygon points="0,42 75,84 75,162 0,120" fill="#BAE6FD"/>
+    <polygon points="75,84 150,42 150,120 75,162" fill="#7DD3FC"/>
+  </g>
+  <!-- Bottom Right Cube -->
+  <g transform="translate(315,180)">
+    <polygon points="75,0 150,42 75,84 0,42" fill="#E0F2FE"/>
+    <polygon points="0,42 75,84 75,162 0,120" fill="#38BDF8"/>
+    <polygon points="75,84 150,42 150,120 75,162" fill="#0284C7"/>
+  </g>
+  <!-- Floating Top Hero Cube -->
+  <g transform="translate(245,62)">
+    <polygon points="75,0 150,42 75,84 0,42" fill="#7DD3FC"/>
+    <polygon points="0,42 75,84 75,162 0,120" fill="#0284C7"/>
+    <polygon points="75,84 150,42 150,120 75,162" fill="#0369A1"/>
+    <ellipse cx="75" cy="42" rx="22" ry="12" fill="#FFFFFF" opacity="0.85"/>
+  </g>
+</svg>

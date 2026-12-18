@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none">
+  <rect width="640" height="400" fill="#F8FAFC"/>
+  <!-- Pedestal Disc -->
+  <ellipse cx="320" cy="322" rx="165" ry="30" fill="#E0F2FE"/>
+  <ellipse cx="320" cy="314" rx="105" ry="18" fill="#0369A1" opacity="0.2"/>
+  <!-- Orbiting Axis Ring -->
+  <ellipse cx="320" cy="200" rx="158" ry="52" transform="rotate(-18 320 200)" stroke="#7DD3FC" stroke-width="10"/>
+  <!-- 3D Isometric Cube -->
+  <g transform="translate(215,95)">
+    <polygon points="105,0 210,58 105,116 0,58" fill="#E0F2FE"/>
+    <polygon points="0,58 105,116 105,224 0,166" fill="#0EA5E9"/>
+    <polygon points="105,116 210,58 210,166 105,224" fill="#0369A1"/>
+    <polygon points="105,26 164,58 105,90 46,58" fill="#FFFFFF" opacity="0.7"/>
+  </g>
+</svg>

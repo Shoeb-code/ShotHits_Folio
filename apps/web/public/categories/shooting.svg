@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none">
+  <rect width="640" height="400" fill="#F8FAFC"/>
+  <ellipse cx="320" cy="330" rx="165" ry="28" fill="#E0F2FE"/>
+  <ellipse cx="320" cy="322" rx="100" ry="16" fill="#0369A1" opacity="0.2"/>
+  <!-- 3D Precision Target Discs -->
+  <circle cx="320" cy="196" r="118" fill="#FFFFFF" stroke="#BAE6FD" stroke-width="6"/>
+  <circle cx="320" cy="196" r="88" fill="#E0F2FE"/>
+  <circle cx="320" cy="196" r="58" fill="#38BDF8"/>
+  <circle cx="320" cy="196" r="28" fill="#0284C7"/>
+  <circle cx="320" cy="196" r="10" fill="#FFFFFF"/>
+  <!-- Precision Crosshairs -->
+  <path d="M320 56 V112 M320 280 V336 M180 196 H236 M404 196 H460" stroke="#0369A1" stroke-width="8" stroke-linecap="round"/>
+</svg>

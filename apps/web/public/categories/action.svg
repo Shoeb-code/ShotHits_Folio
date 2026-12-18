@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none">
+  <rect width="640" height="400" fill="#F8FAFC"/>
+  <ellipse cx="320" cy="332" rx="165" ry="28" fill="#E0F2FE"/>
+  <ellipse cx="320" cy="324" rx="95" ry="18" fill="#0369A1" opacity="0.22"/>
+  <!-- 3D Energy Shield & Core Reactor -->
+  <circle cx="320" cy="196" r="128" stroke="#BAE6FD" stroke-width="14"/>
+  <circle cx="320" cy="196" r="96" stroke="#38BDF8" stroke-width="12" stroke-dasharray="42 22"/>
+  <path d="M238 118 L320 84 L402 118 V208 C402 256 364 290 320 306 C276 290 238 256 238 208 Z" fill="#0284C7"/>
+  <path d="M320 84 L402 118 V208 C402 256 364 290 320 306 Z" fill="#0369A1"/>
+  <polygon points="326,136 286,204 322,204 312,256 356,184 320,184" fill="#FFFFFF"/>
+</svg>
