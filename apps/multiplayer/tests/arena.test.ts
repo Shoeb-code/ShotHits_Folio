@@ -58,4 +58,29 @@ describe('Colyseus ArenaRoom WebSocket Integration', () => {
     await roomA.leave(true);
     await roomB.leave(true);
   });
+
+  it('pre-creates a room via POST /rooms/create and allows joining by roomCode', async () => {
+    const createRes = await fetch(`http://localhost:${port}/rooms/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isPrivate: true, username: 'LobbyHost' }),
+    });
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as { roomId: string; roomCode: string; clients: number; maxClients: number };
+    expect(created.roomCode).toMatch(/^[A-Z0-9]{6}$/);
+    expect(created.clients).toBe(0);
+    expect(created.maxClients).toBe(8);
+
+    const client = new ColyseusClient.Client(`ws://localhost:${port}`);
+    const joined = await client.joinById(created.roomId, { username: 'InvitedFriend' });
+    await new Promise((r) => setTimeout(r, 100));
+
+    const lookup = await fetch(`http://localhost:${port}/rooms/lookup/${created.roomCode}`);
+    expect(lookup.status).toBe(200);
+    const lookupJson = (await lookup.json()) as { clients: number; players: string[] };
+    expect(lookupJson.clients).toBe(1);
+    expect(lookupJson.players).toContain('InvitedFriend');
+
+    await joined.leave(true);
+  });
 });

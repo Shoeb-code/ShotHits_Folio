@@ -1,26 +1,24 @@
 'use client';
 
 import type { CategorySummary, GameRegistryEntry, LeaderboardEntry } from '@playgrid/shared-types';
-import { Badge, Button, Input, SurfaceCard } from '@playgrid/ui';
+import { Badge, Button, SurfaceCard } from '@playgrid/ui';
 import { useQuery } from '@tanstack/react-query';
 import {
-  ArrowRight,
   Compass,
   Play,
   ShieldCheck,
   Sparkles,
   Trophy,
-  Users,
 } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
 import { GameCard } from '@/components/GameCard';
 import { FindYourKindOfFun } from '@/components/FindYourKindOfFun';
 import { GameRail } from '@/components/GameRail';
 import { GameSearch } from '@/components/GameSearch';
+import { PlayWithFriends } from '@/components/PlayWithFriends';
 import { PopularRightNow } from '@/components/PopularRightNow';
 import { MascotFallbackSvg } from '@/components/three/MascotFallbackSvg';
 import { PlayfulMascot } from '@/components/three/PlayfulMascot';
@@ -41,15 +39,12 @@ export function HomeClient({
   categories: CategorySummary[];
   leaderboard: LeaderboardEntry[];
 }) {
-  const router = useRouter();
   const prefersReducedMotion = Boolean(useReducedMotion());
   const { user, token } = useAuthStore();
 
   const [isMobile, setIsMobile] = useState(false);
   const [webglSupported, setWebglSupported] = useState(true);
   const [heroReady, setHeroReady] = useState(false);
-  const [roomCode, setRoomCode] = useState('');
-  const [roomErr, setRoomErr] = useState('');
 
   useEffect(() => {
     const checkResponsive = () => setIsMobile(window.innerWidth < 768);
@@ -98,17 +93,6 @@ export function HomeClient({
   const adventures3D = games.filter((g) => g.gameType === '3d');
 
   const quickPlayTarget = games.find((g) => g.slug === 'stratos-runner-3d') ?? games[0];
-
-  const handleJoinRoom = (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = roomCode.trim().toUpperCase();
-    if (!/^[A-Z0-9]{6}$/.test(clean)) {
-      setRoomErr('Please enter a 6-character room code (example: A7K9P2).');
-      return;
-    }
-    setRoomErr('');
-    router.push(`/play/strike-sector-arena?mode=private_join&roomCode=${clean}`);
-  };
 
   return (
     <div className="pb-10 overflow-x-hidden">
@@ -204,6 +188,11 @@ export function HomeClient({
          ===================================================================== */}
       <FindYourKindOfFun categories={categories} games={games} />
 
+      {/* =====================================================================
+          4. MULTIPLAYER SECTION — Play With Friends
+         ===================================================================== */}
+      <PlayWithFriends multiplayerGames={multiplayerGames} />
+
       <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-16 space-y-20">
         {/* Recently Played for Logged-in Users */}
         {user && recentlyPlayedGames.length > 0 && (
@@ -214,80 +203,6 @@ export function HomeClient({
             games={recentlyPlayedGames}
           />
         )}
-
-        {/* ===================================================================
-            4. MULTIPLAYER SECTION — Fun Is Better Together
-           =================================================================== */}
-        <motion.section
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.15 }}
-          transition={{ duration: 0.4 }}
-          className="rounded-[2rem] bg-gradient-to-br from-[#F1ECFF] via-[#EEF5FF] to-[#FFF6EE] border border-[#E1D8FA] p-6 sm:p-10 space-y-8"
-        >
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-4 flex justify-center">
-              <PlayfulMascot
-                variant="purple"
-                animation="celebrate"
-                size="lg"
-                interactive3d
-              />
-            </div>
-
-            <div className="lg:col-span-8 space-y-5">
-              <Badge variant="accent">
-                <Users className="w-3.5 h-3.5" />
-                Play With Friends
-              </Badge>
-              <h2 className="text-3xl sm:text-4xl font-black text-[#1E1B4B] tracking-tight">
-                Fun Is Better Together
-              </h2>
-              <p className="text-base text-slate-600 max-w-2xl leading-relaxed">
-                Invite your friends, join a room and enjoy games together. Create a private room code in seconds or jump into live online matchmaking.
-              </p>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <Link href="/play/strike-sector-arena?mode=private_create">
-                  <Button size="lg">Create a Room</Button>
-                </Link>
-                <Link href="/category/multiplayer">
-                  <Button variant="secondary" size="lg">
-                    Explore Multiplayer
-                  </Button>
-                </Link>
-              </div>
-
-              <form onSubmit={handleJoinRoom} className="max-w-md space-y-2 pt-1">
-                <label htmlFor="home-room-code" className="block text-xs font-bold text-slate-600">
-                  Have a friend&apos;s room code?
-                </label>
-                <div className="flex gap-2">
-                  <Input
-                    id="home-room-code"
-                    value={roomCode}
-                    onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
-                    placeholder="ENTER 6-CHAR CODE"
-                    maxLength={6}
-                    className="uppercase font-mono tracking-wider bg-white"
-                  />
-                  <Button type="submit" variant="mint">
-                    Join a Room
-                  </Button>
-                </div>
-                {roomErr && <p className="text-xs font-medium text-rose-600">{roomErr}</p>}
-              </form>
-            </div>
-          </div>
-
-          {multiplayerGames.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 pt-2">
-              {multiplayerGames.map((g) => (
-                <GameCard key={g.id} game={g} />
-              ))}
-            </div>
-          )}
-        </motion.section>
 
         {/* ===================================================================
             5. RELAX & PLAY SECTION — Need a Little Break?

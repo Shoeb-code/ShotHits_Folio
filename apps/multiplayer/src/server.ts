@@ -19,15 +19,46 @@ export function createMultiplayerServer() {
     });
   });
 
+  app.post('/rooms/create', async (req, res) => {
+    try {
+      const body = (req.body as { isPrivate?: boolean; username?: string } | undefined) ?? {};
+      const room = await matchMaker.createRoom('arena_room', {
+        isPrivate: body.isPrivate ?? true,
+        username: body.username,
+      });
+      const meta = (room.metadata ?? {}) as { roomCode?: string; players?: string[]; phase?: string };
+      res.status(201).json({
+        roomId: room.roomId,
+        roomCode: meta.roomCode ?? '',
+        clients: room.clients,
+        maxClients: room.maxClients,
+        phase: meta.phase ?? 'waiting',
+        players: meta.players ?? [],
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to create multiplayer room',
+      });
+    }
+  });
+
   app.get('/rooms/lookup/:roomCode', async (req, res) => {
     const code = req.params.roomCode.toUpperCase();
     const rooms = await matchMaker.query({ name: 'arena_room' });
     const match = rooms.find((r) => (r.metadata as { roomCode?: string } | undefined)?.roomCode === code);
     if (!match) {
-      res.status(404).json({ error: 'Active room not found' });
+      res.status(404).json({ error: `Active room "${code}" was not found or has ended.` });
       return;
     }
-    res.json({ roomId: match.roomId, roomCode: code, clients: match.clients, maxClients: match.maxClients });
+    const meta = (match.metadata ?? {}) as { players?: string[]; phase?: string };
+    res.json({
+      roomId: match.roomId,
+      roomCode: code,
+      clients: match.clients,
+      maxClients: match.maxClients,
+      phase: meta.phase ?? 'waiting',
+      players: meta.players ?? [],
+    });
   });
 
   const httpServer = createServer(app);

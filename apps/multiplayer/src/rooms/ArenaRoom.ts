@@ -77,6 +77,7 @@ export class ArenaRoom extends Room<ArenaState> {
   private matchDurationSeconds = 120;
   private tickAccumulator = 0;
   private hostUsername = '';
+  private emptyRoomTimer: ReturnType<typeof setTimeout> | null = null;
 
   public onCreate(options: Record<string, unknown>): void {
     const parsed = JoinOptionsSchema.safeParse(options);
@@ -89,9 +90,17 @@ export class ArenaRoom extends Room<ArenaState> {
     state.timeRemaining = this.matchDurationSeconds;
     state.phase = 'waiting';
 
+    // Keep pre-created lobby rooms alive for up to 5 minutes until first player joins
+    this.autoDispose = false;
+    this.emptyRoomTimer = setTimeout(() => {
+      if (this.state.players.size === 0) {
+        void this.disconnect();
+      }
+    }, 5 * 60_000);
+
     this.setState(state);
     this.setPrivate(state.isPrivate);
-    void this.setMetadata({ roomCode: state.roomCode, isPrivate: state.isPrivate });
+    void this.setMetadata({ roomCode: state.roomCode, isPrivate: state.isPrivate, players: [] });
 
     this.onMessage('input', (client, raw) => {
       const check = InputSchema.safeParse(raw);
@@ -159,6 +168,12 @@ export class ArenaRoom extends Room<ArenaState> {
   }
 
   public onJoin(client: Client, options: Record<string, unknown>, auth?: { username?: string }): void {
+    if (this.emptyRoomTimer) {
+      clearTimeout(this.emptyRoomTimer);
+      this.emptyRoomTimer = null;
+    }
+    this.autoDispose = true;
+
     const idx = this.state.players.size;
     const rawName = auth?.username ?? (typeof options.username === 'string' ? options.username : `Pilot-${client.sessionId.slice(0, 4)}`);
     const username = rawName.slice(0, 20);
@@ -190,6 +205,12 @@ export class ArenaRoom extends Room<ArenaState> {
     } else {
       this.checkStartCondition();
     }
+    void this.setMetadata({
+      roomCode: this.state.roomCode,
+      isPrivate: this.state.isPrivate,
+      phase: this.state.phase,
+      players: Array.from(this.state.players.values()).map((p) => p.username),
+    });
     void this.syncRoomState('waiting');
   }
 
@@ -207,10 +228,20 @@ export class ArenaRoom extends Room<ArenaState> {
     } catch {
       this.state.players.delete(client.sessionId);
       this.inputs.delete(client.sessionId);
+      void this.setMetadata({
+        roomCode: this.state.roomCode,
+        isPrivate: this.state.isPrivate,
+        phase: this.state.phase,
+        players: Array.from(this.state.players.values()).map((p) => p.username),
+      });
     }
   }
 
   public onDispose(): void {
+    if (this.emptyRoomTimer) {
+      clearTimeout(this.emptyRoomTimer);
+      this.emptyRoomTimer = null;
+    }
     this.inputs.clear();
     this.state.projectiles.clear();
   }
