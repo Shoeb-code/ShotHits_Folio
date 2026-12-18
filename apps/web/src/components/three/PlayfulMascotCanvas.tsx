@@ -39,7 +39,7 @@ export default function PlayfulMascotCanvas({
       <directionalLight position={[3, 5, 4]} intensity={1.3} />
       <Environment resolution={64}>
         <Lightformer form="circle" intensity={1.4} position={[2, 3, 3]} scale={3} color="#FFFFFF" />
-        <Lightformer form="rect" intensity={0.9} position={[-3, 1, 2]} scale={[4, 2, 1]} color="#EDE9FE" />
+        <Lightformer form="rect" intensity={0.9} position={[-3, 1, 2]} scale={[4, 2, 1]} color="#E0F2FE" />
       </Environment>
       <Suspense fallback={null}>
         <PlayfulMascotModel
