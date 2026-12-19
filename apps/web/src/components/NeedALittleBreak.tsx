@@ -1,11 +1,12 @@
 'use client';
 
 import type { CategorySummary, GameRegistryEntry } from '@playgrid/shared-types';
-import { ArrowRight, Compass, Play } from 'lucide-react';
+import { ArrowRight, Compass } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import React, { useEffect, useRef, useState } from 'react';
+import { EasygoingPicksShowcase } from '@/components/EasygoingPicksShowcase';
 
 const RelaxationSceneCanvas = dynamic(
   () => import('@/components/three/RelaxationSceneCanvas'),
@@ -192,90 +193,7 @@ export function NeedALittleBreak({
         {/* =================================================================
             SUBSECTION: Curated Relaxing Games Showcase
            ================================================================= */}
-        <div className="space-y-5 pt-4 border-t border-slate-200/80">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-            <div>
-              <h3 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                Easygoing Picks for a Short Break
-              </h3>
-              <p className="text-sm text-slate-500 mt-0.5">
-                Pick up puzzle, casual, and simple arcade games right in your browser.
-              </p>
-            </div>
-            <Link
-              href="/category/puzzle"
-              className="text-sm font-bold text-[#0369A1] hover:text-[#0284C7] self-start sm:self-auto"
-            >
-              Browse Puzzles &amp; Casual →
-            </Link>
-          </div>
-
-          {loading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="h-64 rounded-[1.5rem] bg-white border border-slate-200 animate-pulse"
-                />
-              ))}
-            </div>
-          ) : games.length === 0 ? (
-            <div className="rounded-3xl bg-white border border-slate-200 p-8 text-center text-sm text-slate-500">
-              No relaxing games are published right now.{' '}
-              <Link href="/games" className="text-[#0284C7] font-bold underline">
-                Browse all games
-              </Link>
-              .
-            </div>
-          ) : (
-            <div className="flex gap-5 overflow-x-auto no-scrollbar pb-2 snap-x snap-mandatory">
-              {games.slice(0, 4).map((game) => (
-                <motion.article
-                  key={game.id}
-                  whileHover={prefersReducedMotion ? undefined : { y: -5 }}
-                  transition={{ type: 'spring', stiffness: 260, damping: 24 }}
-                  className="group relative w-[84%] sm:w-[calc((100%-20px)/2)] lg:w-[calc((100%-60px)/4)] shrink-0 snap-start rounded-[1.5rem] bg-white border border-slate-200/90 hover:border-[#7DD3FC] shadow-[0_12px_30px_-16px_rgba(15,23,42,0.14)] hover:shadow-[0_20px_40px_-16px_rgba(2,132,199,0.22)] overflow-hidden flex flex-col justify-between transition-all"
-                >
-                  <Link
-                    href={`/games/${game.slug}`}
-                    aria-label={`Open ${game.title}`}
-                    className="absolute inset-0 z-10 rounded-[1.5rem] focus:outline-none focus:ring-2 focus:ring-[#0284C7]"
-                  />
-
-                  <div className="relative aspect-[16/10] bg-[#F0F9FF] overflow-hidden">
-                    <img
-                      src={game.thumbnail}
-                      alt={game.title}
-                      loading="lazy"
-                      className="w-full h-full object-cover group-hover:scale-[1.06] transition-transform duration-300"
-                    />
-                    <Link
-                      href={`/play/${game.slug}`}
-                      className="absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold shadow-[0_4px_0_#0369A1] opacity-100 sm:opacity-0 sm:translate-y-1.5 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:group-focus-within:opacity-100 sm:group-focus-within:translate-y-0 transition-all duration-200"
-                    >
-                      <Play className="w-3.5 h-3.5 fill-white" />
-                      Play Now
-                    </Link>
-                  </div>
-
-                  <div className="p-4 sm:p-5 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <h4 className="font-extrabold text-base text-slate-900 group-hover:text-[#0284C7] truncate transition-colors">
-                        {game.title}
-                      </h4>
-                      <span className="text-[11px] font-bold text-[#0369A1] bg-[#F0F9FF] border border-[#BAE6FD] px-2 py-0.5 rounded-lg capitalize shrink-0">
-                        {game.primaryCategory.replace('-', ' ')}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">
-                      {game.shortDescription}
-                    </p>
-                  </div>
-                </motion.article>
-              ))}
-            </div>
-          )}
-        </div>
+        <EasygoingPicksShowcase games={games} loading={loading} />
       </div>
     </motion.section>
   );

@@ -1,16 +1,77 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
   <defs>
-    <linearGradient id="orbSpace" x1="0" y1="0" x2="800" y2="500" gradientUnits="userSpaceOnUse">
+    <radialGradient id="orbAmbient" cx="50%" cy="46%" r="65%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="55%" stop-color="#E0F2FE"/>
+      <stop offset="100%" stop-color="#BAE6FD"/>
+    </radialGradient>
+    <radialGradient id="coreSphere" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#7DD3FC"/>
+      <stop offset="45%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#075985"/>
+    </radialGradient>
+    <radialGradient id="moonPrimary" cx="32%" cy="28%" r="72%">
       <stop offset="0%" stop-color="#E0F2FE"/>
-      <stop offset="100%" stop-color="#7DD3FC"/>
+      <stop offset="45%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0369A1"/>
+    </radialGradient>
+    <radialGradient id="moonLight" cx="32%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="65%" stop-color="#BAE6FD"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </radialGradient>
+    <linearGradient id="ringRim" x1="150" y1="120" x2="650" y2="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="50%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0369A1"/>
     </linearGradient>
+    <filter id="softDrop" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="12" flood-color="#075985" flood-opacity="0.22"/>
+    </filter>
   </defs>
-  <rect width="800" height="500" fill="url(#orbSpace)"/>
-  <circle cx="400" cy="250" r="180" stroke="#FFFFFF" stroke-width="10" opacity="0.8"/>
-  <circle cx="400" cy="250" r="122" stroke="#0284C7" stroke-width="10" stroke-dasharray="26 16"/>
-  <circle cx="400" cy="250" r="64" stroke="#FFFFFF" stroke-width="10"/>
-  <circle cx="400" cy="250" r="30" fill="#0369A1"/>
-  <circle cx="390" cy="240" r="10" fill="#7DD3FC"/>
-  <circle cx="522" cy="250" r="22" fill="#0284C7" stroke="#FFFFFF" stroke-width="6"/>
-  <circle cx="278" cy="250" r="20" fill="#FFFFFF" stroke="#0369A1" stroke-width="6"/>
+
+  <rect width="800" height="500" fill="url(#orbAmbient)"/>
+
+  <!-- Ambient floor shadow -->
+  <ellipse cx="400" cy="422" rx="220" ry="26" fill="#0369A1" opacity="0.12"/>
+
+  <!-- Outer Tilted 3D Orbital Track -->
+  <g transform="rotate(-14 400 250)">
+    <!-- Track thickness under-bevel -->
+    <ellipse cx="400" cy="259" rx="272" ry="118" stroke="#0369A1" stroke-width="14" opacity="0.24"/>
+    <ellipse cx="400" cy="250" rx="272" ry="118" stroke="#FFFFFF" stroke-width="12" opacity="0.92"/>
+    <ellipse cx="400" cy="250" rx="272" ry="118" stroke="#7DD3FC" stroke-width="4" stroke-dasharray="18 14"/>
+
+    <!-- Middle 3D Orbital Ring -->
+    <ellipse cx="400" cy="257" rx="188" ry="82" stroke="#075985" stroke-width="14" opacity="0.22"/>
+    <ellipse cx="400" cy="250" rx="188" ry="82" stroke="url(#ringRim)" stroke-width="11"/>
+
+    <!-- Inner Ring -->
+    <ellipse cx="400" cy="254" rx="108" ry="48" stroke="#FFFFFF" stroke-width="7" opacity="0.95"/>
+  </g>
+
+  <!-- Floating Geometric Orbit Nodes -->
+  <circle cx="195" cy="145" r="8" fill="#38BDF8" opacity="0.7"/>
+  <circle cx="628" cy="132" r="11" fill="#FFFFFF" stroke="#7DD3FC" stroke-width="3"/>
+  <circle cx="652" cy="340" r="7" fill="#0284C7" opacity="0.55"/>
+  <circle cx="156" cy="322" r="10" fill="#FFFFFF" opacity="0.85"/>
+
+  <!-- Central 3D Planet Core -->
+  <g filter="url(#softDrop)">
+    <circle cx="400" cy="250" r="54" fill="url(#coreSphere)"/>
+    <ellipse cx="383" cy="229" rx="18" ry="11" transform="rotate(-24 383 229)" fill="#FFFFFF" opacity="0.45"/>
+    <circle cx="400" cy="250" r="54" stroke="#BAE6FD" stroke-width="2" opacity="0.6"/>
+  </g>
+
+  <!-- Orbiting 3D Spheres -->
+  <g filter="url(#softDrop)">
+    <circle cx="572" cy="204" r="28" fill="url(#moonPrimary)"/>
+    <ellipse cx="563" cy="193" rx="9" ry="5.5" transform="rotate(-25 563 193)" fill="#FFFFFF" opacity="0.6"/>
+  </g>
+
+  <g filter="url(#softDrop)">
+    <circle cx="228" cy="296" r="23" fill="url(#moonLight)"/>
+    <circle cx="228" cy="296" r="23" stroke="#0284C7" stroke-width="2.5" opacity="0.35"/>
+    <ellipse cx="220" cy="287" rx="7" ry="4.5" transform="rotate(-22 220 287)" fill="#FFFFFF" opacity="0.85"/>
+  </g>
 </svg>
