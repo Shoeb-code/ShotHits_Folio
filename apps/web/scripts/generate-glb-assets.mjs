@@ -557,6 +557,187 @@ function buildCozyLoungeScene() {
   return scene;
 }
 
+function buildDiscoveryIslandScene() {
+  const scene = new THREE.Scene();
+  const root = new THREE.Group();
+  root.name = 'DiscoveryIslandRoot';
+
+  const islandTopMat = siliconeMat('#F8FAFC', 0.34, 0.03);
+  const deckInlayMat = siliconeMat('#E0F2FE', 0.38, 0.06);
+  const cliffUpperMat = siliconeMat('#0284C7', 0.48, 0.08);
+  const cliffMidMat = siliconeMat('#0369A1', 0.52, 0.1);
+  const cliffDeepMat = siliconeMat('#0C4A6E', 0.58, 0.12);
+  const chromeCyanMat = satinMetalMat('#7DD3FC', 0.2, 0.55);
+  const glowBeaconMat = new THREE.MeshPhysicalMaterial({
+    color: '#38BDF8',
+    emissive: '#0284C7',
+    emissiveIntensity: 0.45,
+    roughness: 0.14,
+    metalness: 0.2,
+    clearcoat: 0.9,
+  });
+
+  // 1. Sculpted Multi-Tiered Floating Island Strata (Lathe + Underside Facets)
+  const deck = new THREE.Mesh(new THREE.CylinderGeometry(3.25, 3.05, 0.28, 64), islandTopMat);
+  deck.name = 'IslandDeck';
+  deck.position.set(0, -0.14, 0);
+  root.add(deck);
+
+  const deckRim = new THREE.Mesh(new THREE.TorusGeometry(3.22, 0.055, 16, 72), chromeCyanMat);
+  deckRim.name = 'IslandDeckRim';
+  deckRim.rotation.x = Math.PI / 2;
+  deckRim.position.set(0, -0.02, 0);
+  root.add(deckRim);
+
+  // Recessed central plaza terrace
+  const centralPlinth = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.32, 0.14, 48), deckInlayMat);
+  centralPlinth.name = 'CentralPlinth';
+  centralPlinth.position.set(0, 0.05, -0.35);
+  root.add(centralPlinth);
+
+  const innerCircuitRing = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.025, 12, 64), glowBeaconMat);
+  innerCircuitRing.name = 'InnerCircuitRing';
+  innerCircuitRing.rotation.x = Math.PI / 2;
+  innerCircuitRing.position.set(0, 0.015, -0.05);
+  root.add(innerCircuitRing);
+
+  // Tapered sculptural floating island underside
+  const upperHull = new THREE.Mesh(new THREE.CylinderGeometry(2.96, 2.15, 0.65, 24), cliffUpperMat);
+  upperHull.name = 'IslandHullUpper';
+  upperHull.position.set(0, -0.6, 0);
+  root.add(upperHull);
+
+  const midHull = new THREE.Mesh(new THREE.CylinderGeometry(2.08, 1.12, 0.72, 16), cliffMidMat);
+  midHull.name = 'IslandHullMid';
+  midHull.position.set(0, -1.26, 0);
+  root.add(midHull);
+
+  const lowerTip = new THREE.Mesh(new THREE.ConeGeometry(1.06, 0.95, 12), cliffDeepMat);
+  lowerTip.name = 'IslandHullTip';
+  lowerTip.rotation.x = Math.PI;
+  lowerTip.position.set(0, -2.06, 0);
+  root.add(lowerTip);
+
+  // Architectural Terrace Clusters & Perimeter Pylons
+  const terraceOffsets = [
+    [-2.1, -0.15, -1.2, 0.62, 0.35],
+    [2.2, -0.22, -1.0, 0.56, 0.3],
+    [-2.4, -0.38, 0.8, 0.42, 0.28],
+    [2.35, -0.36, 0.9, 0.44, 0.28],
+  ];
+  terraceOffsets.forEach(([x, y, z, r, h], idx) => {
+    const cluster = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.72, h, 8), cliffUpperMat);
+    cluster.name = `IslandTerrace-${idx}`;
+    cluster.position.set(x, y, z);
+    root.add(cluster);
+
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.92, r * 0.92, 0.06, 16), deckInlayMat);
+    cap.position.set(x, y + h / 2 + 0.02, z);
+    root.add(cap);
+  });
+
+  // 2. Central Crystalline Compass Spire & Orbiting Gimbal Rings
+  const beaconGroup = new THREE.Group();
+  beaconGroup.name = 'CentralCompassBeacon';
+  beaconGroup.position.set(0, 0.12, -0.35);
+
+  const spireBase = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.52, 0.24, 8), cliffMidMat);
+  spireBase.position.set(0, 0.12, 0);
+  beaconGroup.add(spireBase);
+
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.34, 0), glowBeaconMat);
+  crystal.name = 'CompassCrystal';
+  crystal.scale.set(0.82, 1.55, 0.82);
+  crystal.position.set(0, 0.88, 0);
+  beaconGroup.add(crystal);
+
+  const gimbalOuter = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.028, 12, 48), chromeCyanMat);
+  gimbalOuter.name = 'BeaconGimbalOuter';
+  gimbalOuter.position.set(0, 0.88, 0);
+  gimbalOuter.rotation.set(0.45, 0.2, 0.35);
+  beaconGroup.add(gimbalOuter);
+
+  const gimbalInner = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.02, 10, 40), islandTopMat);
+  gimbalInner.name = 'BeaconGimbalInner';
+  gimbalInner.position.set(0, 0.88, 0);
+  gimbalInner.rotation.set(-0.55, 0.5, 0);
+  beaconGroup.add(gimbalInner);
+
+  root.add(beaconGroup);
+
+  // 3. Orbiting Satellite Floating Rocks (3 shared low-draw-call rocks)
+  const rockCoords = [
+    [-3.65, -0.35, -0.45, 0.32],
+    [3.7, -0.25, -0.6, 0.28],
+    [0.2, -1.35, 2.9, 0.24],
+  ];
+  rockCoords.forEach(([x, y, z, s], idx) => {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), cliffMidMat);
+    rock.name = `FloatingRock-${idx}`;
+    rock.position.set(x, y, z);
+    rock.scale.set(1.2, 0.72, 1.0);
+    root.add(rock);
+  });
+
+  // 4. Reusable Themed Portal Templates (cloned per portal in R3F scene)
+  const themes = new THREE.Group();
+  themes.name = 'PortalThemes';
+
+  // Racing micro-sculpture
+  const racingGrp = new THREE.Group();
+  racingGrp.name = 'Theme-racing';
+  const rBody = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.09, 0.16), glowBeaconMat);
+  const rCabin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.07, 0.13), islandTopMat);
+  rCabin.position.set(-0.02, 0.06, 0);
+  const rSpoiler = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.17), cliffMidMat);
+  rSpoiler.position.set(-0.14, 0.07, 0);
+  racingGrp.add(rBody, rCabin, rSpoiler);
+  themes.add(racingGrp);
+
+  // Puzzle micro-sculpture (floating interlocking cubes)
+  const puzzleGrp = new THREE.Group();
+  puzzleGrp.name = 'Theme-puzzle';
+  const pBox1 = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.18, 0.18, 3, 0.03), glowBeaconMat);
+  const pBox2 = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.14, 0.14, 3, 0.025), islandTopMat);
+  pBox2.position.set(0.1, 0.1, 0.06);
+  pBox2.rotation.set(0.4, 0.5, 0.2);
+  puzzleGrp.add(pBox1, pBox2);
+  themes.add(puzzleGrp);
+
+  // Adventure micro-sculpture (crystalline peak + ring)
+  const advGrp = new THREE.Group();
+  advGrp.name = 'Theme-adventure';
+  const peak = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 6), glowBeaconMat);
+  const miniHalo = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.018, 10, 32), chromeCyanMat);
+  miniHalo.rotation.x = 1.1;
+  advGrp.add(peak, miniHalo);
+  themes.add(advGrp);
+
+  // Arcade / Casual micro-sculpture (orbiter core + dual ring)
+  const arcGrp = new THREE.Group();
+  arcGrp.name = 'Theme-arcade';
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 20, 20), glowBeaconMat);
+  const ringA = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.02, 10, 32), islandTopMat);
+  ringA.rotation.set(0.65, 0.2, 0);
+  const sat = new THREE.Mesh(new THREE.SphereGeometry(0.045, 14, 14), chromeCyanMat);
+  sat.position.set(0.21, 0, 0);
+  arcGrp.add(orb, ringA, sat);
+  themes.add(arcGrp);
+
+  // Action / Shooting / Strategy micro-sculpture (tactical crystal prism)
+  const actGrp = new THREE.Group();
+  actGrp.name = 'Theme-shooting';
+  const prism = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), glowBeaconMat);
+  const guardRing = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.022, 6, 6), cliffMidMat);
+  guardRing.rotation.x = Math.PI / 2;
+  actGrp.add(prism, guardRing);
+  themes.add(actGrp);
+
+  root.add(themes);
+  scene.add(root);
+  return scene;
+}
+
 const exporter = new GLTFExporter();
 
 async function writeGlb(scene, filename) {
@@ -568,3 +749,4 @@ async function writeGlb(scene, filename) {
 await writeGlb(buildMascotScene(), 'playful-mascot.glb');
 await writeGlb(buildToyPropsScene(), 'toy-props.glb');
 await writeGlb(buildCozyLoungeScene(), 'cozy-lounge.glb');
+await writeGlb(buildDiscoveryIslandScene(), 'discovery-island.glb');

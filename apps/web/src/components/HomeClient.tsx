@@ -19,6 +19,7 @@ import { GameSearch } from '@/components/GameSearch';
 import { NeedALittleBreak } from '@/components/NeedALittleBreak';
 import { PlayWithFriends } from '@/components/PlayWithFriends';
 import { PopularRightNow } from '@/components/PopularRightNow';
+import { DiscoveryUniverse } from '@/components/discovery/DiscoveryUniverse';
 import { MascotFallbackSvg } from '@/components/three/MascotFallbackSvg';
 import { apiFetch, type ProfilePayload } from '@/lib/api-client';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -87,8 +88,8 @@ export function HomeClient({
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
   const recommendedGames = [...games].sort((a, b) => b.rating - a.rating);
-  const discoveredGames = [...games].sort((a, b) => a.playCount - b.playCount);
   const adventures3D = games.filter((g) => g.gameType === '3d');
+  const playedSlugs = recentlyPlayedGames.map((g) => g.slug);
 
   const quickPlayTarget = games.find((g) => g.slug === 'stratos-runner-3d') ?? games[0];
 
@@ -229,14 +230,17 @@ export function HomeClient({
             href="/games?sort=rating"
             games={recommendedGames}
           />
-          <GameRail
-            title="Discover Something New"
-            subtitle="Hidden gems waiting for your next quick break."
-            href="/games"
-            games={discoveredGames}
-          />
         </div>
+      </div>
 
+      {/* ===================================================================
+          6B. DISCOVER SOMETHING NEW — Interactive 3D Discovery Universe
+         =================================================================== */}
+      <div className="mt-16">
+        <DiscoveryUniverse games={games} playedSlugs={playedSlugs} />
+      </div>
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-16 space-y-20">
         {/* ===================================================================
             7. FRIENDLY LEADERBOARD PREVIEW
            =================================================================== */}
