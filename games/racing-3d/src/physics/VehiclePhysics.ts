@@ -1,4 +1,4 @@
-import { findNearestSplineSample } from '../levels/levelConfig.js';
+import { projectOntoTrackSpline } from '../levels/levelConfig.js';
 import type {
   SplineSample,
   VehicleControlInput,
@@ -11,10 +11,19 @@ export interface CollisionFeedback {
   intensity: number;
 }
 
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function lerpAngle(a: number, b: number, t: number): number {
+  const diff = Math.atan2(Math.sin(b - a), Math.cos(b - a));
+  return a + diff * t;
+}
+
 export class VehiclePhysics {
   public readonly stats: VehicleStats;
   private x = 0;
-  private y = 0.14;
+  private y = 0.08;
   private z = 0;
   private vx = 0;
   private vy = 0;
@@ -25,7 +34,7 @@ export class VehiclePhysics {
   private rollRad = 0;
   private wheelSpinRad = 0;
   private grounded = true;
-  private prevForwardSpeed = 0;
+  private smoothedAccelG = 0;
   private currentForwardSpeed = 0;
   private currentLateralSpeed = 0;
   private isDrifting = false;
@@ -33,13 +42,19 @@ export class VehiclePhysics {
   private isOffTrack = false;
   private isBraking = false;
 
+  // Snapshot pair for smooth frame-rate-independent render interpolation
+  private prevSnapshot: VehiclePhysicsSnapshot;
+  private currSnapshot: VehiclePhysicsSnapshot;
+
   constructor(stats: VehicleStats) {
     this.stats = { ...stats };
+    this.prevSnapshot = this.buildSnapshot();
+    this.currSnapshot = this.prevSnapshot;
   }
 
   public reset(x: number, y: number, z: number, heading: number): void {
     this.x = x;
-    this.y = y + 0.12;
+    this.y = y + 0.08;
     this.z = z;
     this.vx = 0;
     this.vy = 0;
@@ -50,13 +65,15 @@ export class VehiclePhysics {
     this.rollRad = 0;
     this.wheelSpinRad = 0;
     this.grounded = true;
-    this.prevForwardSpeed = 0;
+    this.smoothedAccelG = 0;
     this.currentForwardSpeed = 0;
     this.currentLateralSpeed = 0;
     this.isDrifting = false;
     this.driftAngleDeg = 0;
     this.isOffTrack = false;
     this.isBraking = false;
+    this.currSnapshot = this.buildSnapshot();
+    this.prevSnapshot = this.currSnapshot;
   }
 
   public step(
@@ -67,36 +84,37 @@ export class VehiclePhysics {
     obstacles: Array<{ x: number; z: number; radius: number }> = [],
     opponents: Array<{ x: number; z: number; radius: number }> = []
   ): { snapshot: VehiclePhysicsSnapshot; collision: CollisionFeedback; driftScoreDelta: number } {
+    // Store previous physics tick snapshot BEFORE advancing simulation
+    this.prevSnapshot = this.currSnapshot;
+
     const clampedDt = Math.min(0.05, Math.max(0.001, dt));
     const forwardX = Math.sin(this.heading);
     const forwardZ = Math.cos(this.heading);
     const rightX = Math.cos(this.heading);
     const rightZ = -Math.sin(this.heading);
 
-    // Project velocity onto vehicle local axes
     let forwardSpeed = this.vx * forwardX + this.vz * forwardZ;
     let lateralSpeed = this.vx * rightX + this.vz * rightZ;
-    this.prevForwardSpeed = forwardSpeed;
+    const prevSpeed = forwardSpeed;
 
     const throttle = Math.max(0, Math.min(1, input.throttle));
     const brake = Math.max(0, Math.min(1, input.brake));
     const targetSteer = Math.max(-1, Math.min(1, input.steer));
 
-    // Speed-dependent steering response + return to center
-    const steerLerpSpeed = targetSteer === 0 ? 10 : 7.5;
-    const speedSteerFactor = 1 - 0.38 * Math.min(1, Math.abs(forwardSpeed) / this.stats.maxForwardSpeed);
-    const scaledTargetSteer = targetSteer * speedSteerFactor;
-    this.steerAngle += (scaledTargetSteer - this.steerAngle) * Math.min(1, clampedDt * steerLerpSpeed);
+    // Exponential speed-dependent steering response with crisp return-to-center
+    const steerRate = targetSteer === 0 ? 11 : 7.8;
+    const speedSteerLimit = 1 - 0.36 * Math.min(1, Math.abs(forwardSpeed) / this.stats.maxForwardSpeed);
+    const scaledTarget = targetSteer * speedSteerLimit;
+    this.steerAngle += (scaledTarget - this.steerAngle) * (1 - Math.exp(-steerRate * clampedDt));
 
-    // Track surface query
-    const nearest = findNearestSplineSample(samples, this.x, this.z);
+    const roadProj = projectOntoTrackSpline(samples, this.x, this.z);
     const halfRoad = roadWidth * 0.5;
-    this.isOffTrack = Math.abs(nearest.lateralOffset) > halfRoad + 0.5;
+    this.isOffTrack = Math.abs(roadProj.lateralOffset) > halfRoad + 0.6;
 
-    // Speed-dependent torque curve (strong low-end launch, smooth taper at top speed)
+    // Torque curve & braking
     const speedRatio = Math.max(0, forwardSpeed / this.stats.maxForwardSpeed);
-    const torqueCurve = 1.15 - 0.58 * speedRatio * speedRatio;
-    const surfaceAccelScale = this.isOffTrack ? 0.65 : 1.0;
+    const torqueCurve = 1.15 - 0.56 * speedRatio * speedRatio;
+    const surfaceAccelScale = this.isOffTrack ? 0.68 : 1.0;
 
     this.isBraking = brake > 0.05 || input.handbrake;
 
@@ -107,94 +125,101 @@ export class VehiclePhysics {
       if (forwardSpeed > 1.5) {
         forwardSpeed -= this.stats.brakingForce * brake * clampedDt;
       } else {
-        // Reverse gear
         forwardSpeed -= this.stats.brakingForce * 0.55 * brake * clampedDt;
       }
     }
     if (input.handbrake && Math.abs(forwardSpeed) > 3) {
-      forwardSpeed *= Math.pow(0.68, clampedDt);
+      forwardSpeed *= Math.exp(-0.55 * clampedDt);
     }
 
-    // Natural aerodynamic + rolling resistance
     if (throttle === 0 && brake === 0) {
-      const drag = this.isOffTrack ? 0.25 : 0.62;
-      forwardSpeed *= Math.pow(drag, clampedDt);
+      forwardSpeed *= Math.exp(-(this.isOffTrack ? 1.35 : 0.45) * clampedDt);
     } else if (this.isOffTrack) {
-      forwardSpeed *= Math.pow(0.45, clampedDt);
+      forwardSpeed *= Math.exp(-0.7 * clampedDt);
     }
 
-    const effectiveMaxForward = this.isOffTrack
-      ? this.stats.maxForwardSpeed * 0.64
+    const effectiveMax = this.isOffTrack
+      ? this.stats.maxForwardSpeed * 0.66
       : this.stats.maxForwardSpeed;
-    forwardSpeed = Math.max(this.stats.maxReverseSpeed, Math.min(effectiveMaxForward, forwardSpeed));
+    forwardSpeed = Math.max(this.stats.maxReverseSpeed, Math.min(effectiveMax, forwardSpeed));
 
-    // Yaw rate based on forward velocity & handbrake drift slip
-    const minTurnSpeedScale = Math.min(1, Math.abs(forwardSpeed) / 7.5);
+    // Yaw rate scaled by ground speed
+    const turnScale = Math.min(1, Math.abs(forwardSpeed) / 7.0);
     const dirSign = forwardSpeed >= -0.4 ? 1 : -1;
-    const yawAuthority = input.handbrake ? this.stats.driftControl : this.stats.handlingSensitivity;
-    this.heading += this.steerAngle * yawAuthority * minTurnSpeedScale * dirSign * clampedDt;
+    const yawAuth = input.handbrake ? this.stats.driftControl : this.stats.handlingSensitivity;
+    this.heading += this.steerAngle * yawAuth * turnScale * dirSign * clampedDt;
 
-    // Update lateral slip: handbrake or hard high-speed turns allow controlled slide
-    const updatedFx = Math.sin(this.heading);
-    const updatedFz = Math.cos(this.heading);
-    const updatedRx = Math.cos(this.heading);
-    const updatedRz = -Math.sin(this.heading);
+    const uFx = Math.sin(this.heading);
+    const uFz = Math.cos(this.heading);
+    const uRx = Math.cos(this.heading);
+    const uRz = -Math.sin(this.heading);
 
-    // Preserve momentum across heading rotation (creates authentic drift slip!)
-    const prevWorldVx = forwardX * forwardSpeed + rightX * lateralSpeed;
-    const prevWorldVz = forwardZ * forwardSpeed + rightZ * lateralSpeed;
-    forwardSpeed = prevWorldVx * updatedFx + prevWorldVz * updatedFz;
-    lateralSpeed = prevWorldVx * updatedRx + prevWorldVz * updatedRz;
+    // Re-project world velocity into rotated heading frame -> real slip angle
+    const worldVx = forwardX * forwardSpeed + rightX * lateralSpeed;
+    const worldVz = forwardZ * forwardSpeed + rightZ * lateralSpeed;
+    forwardSpeed = worldVx * uFx + worldVz * uFz;
+    lateralSpeed = worldVx * uRx + worldVz * uRz;
 
     const lateralGrip = input.handbrake
-      ? 1.9
+      ? 2.0
       : this.isOffTrack
-        ? this.stats.tireGrip * 0.52
+        ? this.stats.tireGrip * 0.55
         : this.stats.tireGrip;
     lateralSpeed *= Math.exp(-lateralGrip * clampedDt);
 
-    // Reconstruct world velocity
-    this.vx = updatedFx * forwardSpeed + updatedRx * lateralSpeed;
-    this.vz = updatedFz * forwardSpeed + updatedRz * lateralSpeed;
+    this.vx = uFx * forwardSpeed + uRx * lateralSpeed;
+    this.vz = uFz * forwardSpeed + uRz * lateralSpeed;
 
-    // Integrate horizontal displacement
     this.x += this.vx * clampedDt;
     this.z += this.vz * clampedDt;
 
-    // Gravity & terrain suspension grounding
-    const groundQuery = findNearestSplineSample(samples, this.x, this.z);
-    const targetGroundY = groundQuery.sample.y + 0.12;
-    this.vy -= 26 * clampedDt; // gravity
-    this.y += this.vy * clampedDt;
-    if (this.y <= targetGroundY) {
-      this.y = targetGroundY;
-      if (this.vy < 0) this.vy = 0;
-      this.grounded = true;
+    // Continuous track surface height + critically-damped vertical contact (ZERO quantized jitter!)
+    const groundProj = projectOntoTrackSpline(samples, this.x, this.z);
+    const targetGroundY = groundProj.y + 0.08;
+    const heightError = targetGroundY - this.y;
+
+    if (this.y > targetGroundY + 0.14) {
+      // Airborne gravity fall
+      this.vy -= 26 * clampedDt;
+      this.y += this.vy * clampedDt;
+      if (this.y <= targetGroundY) {
+        this.y = targetGroundY;
+        this.vy = 0;
+        this.grounded = true;
+      } else {
+        this.grounded = false;
+      }
     } else {
-      this.grounded = this.y - targetGroundY < 0.25;
+      // Smooth spring-damper ground contact along spline slopes
+      const verticalAlpha = 1 - Math.exp(-22 * clampedDt);
+      this.y += heightError * verticalAlpha;
+      this.vy = 0;
+      this.grounded = true;
     }
 
-    // Collisions: guardrails, track obstacles, AI opponents
+    // Proportional Collision Handling (guardrails, obstacles, opponents)
     let collision: CollisionFeedback = { type: 'none', intensity: 0 };
-    const barrierLimit = halfRoad + 3.2;
+    const barrierLimit = halfRoad + 3.0;
 
-    if (Math.abs(groundQuery.lateralOffset) > barrierLimit) {
-      const sign = Math.sign(groundQuery.lateralOffset);
-      const rx = groundQuery.sample.tz;
-      const rz = -groundQuery.sample.tx;
-      const penetration = Math.abs(groundQuery.lateralOffset) - barrierLimit;
-      this.x -= sign * rx * penetration;
-      this.z -= sign * rz * penetration;
+    if (Math.abs(groundProj.lateralOffset) > barrierLimit) {
+      const sign = Math.sign(groundProj.lateralOffset);
+      const rx = groundProj.tz;
+      const rz = -groundProj.tx;
+      const pen = Math.abs(groundProj.lateralOffset) - barrierLimit;
+      this.x -= sign * rx * pen;
+      this.z -= sign * rz * pen;
 
       const impactSpeed = Math.abs(forwardSpeed);
-      this.vx *= 0.58;
-      this.vz *= 0.58;
-      forwardSpeed *= 0.58;
-      // Nudge heading gently parallel to track to avoid getting stuck nose-in
-      const tangentHeading = Math.atan2(groundQuery.sample.tx, groundQuery.sample.tz);
-      const angleDiff = Math.atan2(Math.sin(tangentHeading - this.heading), Math.cos(tangentHeading - this.heading));
-      this.heading += angleDiff * 0.28;
-      collision = { type: 'barrier', intensity: Math.min(1, impactSpeed / 30) };
+      this.vx *= 0.65;
+      this.vz *= 0.65;
+      forwardSpeed *= 0.65;
+      const tangentHeading = Math.atan2(groundProj.tx, groundProj.tz);
+      const angleDiff = Math.atan2(
+        Math.sin(tangentHeading - this.heading),
+        Math.cos(tangentHeading - this.heading)
+      );
+      this.heading += angleDiff * 0.3;
+      collision = { type: 'barrier', intensity: Math.min(1, impactSpeed / 32) };
     }
 
     for (const obs of obstacles) {
@@ -208,10 +233,10 @@ export class VehiclePhysics {
         this.x += nx * (minDist - dist);
         this.z += nz * (minDist - dist);
         const speedBefore = Math.hypot(this.vx, this.vz);
-        this.vx *= 0.48;
-        this.vz *= 0.48;
-        forwardSpeed *= 0.48;
-        collision = { type: 'obstacle', intensity: Math.min(1, speedBefore / 25) };
+        this.vx *= 0.55;
+        this.vz *= 0.55;
+        forwardSpeed *= 0.55;
+        collision = { type: 'obstacle', intensity: Math.min(1, speedBefore / 26) };
       }
     }
 
@@ -226,13 +251,13 @@ export class VehiclePhysics {
         this.x += nx * (minDist - dist);
         this.z += nz * (minDist - dist);
         const speedBefore = Math.hypot(this.vx, this.vz);
-        this.vx = this.vx * 0.72 + nx * 6;
-        this.vz = this.vz * 0.72 + nz * 6;
-        collision = { type: 'opponent', intensity: Math.min(1, speedBefore / 32) };
+        this.vx = this.vx * 0.78 + nx * 4.5;
+        this.vz = this.vz * 0.78 + nz * 4.5;
+        collision = { type: 'opponent', intensity: Math.min(1, speedBefore / 34) };
       }
     }
 
-    // Drift detection & controlled drift scoring
+    // Controlled drift state
     const slipRad = Math.atan2(Math.abs(lateralSpeed), Math.max(4, Math.abs(forwardSpeed)));
     this.driftAngleDeg = Math.round((slipRad * 180) / Math.PI);
     this.isDrifting =
@@ -246,37 +271,69 @@ export class VehiclePhysics {
       ? Math.round(Math.abs(forwardSpeed) * (this.driftAngleDeg / 18) * clampedDt * 18)
       : 0;
 
-    // Suspension weight transfer (pitch under accel/brake + lateral roll + terrain slope)
-    const accelG = (forwardSpeed - this.prevForwardSpeed) / clampedDt;
-    const targetPitch = Math.max(-0.08, Math.min(0.08, -accelG * 0.0022)) - groundQuery.sample.ty * 0.9;
-    const targetRoll = Math.max(-0.09, Math.min(0.09, -lateralSpeed * 0.008 - this.steerAngle * 0.035));
-    this.pitchRad += (targetPitch - this.pitchRad) * Math.min(1, clampedDt * 9);
-    this.rollRad += (targetRoll - this.rollRad) * Math.min(1, clampedDt * 9);
+    // Heavily damped weight-transfer pitch & roll (zero jitter spikes!)
+    const instantAccel = collision.type === 'none' ? (forwardSpeed - prevSpeed) / clampedDt : 0;
+    this.smoothedAccelG +=
+      (Math.max(-30, Math.min(30, instantAccel)) - this.smoothedAccelG) *
+      (1 - Math.exp(-8 * clampedDt));
+
+    const targetPitch = Math.max(-0.06, Math.min(0.06, -this.smoothedAccelG * 0.0016)) - groundProj.ty * 0.92;
+    const targetRoll = Math.max(-0.075, Math.min(0.075, -lateralSpeed * 0.0065 - this.steerAngle * 0.028));
+    const suspAlpha = 1 - Math.exp(-9 * clampedDt);
+    this.pitchRad += (targetPitch - this.pitchRad) * suspAlpha;
+    this.rollRad += (targetRoll - this.rollRad) * suspAlpha;
     this.wheelSpinRad += forwardSpeed * clampedDt * 2.2;
 
     this.currentForwardSpeed = forwardSpeed;
     this.currentLateralSpeed = lateralSpeed;
+    this.currSnapshot = this.buildSnapshot();
 
     return {
-      snapshot: this.getSnapshot(),
+      snapshot: this.currSnapshot,
       collision,
       driftScoreDelta,
     };
   }
 
   public recoverToTrack(samples: SplineSample[]): void {
-    const nearest = findNearestSplineSample(samples, this.x, this.z);
-    const heading = Math.atan2(nearest.sample.tx, nearest.sample.tz);
-    this.reset(nearest.sample.x, nearest.sample.y, nearest.sample.z, heading);
+    const proj = projectOntoTrackSpline(samples, this.x, this.z);
+    const heading = Math.atan2(proj.tx, proj.tz);
+    this.reset(proj.x, proj.y, proj.z, heading);
+  }
+
+  public getInterpolatedSnapshot(alpha: number): VehiclePhysicsSnapshot {
+    const t = Math.max(0, Math.min(1, alpha));
+    const a = this.prevSnapshot;
+    const b = this.currSnapshot;
+    return {
+      ...b,
+      x: lerp(a.x, b.x, t),
+      y: lerp(a.y, b.y, t),
+      z: lerp(a.z, b.z, t),
+      heading: lerpAngle(a.heading, b.heading, t),
+      steerAngle: lerp(a.steerAngle, b.steerAngle, t),
+      pitchRad: lerp(a.pitchRad, b.pitchRad, t),
+      rollRad: lerp(a.rollRad, b.rollRad, t),
+      wheelSpinRad: lerp(a.wheelSpinRad, b.wheelSpinRad, t),
+    };
   }
 
   public getSnapshot(): VehiclePhysicsSnapshot {
+    return this.currSnapshot;
+  }
+
+  private buildSnapshot(): VehiclePhysicsSnapshot {
     const speedKmh = Math.round(Math.abs(this.currentForwardSpeed) * 4.2);
     const ratio = Math.min(1, Math.abs(this.currentForwardSpeed) / this.stats.maxForwardSpeed);
-    const gear = this.currentForwardSpeed < -0.5 ? 0 : Math.min(6, Math.max(1, Math.floor(ratio * 5.99) + 1));
+    const gear =
+      this.currentForwardSpeed < -0.5 ? 0 : Math.min(6, Math.max(1, Math.floor(ratio * 5.999) + 1));
     const gearSpan = 1 / 6;
-    const gearProgress = gear === 0 ? ratio : (ratio % gearSpan) / gearSpan;
-    const rpm = Math.round(1150 + gearProgress * 6200 + (this.isDrifting ? 650 : 0));
+    const gearProgress =
+      gear === 0
+        ? Math.min(1, ratio * 3)
+        : Math.max(0, Math.min(1, (ratio - (gear - 1) * gearSpan) / gearSpan));
+    const minRpm = gear <= 1 ? 1150 : 2800;
+    const rpm = Math.round(minRpm + gearProgress * (7500 - minRpm) + (this.isDrifting ? 450 : 0));
 
     return {
       x: this.x,

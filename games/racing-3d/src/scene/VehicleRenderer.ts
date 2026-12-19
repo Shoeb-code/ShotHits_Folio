@@ -9,8 +9,9 @@ import {
   StandardMaterial,
   TransformNode,
   Vector3,
+  VertexData,
 } from '@babylonjs/core';
-import type { CarSkin } from '../types.js';
+import type { CarModelId, CarSkin } from '../types.js';
 
 export interface BuiltVehicleMesh {
   root: TransformNode;
@@ -26,8 +27,126 @@ export interface BuiltVehicleMesh {
   dispose(): void;
 }
 
-function hexToColor3(hex: string): Color3 {
-  return Color3.FromHexString(hex);
+interface BodyStation {
+  z: number;
+  yBot: number;
+  yShoulder: number;
+  yTop: number;
+  wBot: number;
+  wMid: number;
+  wTop: number;
+}
+
+function createCrossSectionPath(st: BodyStation): Vector3[] {
+  // Closed curved 9-point cross section (bottom-center -> right -> crown -> left -> close)
+  return [
+    new Vector3(0, st.yBot, st.z),
+    new Vector3(st.wBot * 0.72, st.yBot, st.z),
+    new Vector3(st.wMid, st.yShoulder * 0.72 + st.yBot * 0.28, st.z),
+    new Vector3(st.wMid * 0.94, st.yShoulder, st.z),
+    new Vector3(st.wTop, st.yTop, st.z),
+    new Vector3(0, st.yTop + 0.03, st.z),
+    new Vector3(-st.wTop, st.yTop, st.z),
+    new Vector3(-st.wMid * 0.94, st.yShoulder, st.z),
+    new Vector3(-st.wMid, st.yShoulder * 0.72 + st.yBot * 0.28, st.z),
+    new Vector3(-st.wBot * 0.72, st.yBot, st.z),
+    new Vector3(0, st.yBot, st.z),
+  ];
+}
+
+function buildLoftedMesh(
+  name: string,
+  stations: BodyStation[],
+  scene: Scene,
+  material: PBRMaterial
+): Mesh {
+  const paths = stations.map(createCrossSectionPath);
+  const mesh = MeshBuilder.CreateRibbon(
+    name,
+    { pathArray: paths, closeArray: false, closePath: false, sideOrientation: Mesh.DOUBLESIDE },
+    scene
+  );
+  // Smooth vertex normals across automotive curvature
+  const positions = mesh.getVerticesData('position');
+  const indices = mesh.getIndices();
+  if (positions && indices) {
+    const normals: number[] = [];
+    VertexData.ComputeNormals(positions, indices, normals);
+    mesh.setVerticesData('normal', normals);
+  }
+  mesh.material = material;
+  return mesh;
+}
+
+function getCarBodyStations(modelId: CarModelId): {
+  body: BodyStation[];
+  canopy: BodyStation[];
+  wingStyle: 'coupe' | 'hyper' | 'gt';
+} {
+  if (modelId === 'supercar') {
+    return {
+      wingStyle: 'hyper',
+      body: [
+        { z: 2.38, yBot: 0.14, yShoulder: 0.24, yTop: 0.26, wBot: 0.62, wMid: 0.78, wTop: 0.56 },
+        { z: 2.15, yBot: 0.14, yShoulder: 0.36, yTop: 0.41, wBot: 0.88, wMid: 0.98, wTop: 0.78 },
+        { z: 1.5, yBot: 0.14, yShoulder: 0.56, yTop: 0.62, wBot: 0.96, wMid: 1.06, wTop: 0.82 },
+        { z: 0.75, yBot: 0.15, yShoulder: 0.54, yTop: 0.61, wBot: 0.92, wMid: 1.0, wTop: 0.78 },
+        { z: -0.1, yBot: 0.15, yShoulder: 0.56, yTop: 0.62, wBot: 0.94, wMid: 1.02, wTop: 0.8 },
+        { z: -0.95, yBot: 0.15, yShoulder: 0.68, yTop: 0.73, wBot: 0.98, wMid: 1.1, wTop: 0.84 },
+        { z: -1.75, yBot: 0.18, yShoulder: 0.66, yTop: 0.72, wBot: 0.95, wMid: 1.06, wTop: 0.82 },
+        { z: -2.28, yBot: 0.26, yShoulder: 0.58, yTop: 0.64, wBot: 0.84, wMid: 0.94, wTop: 0.72 },
+      ],
+      canopy: [
+        { z: 0.95, yBot: 0.56, yShoulder: 0.64, yTop: 0.66, wBot: 0.68, wMid: 0.66, wTop: 0.54 },
+        { z: 0.2, yBot: 0.58, yShoulder: 0.92, yTop: 1.01, wBot: 0.72, wMid: 0.68, wTop: 0.54 },
+        { z: -0.6, yBot: 0.62, yShoulder: 0.9, yTop: 0.98, wBot: 0.7, wMid: 0.64, wTop: 0.5 },
+        { z: -1.45, yBot: 0.66, yShoulder: 0.72, yTop: 0.75, wBot: 0.62, wMid: 0.56, wTop: 0.42 },
+      ],
+    };
+  }
+
+  if (modelId === 'track-racer') {
+    return {
+      wingStyle: 'gt',
+      body: [
+        { z: 2.36, yBot: 0.12, yShoulder: 0.28, yTop: 0.32, wBot: 0.86, wMid: 0.98, wTop: 0.76 },
+        { z: 2.05, yBot: 0.12, yShoulder: 0.44, yTop: 0.5, wBot: 0.98, wMid: 1.08, wTop: 0.88 },
+        { z: 1.38, yBot: 0.13, yShoulder: 0.62, yTop: 0.68, wBot: 1.02, wMid: 1.12, wTop: 0.9 },
+        { z: 0.62, yBot: 0.14, yShoulder: 0.58, yTop: 0.66, wBot: 0.98, wMid: 1.06, wTop: 0.86 },
+        { z: -0.22, yBot: 0.14, yShoulder: 0.6, yTop: 0.67, wBot: 0.98, wMid: 1.07, wTop: 0.86 },
+        { z: -1.15, yBot: 0.15, yShoulder: 0.69, yTop: 0.75, wBot: 1.02, wMid: 1.13, wTop: 0.9 },
+        { z: -1.85, yBot: 0.18, yShoulder: 0.68, yTop: 0.74, wBot: 0.98, wMid: 1.08, wTop: 0.86 },
+        { z: -2.26, yBot: 0.24, yShoulder: 0.62, yTop: 0.67, wBot: 0.9, wMid: 0.98, wTop: 0.8 },
+      ],
+      canopy: [
+        { z: 0.82, yBot: 0.62, yShoulder: 0.7, yTop: 0.72, wBot: 0.72, wMid: 0.68, wTop: 0.56 },
+        { z: 0.12, yBot: 0.64, yShoulder: 0.98, yTop: 1.08, wBot: 0.75, wMid: 0.7, wTop: 0.58 },
+        { z: -0.75, yBot: 0.65, yShoulder: 0.96, yTop: 1.05, wBot: 0.72, wMid: 0.66, wTop: 0.52 },
+        { z: -1.52, yBot: 0.68, yShoulder: 0.75, yTop: 0.78, wBot: 0.64, wMid: 0.58, wTop: 0.45 },
+      ],
+    };
+  }
+
+  // Default: Street Racer (sleek modern sports coupe)
+  return {
+    wingStyle: 'coupe',
+    body: [
+      { z: 2.3, yBot: 0.15, yShoulder: 0.3, yTop: 0.34, wBot: 0.78, wMid: 0.9, wTop: 0.68 },
+      { z: 1.98, yBot: 0.15, yShoulder: 0.45, yTop: 0.52, wBot: 0.9, wMid: 1.0, wTop: 0.82 },
+      { z: 1.32, yBot: 0.16, yShoulder: 0.62, yTop: 0.68, wBot: 0.94, wMid: 1.02, wTop: 0.84 },
+      { z: 0.55, yBot: 0.16, yShoulder: 0.6, yTop: 0.66, wBot: 0.92, wMid: 0.99, wTop: 0.8 },
+      { z: -0.3, yBot: 0.16, yShoulder: 0.61, yTop: 0.67, wBot: 0.93, wMid: 1.01, wTop: 0.82 },
+      { z: -1.18, yBot: 0.17, yShoulder: 0.68, yTop: 0.74, wBot: 0.95, wMid: 1.04, wTop: 0.85 },
+      { z: -1.85, yBot: 0.2, yShoulder: 0.66, yTop: 0.72, wBot: 0.9, wMid: 0.98, wTop: 0.8 },
+      { z: -2.2, yBot: 0.26, yShoulder: 0.58, yTop: 0.64, wBot: 0.82, wMid: 0.9, wTop: 0.74 },
+    ],
+    canopy: [
+      { z: 0.78, yBot: 0.62, yShoulder: 0.72, yTop: 0.74, wBot: 0.7, wMid: 0.68, wTop: 0.56 },
+      { z: 0.05, yBot: 0.64, yShoulder: 1.0, yTop: 1.1, wBot: 0.74, wMid: 0.7, wTop: 0.58 },
+      { z: -0.78, yBot: 0.65, yShoulder: 0.98, yTop: 1.06, wBot: 0.7, wMid: 0.66, wTop: 0.54 },
+      { z: -1.48, yBot: 0.68, yShoulder: 0.76, yTop: 0.78, wBot: 0.62, wMid: 0.58, wTop: 0.46 },
+    ],
+  };
 }
 
 export function createSportsCarMesh(
@@ -35,268 +154,250 @@ export function createSportsCarMesh(
   namePrefix: string,
   skin: CarSkin,
   shadowGen: ShadowGenerator | null,
-  enableHeadlightSpots: boolean
+  enableHeadlightSpots: boolean,
+  modelId: CarModelId = 'street-racer'
 ): BuiltVehicleMesh {
   const root = new TransformNode(`${namePrefix}-root`, scene);
   const chassisPivot = new TransformNode(`${namePrefix}-chassisPivot`, scene);
   chassisPivot.parent = root;
 
   const paintMat = new PBRMaterial(`${namePrefix}-paint`, scene);
-  paintMat.albedoColor = hexToColor3(skin.bodyHex);
+  paintMat.albedoColor = Color3.FromHexString(skin.bodyHex);
   paintMat.metallic = skin.metalness;
   paintMat.roughness = skin.roughness;
   paintMat.clearCoat.isEnabled = true;
-  paintMat.clearCoat.intensity = 0.85;
-  paintMat.clearCoat.roughness = 0.12;
+  paintMat.clearCoat.intensity = 0.9;
+  paintMat.clearCoat.roughness = 0.1;
 
   const accentMat = new PBRMaterial(`${namePrefix}-accent`, scene);
-  accentMat.albedoColor = hexToColor3(skin.accentHex);
-  accentMat.metallic = 0.65;
-  accentMat.roughness = 0.25;
+  accentMat.albedoColor = Color3.FromHexString(skin.accentHex);
+  accentMat.metallic = 0.75;
+  accentMat.roughness = 0.22;
 
   const carbonMat = new PBRMaterial(`${namePrefix}-carbon`, scene);
-  carbonMat.albedoColor = new Color3(0.06, 0.07, 0.09);
-  carbonMat.metallic = 0.2;
-  carbonMat.roughness = 0.55;
+  carbonMat.albedoColor = new Color3(0.05, 0.06, 0.08);
+  carbonMat.metallic = 0.25;
+  carbonMat.roughness = 0.48;
 
   const glassMat = new PBRMaterial(`${namePrefix}-glass`, scene);
-  glassMat.albedoColor = new Color3(0.03, 0.05, 0.09);
-  glassMat.metallic = 0.1;
-  glassMat.roughness = 0.06;
-  glassMat.alpha = 0.86;
+  glassMat.albedoColor = new Color3(0.02, 0.04, 0.08);
+  glassMat.metallic = 0.2;
+  glassMat.roughness = 0.05;
+  glassMat.alpha = 0.88;
   glassMat.clearCoat.isEnabled = true;
 
   const tireMat = new PBRMaterial(`${namePrefix}-tire`, scene);
-  tireMat.albedoColor = new Color3(0.05, 0.05, 0.06);
-  tireMat.metallic = 0.05;
-  tireMat.roughness = 0.82;
+  tireMat.albedoColor = new Color3(0.04, 0.045, 0.05);
+  tireMat.metallic = 0.04;
+  tireMat.roughness = 0.85;
 
   const alloyMat = new PBRMaterial(`${namePrefix}-alloy`, scene);
-  alloyMat.albedoColor = new Color3(0.76, 0.82, 0.88);
-  alloyMat.metallic = 0.88;
-  alloyMat.roughness = 0.2;
+  alloyMat.albedoColor = new Color3(0.82, 0.87, 0.92);
+  alloyMat.metallic = 0.92;
+  alloyMat.roughness = 0.16;
+
+  const rotorMat = new PBRMaterial(`${namePrefix}-rotor`, scene);
+  rotorMat.albedoColor = new Color3(0.45, 0.5, 0.56);
+  rotorMat.metallic = 0.85;
+  rotorMat.roughness = 0.35;
 
   const headlightMat = new StandardMaterial(`${namePrefix}-headlightMat`, scene);
-  headlightMat.diffuseColor = new Color3(0.8, 0.95, 1.0);
-  headlightMat.emissiveColor = new Color3(0.55, 0.85, 1.0);
+  headlightMat.diffuseColor = new Color3(0.85, 0.96, 1.0);
+  headlightMat.emissiveColor = new Color3(0.6, 0.88, 1.0);
 
   const tailLightMat = new StandardMaterial(`${namePrefix}-taillightMat`, scene);
-  tailLightMat.diffuseColor = new Color3(0.65, 0.08, 0.12);
-  tailLightMat.emissiveColor = new Color3(0.38, 0.04, 0.06);
+  tailLightMat.diffuseColor = new Color3(0.75, 0.08, 0.12);
+  tailLightMat.emissiveColor = new Color3(0.42, 0.04, 0.06);
 
+  const spec = getCarBodyStations(modelId);
   const shadowCasters: Mesh[] = [];
 
-  // 1. Carbon Underbody Floor + Front Aerodynamic Splitter + Rear Diffuser
-  const underbody = MeshBuilder.CreateBox(
-    `${namePrefix}-underbody`,
-    { width: 2.04, height: 0.12, depth: 4.55 },
+  // 1. Sculpted Curvy Automotive Fuselage + Curved Glass Canopy
+  const fuselage = buildLoftedMesh(`${namePrefix}-fuselage`, spec.body, scene, paintMat);
+  fuselage.parent = chassisPivot;
+  shadowCasters.push(fuselage);
+
+  const canopy = buildLoftedMesh(`${namePrefix}-canopy`, spec.canopy, scene, glassMat);
+  canopy.parent = chassisPivot;
+  shadowCasters.push(canopy);
+
+  // Subtle metallic roof cap over greenhouse
+  const roofSpine = MeshBuilder.CreateBox(
+    `${namePrefix}-roofSpine`,
+    { width: 0.96, height: 0.05, depth: 0.95 },
     scene
   );
-  underbody.parent = chassisPivot;
-  underbody.position.set(0, 0.22, 0.02);
-  underbody.material = carbonMat;
+  roofSpine.parent = chassisPivot;
+  roofSpine.position.set(0, modelId === 'supercar' ? 0.99 : 1.07, -0.32);
+  roofSpine.material = paintMat;
 
-  const splitter = MeshBuilder.CreateBox(
+  // Front Carbon Aero Splitter & Side Skirts
+  const frontLip = MeshBuilder.CreateBox(
     `${namePrefix}-splitter`,
-    { width: 2.08, height: 0.07, depth: 0.48 },
+    { width: modelId === 'track-racer' ? 2.12 : 1.9, height: 0.05, depth: 0.44 },
     scene
   );
-  splitter.parent = chassisPivot;
-  splitter.position.set(0, 0.2, 2.26);
-  splitter.material = carbonMat;
+  frontLip.parent = chassisPivot;
+  frontLip.position.set(0, 0.14, 2.26);
+  frontLip.material = carbonMat;
 
-  // 2. Main Sculpted Lower Body Shell & Tapered Nose Hood
-  const mainBody = MeshBuilder.CreateBox(
-    `${namePrefix}-mainBody`,
-    { width: 1.98, height: 0.44, depth: 3.3 },
+  const rearDiffuser = MeshBuilder.CreateBox(
+    `${namePrefix}-diffuser`,
+    { width: 1.68, height: 0.16, depth: 0.22 },
     scene
   );
-  mainBody.parent = chassisPivot;
-  mainBody.position.set(0, 0.46, -0.2);
-  mainBody.material = paintMat;
-  shadowCasters.push(mainBody);
+  rearDiffuser.parent = chassisPivot;
+  rearDiffuser.position.set(0, 0.24, -2.18);
+  rearDiffuser.material = carbonMat;
 
-  const slopedNose = MeshBuilder.CreateBox(
-    `${namePrefix}-nose`,
-    { width: 1.84, height: 0.34, depth: 1.35 },
-    scene
-  );
-  slopedNose.parent = chassisPivot;
-  slopedNose.position.set(0, 0.42, 1.65);
-  slopedNose.rotation.x = 0.16;
-  slopedNose.material = paintMat;
-  shadowCasters.push(slopedNose);
-
-  // Flared Wheel Arch Fenders (4 sculpted pods)
-  const archOffsets: Array<[number, number]> = [
-    [-0.9, 1.4],
-    [0.9, 1.4],
-    [-0.92, -1.35],
-    [0.92, -1.35],
-  ];
-  archOffsets.forEach(([ax, az], idx) => {
-    const arch = MeshBuilder.CreateBox(
-      `${namePrefix}-arch-${idx}`,
-      { width: 0.34, height: 0.36, depth: 1.04 },
-      scene
-    );
-    arch.parent = chassisPivot;
-    arch.position.set(ax, 0.5, az);
-    arch.material = paintMat;
-  });
-
-  // Side Trim Accent Blades
+  // Dual Chrome Exhaust Tips + Side Accent Blades + Aero Mirrors
   for (const side of [-1, 1]) {
     const blade = MeshBuilder.CreateBox(
-      `${namePrefix}-blade-${side}`,
-      { width: 0.06, height: 0.1, depth: 2.25 },
+      `${namePrefix}-skirt-${side}`,
+      { width: 0.06, height: 0.07, depth: 2.0 },
       scene
     );
     blade.parent = chassisPivot;
-    blade.position.set(side * 1.01, 0.36, 0.05);
+    blade.position.set(side * (modelId === 'track-racer' ? 1.06 : 0.96), 0.2, 0.02);
     blade.material = accentMat;
 
-    // Side Mirrors
-    const mirror = MeshBuilder.CreateBox(
+    const mirrorArm = MeshBuilder.CreateBox(
       `${namePrefix}-mirror-${side}`,
-      { width: 0.2, height: 0.1, depth: 0.16 },
+      { width: 0.2, height: 0.09, depth: 0.15 },
       scene
     );
-    mirror.parent = chassisPivot;
-    mirror.position.set(side * 0.96, 0.78, 0.58);
-    mirror.material = carbonMat;
-  }
+    mirrorArm.parent = chassisPivot;
+    mirrorArm.position.set(side * 0.92, 0.74, 0.6);
+    mirrorArm.rotation.y = side * -0.18;
+    mirrorArm.material = carbonMat;
 
-  // 3. Curved Cockpit Canopy & Panoramic Glass
-  const roof = MeshBuilder.CreateBox(
-    `${namePrefix}-roof`,
-    { width: 1.38, height: 0.34, depth: 1.55 },
-    scene
-  );
-  roof.parent = chassisPivot;
-  roof.position.set(0, 0.86, -0.18);
-  roof.material = paintMat;
-  shadowCasters.push(roof);
-
-  const windshield = MeshBuilder.CreateBox(
-    `${namePrefix}-windshield`,
-    { width: 1.34, height: 0.38, depth: 0.88 },
-    scene
-  );
-  windshield.parent = chassisPivot;
-  windshield.position.set(0, 0.78, 0.65);
-  windshield.rotation.x = 0.52;
-  windshield.material = glassMat;
-
-  const rearGlass = MeshBuilder.CreateBox(
-    `${namePrefix}-rearGlass`,
-    { width: 1.3, height: 0.32, depth: 0.92 },
-    scene
-  );
-  rearGlass.parent = chassisPivot;
-  rearGlass.position.set(0, 0.78, -1.02);
-  rearGlass.rotation.x = -0.38;
-  rearGlass.material = glassMat;
-
-  const sideWindows = MeshBuilder.CreateBox(
-    `${namePrefix}-sideWindows`,
-    { width: 1.42, height: 0.24, depth: 1.38 },
-    scene
-  );
-  sideWindows.parent = chassisPivot;
-  sideWindows.position.set(0, 0.82, -0.16);
-  sideWindows.material = glassMat;
-
-  // 4. Sculpted GT Rear Spoiler + Stays
-  const wing = MeshBuilder.CreateBox(
-    `${namePrefix}-wing`,
-    { width: 1.98, height: 0.08, depth: 0.42 },
-    scene
-  );
-  wing.parent = chassisPivot;
-  wing.position.set(0, 1.02, -1.88);
-  wing.rotation.x = 0.1;
-  wing.material = carbonMat;
-  shadowCasters.push(wing);
-
-  const wingTip = MeshBuilder.CreateBox(
-    `${namePrefix}-wingStripe`,
-    { width: 1.96, height: 0.03, depth: 0.12 },
-    scene
-  );
-  wingTip.parent = chassisPivot;
-  wingTip.position.set(0, 1.06, -1.96);
-  wingTip.material = accentMat;
-
-  for (const sx of [-0.48, 0.48]) {
-    const strut = MeshBuilder.CreateBox(
-      `${namePrefix}-wingStrut-${sx}`,
-      { width: 0.07, height: 0.36, depth: 0.16 },
+    const exhaust = MeshBuilder.CreateCylinder(
+      `${namePrefix}-exhaust-${side}`,
+      { diameter: 0.12, height: 0.22, tessellation: 14 },
       scene
     );
-    strut.parent = chassisPivot;
-    strut.position.set(sx, 0.82, -1.82);
-    strut.material = carbonMat;
+    exhaust.rotation.x = Math.PI / 2;
+    exhaust.parent = chassisPivot;
+    exhaust.position.set(side * 0.42, 0.24, -2.26);
+    exhaust.material = alloyMat;
   }
 
-  // 5. Recessed Front Grille, Dual LED Headlights & Rear Taillight Bar
-  const grille = MeshBuilder.CreateBox(
-    `${namePrefix}-grille`,
-    { width: 1.15, height: 0.18, depth: 0.08 },
-    scene
-  );
-  grille.parent = chassisPivot;
-  grille.position.set(0, 0.33, 2.28);
-  grille.material = carbonMat;
+  // Model-Distinct Spoiler Architecture
+  if (spec.wingStyle === 'gt') {
+    const gtWing = MeshBuilder.CreateBox(
+      `${namePrefix}-gtWing`,
+      { width: 2.1, height: 0.06, depth: 0.42 },
+      scene
+    );
+    gtWing.parent = chassisPivot;
+    gtWing.position.set(0, 1.08, -2.02);
+    gtWing.rotation.x = 0.12;
+    gtWing.material = carbonMat;
+    shadowCasters.push(gtWing);
 
-  for (const hx of [-0.68, 0.68]) {
+    const wingEdge = MeshBuilder.CreateBox(
+      `${namePrefix}-gtWingEdge`,
+      { width: 2.08, height: 0.03, depth: 0.08 },
+      scene
+    );
+    wingEdge.parent = chassisPivot;
+    wingEdge.position.set(0, 1.12, -2.18);
+    wingEdge.material = accentMat;
+
+    for (const sx of [-0.52, 0.52]) {
+      const pylon = MeshBuilder.CreateBox(
+        `${namePrefix}-pylon-${sx}`,
+        { width: 0.06, height: 0.36, depth: 0.18 },
+        scene
+      );
+      pylon.parent = chassisPivot;
+      pylon.position.set(sx, 0.88, -1.96);
+      pylon.material = carbonMat;
+    }
+  } else if (spec.wingStyle === 'hyper') {
+    const activeWing = MeshBuilder.CreateBox(
+      `${namePrefix}-hyperWing`,
+      { width: 1.88, height: 0.05, depth: 0.34 },
+      scene
+    );
+    activeWing.parent = chassisPivot;
+    activeWing.position.set(0, 0.88, -2.06);
+    activeWing.rotation.x = 0.14;
+    activeWing.material = paintMat;
+    for (const sx of [-0.46, 0.46]) {
+      const stay = MeshBuilder.CreateBox(
+        `${namePrefix}-stay-${sx}`,
+        { width: 0.06, height: 0.2, depth: 0.14 },
+        scene
+      );
+      stay.parent = chassisPivot;
+      stay.position.set(sx, 0.77, -2.02);
+      stay.material = carbonMat;
+    }
+  } else {
+    // Street Racer sculpted decklid ducktail lip
+    const lip = MeshBuilder.CreateBox(
+      `${namePrefix}-lipSpoiler`,
+      { width: 1.66, height: 0.08, depth: 0.22 },
+      scene
+    );
+    lip.parent = chassisPivot;
+    lip.position.set(0, 0.73, -2.05);
+    lip.rotation.x = 0.22;
+    lip.material = carbonMat;
+  }
+
+  // Headlight Blades & Full-Width Rear Tail Bar
+  for (const hx of [-0.62, 0.62]) {
     const hl = MeshBuilder.CreateBox(
       `${namePrefix}-hl-${hx}`,
-      { width: 0.34, height: 0.1, depth: 0.09 },
+      { width: 0.34, height: 0.08, depth: 0.08 },
       scene
     );
     hl.parent = chassisPivot;
-    hl.position.set(hx, 0.46, 2.26);
+    hl.position.set(hx, 0.42, 2.24);
+    hl.rotation.y = hx > 0 ? -0.22 : 0.22;
     hl.material = headlightMat;
   }
 
   const tailBar = MeshBuilder.CreateBox(
     `${namePrefix}-tailbar`,
-    { width: 1.72, height: 0.11, depth: 0.08 },
+    { width: 1.64, height: 0.08, depth: 0.08 },
     scene
   );
   tailBar.parent = chassisPivot;
-  tailBar.position.set(0, 0.56, -1.88);
+  tailBar.position.set(0, 0.56, -2.21);
   tailBar.material = tailLightMat;
 
-  // Dynamic Real SpotLights for Night/Sunset Headlights
   const headLightSpots: SpotLight[] = [];
   if (enableHeadlightSpots) {
-    for (const hx of [-0.65, 0.65]) {
+    for (const hx of [-0.62, 0.62]) {
       const spot = new SpotLight(
         `${namePrefix}-spot-${hx}`,
-        new Vector3(hx, 0.55, 2.3),
+        new Vector3(hx, 0.5, 2.3),
         new Vector3(0, -0.14, 1),
-        0.75,
-        8,
+        0.78,
+        7,
         scene
       );
       spot.parent = root;
       spot.intensity = 0;
-      spot.range = 65;
-      spot.diffuse = new Color3(0.82, 0.94, 1.0);
+      spot.range = 75;
+      spot.diffuse = new Color3(0.85, 0.96, 1.0);
       headLightSpots.push(spot);
     }
   }
 
-  // 6. Four Detailed Wheels + Tires + Alloy Spokes
+  // 4 Detailed Multi-Spoke Wheels, Tires & Brake Rotors
   const wheelSpins: TransformNode[] = [];
   const frontSteerPivots: TransformNode[] = [];
+  const tireWidth = modelId === 'track-racer' ? 0.38 : 0.33;
+  const trackHalf = modelId === 'track-racer' ? 0.98 : 0.92;
   const wheelCoords: Array<{ x: number; y: number; z: number; isFront: boolean }> = [
-    { x: -0.96, y: 0.35, z: 1.4, isFront: true },
-    { x: 0.96, y: 0.35, z: 1.4, isFront: true },
-    { x: -0.98, y: 0.35, z: -1.35, isFront: false },
-    { x: 0.98, y: 0.35, z: -1.35, isFront: false },
+    { x: -trackHalf, y: 0.34, z: 1.4, isFront: true },
+    { x: trackHalf, y: 0.34, z: 1.4, isFront: true },
+    { x: -trackHalf - 0.02, y: 0.34, z: -1.35, isFront: false },
+    { x: trackHalf + 0.02, y: 0.34, z: -1.35, isFront: false },
   ];
 
   wheelCoords.forEach((wc, idx) => {
@@ -311,7 +412,7 @@ export function createSportsCarMesh(
 
     const tire = MeshBuilder.CreateCylinder(
       `${namePrefix}-tire-${idx}`,
-      { diameter: 0.7, height: 0.34, tessellation: 24 },
+      { diameter: 0.68, height: tireWidth, tessellation: 28 },
       scene
     );
     tire.rotation.z = Math.PI / 2;
@@ -319,23 +420,47 @@ export function createSportsCarMesh(
     tire.material = tireMat;
     shadowCasters.push(tire);
 
-    const rim = MeshBuilder.CreateCylinder(
-      `${namePrefix}-rim-${idx}`,
-      { diameter: 0.46, height: 0.35, tessellation: 18 },
+    const rotor = MeshBuilder.CreateCylinder(
+      `${namePrefix}-rotor-${idx}`,
+      { diameter: 0.44, height: tireWidth + 0.01, tessellation: 18 },
       scene
     );
-    rim.rotation.z = Math.PI / 2;
-    rim.parent = spinNode;
-    rim.material = alloyMat;
+    rotor.rotation.z = Math.PI / 2;
+    rotor.parent = spinNode;
+    rotor.material = rotorMat;
 
-    const hub = MeshBuilder.CreateCylinder(
-      `${namePrefix}-hub-${idx}`,
-      { diameter: 0.16, height: 0.37, tessellation: 12 },
+    // Outer Alloy Rim Barrel + Radial Spoke Crossbars
+    const outerSign = wc.x < 0 ? -1 : 1;
+    const rimRing = MeshBuilder.CreateTorus(
+      `${namePrefix}-rimRing-${idx}`,
+      { diameter: 0.46, thickness: 0.045, tessellation: 22 },
       scene
     );
-    hub.rotation.z = Math.PI / 2;
-    hub.parent = spinNode;
-    hub.material = accentMat;
+    rimRing.rotation.z = Math.PI / 2;
+    rimRing.position.x = outerSign * (tireWidth * 0.48);
+    rimRing.parent = spinNode;
+    rimRing.material = alloyMat;
+
+    for (let s = 0; s < 3; s++) {
+      const spoke = MeshBuilder.CreateBox(
+        `${namePrefix}-spoke-${idx}-${s}`,
+        { width: 0.028, height: 0.44, depth: 0.04 },
+        scene
+      );
+      spoke.parent = spinNode;
+      spoke.position.x = outerSign * (tireWidth * 0.48);
+      spoke.rotation.x = (s / 3) * Math.PI;
+      spoke.material = alloyMat;
+    }
+
+    const centerLock = MeshBuilder.CreateCylinder(
+      `${namePrefix}-centerLock-${idx}`,
+      { diameter: 0.12, height: tireWidth + 0.04, tessellation: 12 },
+      scene
+    );
+    centerLock.rotation.z = Math.PI / 2;
+    centerLock.parent = spinNode;
+    centerLock.material = accentMat;
   });
 
   if (shadowGen) {
@@ -354,21 +479,21 @@ export function createSportsCarMesh(
     tailLightMaterial: tailLightMat,
     headLightSpots,
     setSkin(nextSkin: CarSkin) {
-      paintMat.albedoColor = hexToColor3(nextSkin.bodyHex);
+      paintMat.albedoColor = Color3.FromHexString(nextSkin.bodyHex);
       paintMat.metallic = nextSkin.metalness;
       paintMat.roughness = nextSkin.roughness;
-      accentMat.albedoColor = hexToColor3(nextSkin.accentHex);
+      accentMat.albedoColor = Color3.FromHexString(nextSkin.accentHex);
     },
     setLights(headlightsOn: boolean, braking: boolean) {
       headlightMat.emissiveColor = headlightsOn
-        ? new Color3(0.85, 0.96, 1.0)
-        : new Color3(0.45, 0.72, 0.9);
+        ? new Color3(0.9, 0.98, 1.0)
+        : new Color3(0.48, 0.76, 0.95);
       for (const s of headLightSpots) {
-        s.intensity = headlightsOn ? 2.4 : 0;
+        s.intensity = headlightsOn ? 2.6 : 0;
       }
       tailLightMat.emissiveColor = braking
-        ? new Color3(1.0, 0.14, 0.16)
-        : new Color3(0.38, 0.04, 0.06);
+        ? new Color3(1.0, 0.12, 0.14)
+        : new Color3(0.4, 0.04, 0.06);
     },
     dispose() {
       root.dispose(false, true);
@@ -387,28 +512,28 @@ export class DriftEffectsPool {
 
   constructor(scene: Scene, particleDensity = 1) {
     this.puffMat = new StandardMaterial('driftSmokeMat', scene);
-    this.puffMat.diffuseColor = new Color3(0.82, 0.88, 0.95);
-    this.puffMat.emissiveColor = new Color3(0.2, 0.25, 0.32);
-    this.puffMat.alpha = 0.42;
+    this.puffMat.diffuseColor = new Color3(0.84, 0.9, 0.96);
+    this.puffMat.emissiveColor = new Color3(0.18, 0.24, 0.3);
+    this.puffMat.alpha = 0.38;
     this.puffMat.specularColor = Color3.Black();
 
     this.skidMat = new StandardMaterial('skidMarkMat', scene);
-    this.skidMat.diffuseColor = new Color3(0.03, 0.04, 0.05);
-    this.skidMat.alpha = 0.55;
+    this.skidMat.diffuseColor = new Color3(0.02, 0.025, 0.035);
+    this.skidMat.alpha = 0.52;
     this.skidMat.specularColor = Color3.Black();
 
     const puffCount = Math.max(6, Math.round(18 * particleDensity));
     for (let i = 0; i < puffCount; i++) {
-      const m = MeshBuilder.CreateSphere(`smoke-${i}`, { diameter: 0.55, segments: 6 }, scene);
+      const m = MeshBuilder.CreateSphere(`smoke-${i}`, { diameter: 0.52, segments: 6 }, scene);
       m.material = this.puffMat;
       m.isVisible = false;
       m.isPickable = false;
       this.puffs.push({ mesh: m, age: 1, maxAge: 1, vx: 0, vy: 0, vz: 0 });
     }
 
-    const skidCount = Math.max(8, Math.round(28 * particleDensity));
+    const skidCount = Math.max(10, Math.round(32 * particleDensity));
     for (let i = 0; i < skidCount; i++) {
-      const s = MeshBuilder.CreateBox(`skid-${i}`, { width: 0.26, height: 0.02, depth: 1.3 }, scene);
+      const s = MeshBuilder.CreateBox(`skid-${i}`, { width: 0.28, height: 0.02, depth: 1.4 }, scene);
       s.material = this.skidMat;
       s.isVisible = false;
       s.isPickable = false;
@@ -424,7 +549,6 @@ export class DriftEffectsPool {
     heading: number,
     isDrifting: boolean
   ): void {
-    // Advance active smoke puffs
     for (const p of this.puffs) {
       if (p.age < p.maxAge) {
         p.age += dt;
@@ -435,8 +559,7 @@ export class DriftEffectsPool {
           p.mesh.position.x += p.vx * dt;
           p.mesh.position.y += p.vy * dt;
           p.mesh.position.z += p.vz * dt;
-          const sc = 0.65 + progress * 1.45;
-          p.mesh.scaling.setAll(sc);
+          p.mesh.scaling.setAll(0.6 + progress * 1.45);
         }
       }
     }
@@ -455,22 +578,20 @@ export class DriftEffectsPool {
       const wx = carX + rearX + side * rx;
       const wz = carZ + rearZ + side * rz;
 
-      // Smoke puff
       const puff = this.puffs[this.nextPuff % this.puffs.length];
       this.nextPuff += 1;
-      puff.mesh.position.set(wx, carY + 0.16, wz);
+      puff.mesh.position.set(wx, carY + 0.14, wz);
       puff.mesh.scaling.setAll(0.6);
       puff.mesh.isVisible = true;
       puff.age = 0;
       puff.maxAge = 0.48;
-      puff.vx = (Math.random() - 0.5) * 0.8;
-      puff.vy = 1.1 + Math.random() * 0.5;
-      puff.vz = (Math.random() - 0.5) * 0.8;
+      puff.vx = (Math.random() - 0.5) * 0.7;
+      puff.vy = 1.0 + Math.random() * 0.45;
+      puff.vz = (Math.random() - 0.5) * 0.7;
 
-      // Ground skid strip
       const skid = this.skids[this.nextSkid % this.skids.length];
       this.nextSkid += 1;
-      skid.mesh.position.set(wx, carY + 0.04, wz);
+      skid.mesh.position.set(wx, carY + 0.05, wz);
       skid.mesh.rotation.y = heading;
       skid.mesh.isVisible = true;
       skid.active = true;

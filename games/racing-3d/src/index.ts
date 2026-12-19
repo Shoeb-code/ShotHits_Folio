@@ -1,9 +1,4 @@
-import {
-  Engine,
-  Scene,
-  Vector3,
-  WebGPUEngine,
-} from '@babylonjs/core';
+import { Engine, Scene, WebGPUEngine } from '@babylonjs/core';
 import {
   PerformanceMonitor,
   type GameContext,
@@ -14,11 +9,12 @@ import {
 import { OpponentAIController } from './ai/OpponentAI.js';
 import { AudioManager } from './audio/AudioManager.js';
 import {
+  CAR_MODELS,
   CAR_SKINS,
   ENVIRONMENT_THEMES,
   RACE_LEVELS,
   computeVehicleStats,
-  findNearestSplineSample,
+  projectOntoTrackSpline,
 } from './levels/levelConfig.js';
 import { VehiclePhysics } from './physics/VehiclePhysics.js';
 import { ProgressionManager } from './progression/ProgressionManager.js';
@@ -29,16 +25,32 @@ import {
   createSportsCarMesh,
   type BuiltVehicleMesh,
 } from './scene/VehicleRenderer.js';
-import type { GameModeId, RaceLevel, UpgradeState } from './types.js';
+import type { CarModelId, GameModeId, RaceLevel, UpgradeState } from './types.js';
 import { RacingUI, type UIScreenState } from './ui/RacingUI.js';
 
 export * from './types.js';
-export { RACE_LEVELS, CAR_SKINS, ENVIRONMENT_THEMES, computeVehicleStats } from './levels/levelConfig.js';
+export {
+  RACE_LEVELS,
+  CAR_MODELS,
+  CAR_SKINS,
+  ENVIRONMENT_THEMES,
+  computeVehicleStats,
+  projectOntoTrackSpline,
+} from './levels/levelConfig.js';
 export { VehiclePhysics } from './physics/VehiclePhysics.js';
 export { OpponentAIController } from './ai/OpponentAI.js';
 export { ProgressionManager } from './progression/ProgressionManager.js';
 
 const FIXED_DT = 1 / 60;
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function lerpAngle(a: number, b: number, t: number): number {
+  const diff = Math.atan2(Math.sin(b - a), Math.cos(b - a));
+  return a + diff * t;
+}
 
 export class Racing3DGame implements GameInstance {
   public readonly id = 'apex-circuit-3d';
@@ -77,7 +89,7 @@ export class Racing3DGame implements GameInstance {
   private disposed = false;
   private physicsAccumulator = 0;
 
-  // Active race state
+  // Race timing & telemetry
   private countdownSecRemaining = 0;
   private lastCountdownStep = 4;
   private lap = 1;
@@ -91,13 +103,19 @@ export class Racing3DGame implements GameInstance {
   private raceFinished = false;
   private lastHudEmitMs = 0;
 
+  // Automatic progression countdown state after winning a career level
+  private autoAdvanceTimerSec = 0;
+  private pendingNextLevel: RaceLevel | null = null;
+  private lastAutoAdvanceDisplayed = -1;
+
   public async init(context: GameContext): Promise<void> {
     this.disposed = false;
     this.context = context;
     this.graphicsSettings = context.graphics;
     this.progression.load();
     this.audio.configure(context.muted, context.volume, 0.65, 0.85);
-    this.physics = new VehiclePhysics(computeVehicleStats(this.progression.getState().upgrades));
+    const prog = this.progression.getState();
+    this.physics = new VehiclePhysics(computeVehicleStats(prog.upgrades, prog.selectedCarId));
 
     const canvas = document.createElement('canvas');
     canvas.className = 'w-full h-full block outline-none';
@@ -150,6 +168,7 @@ export class Racing3DGame implements GameInstance {
       onSelectScreen: (next) => this.navigateScreen(next),
       onContinueCareer: () => this.startHighestUnlockedCareer(),
       onStartRace: (lvl, mode) => this.beginRace(lvl, mode),
+      onSelectCar: (carId) => this.handleCarSelect(carId),
       onSelectSkin: (skinId) => this.handleSkinSelect(skinId),
       onSetUpgrade: (cat, tier) => this.handleUpgradeSelect(cat, tier),
       onShowroomCameraPreset: (preset) => this.cameraCtrl?.setShowroomPreset(preset),
@@ -161,6 +180,7 @@ export class Racing3DGame implements GameInstance {
         this.audio.configure(!v.muted, v.masterVolume, v.engineVolume, v.sfxVolume);
       },
       onRestartRace: () => this.beginRace(this.currentLevel, this.currentMode),
+      onCancelAutoAdvance: () => this.cancelAutoAdvance(),
       onQuitToMenu: () => this.returnToShowroomMenu(),
       onSetAudio: (m, master, eng, sfx) => {
         this.audio.configure(m, master, eng, sfx);
@@ -174,7 +194,7 @@ export class Racing3DGame implements GameInstance {
     this.engine.runRenderLoop(() => {
       if (this.disposed || !this.scene || !this.engine) return;
       const dtMs = this.engine.getDeltaTime();
-      const dtSec = Math.min(0.05, dtMs / 1000);
+      const dtSec = Math.min(0.05, Math.max(0.0005, dtMs / 1000));
 
       this.tickFrame(dtSec);
       this.scene.render();
@@ -196,12 +216,29 @@ export class Racing3DGame implements GameInstance {
     return CAR_SKINS.find((s) => s.id === id) ?? CAR_SKINS[0];
   }
 
+  private rebuildPlayerCarMesh(): void {
+    if (!this.scene || !this.trackObjects) return;
+    const snap = this.physics.getSnapshot();
+    this.playerCar?.dispose();
+    const skin = this.getActiveSkin();
+    const prog = this.progression.getState();
+    const useSpots = ENVIRONMENT_THEMES[this.currentLevel.environment].useHeadlights;
+    this.playerCar = createSportsCarMesh(
+      this.scene,
+      'playerCar',
+      skin,
+      this.trackObjects.shadowGen,
+      useSpots,
+      prog.selectedCarId
+    );
+    this.playerCar.root.position.set(snap.x, snap.y, snap.z);
+    this.playerCar.root.rotation.y = snap.heading;
+  }
+
   private loadLevelVisuals(level: RaceLevel): void {
     if (!this.scene) return;
-
     this.currentLevel = level;
 
-    // Dispose previous level meshes cleanly
     this.playerCar?.dispose();
     this.playerCar = null;
     for (const c of this.opponentCars.values()) c.dispose();
@@ -218,6 +255,7 @@ export class Racing3DGame implements GameInstance {
     );
     this.trackObjects = track;
 
+    const prog = this.progression.getState();
     const skin = this.getActiveSkin();
     const useSpots = ENVIRONMENT_THEMES[level.environment].useHeadlights;
     this.playerCar = createSportsCarMesh(
@@ -225,19 +263,20 @@ export class Racing3DGame implements GameInstance {
       'playerCar',
       skin,
       track.shadowGen,
-      useSpots
+      useSpots,
+      prog.selectedCarId
     );
 
     const startSample = track.samples[0];
     const startHeading = Math.atan2(startSample.tx, startSample.tz);
-    this.physics = new VehiclePhysics(computeVehicleStats(this.progression.getState().upgrades));
+    this.physics = new VehiclePhysics(computeVehicleStats(prog.upgrades, prog.selectedCarId));
     this.physics.reset(startSample.x, startSample.y, startSample.z, startHeading);
-    this.syncCarMeshFromPhysics();
+    this.applyCarPoseFromSnapshot(this.physics.getSnapshot());
+    this.cameraCtrl?.snapToCar(startSample.x, startSample.y, startSample.z, startHeading);
   }
 
-  private syncCarMeshFromPhysics(): void {
+  private applyCarPoseFromSnapshot(snap: ReturnType<VehiclePhysics['getSnapshot']>): void {
     if (!this.playerCar) return;
-    const snap = this.physics.getSnapshot();
     const theme = ENVIRONMENT_THEMES[this.currentLevel.environment];
     this.playerCar.root.position.set(snap.x, snap.y, snap.z);
     this.playerCar.root.rotation.y = snap.heading;
@@ -253,7 +292,14 @@ export class Racing3DGame implements GameInstance {
     this.playerCar.setLights(theme.useHeadlights, snap.isBraking);
   }
 
+  private cancelAutoAdvance(): void {
+    this.autoAdvanceTimerSec = 0;
+    this.pendingNextLevel = null;
+    this.lastAutoAdvanceDisplayed = -1;
+  }
+
   private navigateScreen(screen: UIScreenState): void {
+    this.cancelAutoAdvance();
     this.audio.playUiClick();
     this.screenState = screen;
     const progress = this.progression.getState();
@@ -280,6 +326,7 @@ export class Racing3DGame implements GameInstance {
   }
 
   private returnToShowroomMenu(): void {
+    this.cancelAutoAdvance();
     this.paused = false;
     this.audio.silenceContinuous();
     for (const c of this.opponentCars.values()) c.dispose();
@@ -289,12 +336,13 @@ export class Racing3DGame implements GameInstance {
     const startSample = this.trackObjects?.samples[0];
     if (startSample) {
       this.physics.reset(startSample.x, startSample.y, startSample.z, Math.atan2(startSample.tx, startSample.tz));
-      this.syncCarMeshFromPhysics();
+      this.applyCarPoseFromSnapshot(this.physics.getSnapshot());
     }
     this.navigateScreen('menu');
   }
 
   private beginRace(level: RaceLevel, mode: GameModeId): void {
+    this.cancelAutoAdvance();
     this.audio.unlockFromUserGesture();
     this.audio.playUiClick();
     this.currentMode = mode;
@@ -316,19 +364,22 @@ export class Racing3DGame implements GameInstance {
       this.loadLevelVisuals(level);
     } else {
       const s0 = this.trackObjects.samples[0];
-      this.physics = new VehiclePhysics(computeVehicleStats(this.progression.getState().upgrades));
+      const prog = this.progression.getState();
+      this.physics = new VehiclePhysics(computeVehicleStats(prog.upgrades, prog.selectedCarId));
       this.physics.reset(s0.x, s0.y, s0.z, Math.atan2(s0.tx, s0.tz));
+      this.applyCarPoseFromSnapshot(this.physics.getSnapshot());
+      this.cameraCtrl?.snapToCar(s0.x, s0.y, s0.z, Math.atan2(s0.tx, s0.tz));
       this.driftFx?.clear();
     }
 
-    // Spawn AI opponents (except in solo Time Trial)
     for (const c of this.opponentCars.values()) c.dispose();
     this.opponentCars.clear();
 
     const oppCount = mode === 'time_trial' ? 0 : level.opponentCount;
     const racers = this.ai.spawnOpponents(oppCount, level.difficulty, this.trackObjects!.samples);
+    const modelCycle: CarModelId[] = ['supercar', 'track-racer', 'street-racer'];
     if (this.scene) {
-      for (const r of racers) {
+      racers.forEach((r, idx) => {
         const oppSkin = {
           ...CAR_SKINS[0],
           id: r.id,
@@ -336,11 +387,18 @@ export class Racing3DGame implements GameInstance {
           bodyHex: r.colorHex,
           accentHex: '#FFFFFF',
         };
-        const oppMesh = createSportsCarMesh(this.scene, r.id, oppSkin, null, false);
+        const oppMesh = createSportsCarMesh(
+          this.scene!,
+          r.id,
+          oppSkin,
+          null,
+          false,
+          modelCycle[idx % modelCycle.length]
+        );
         oppMesh.root.position.set(r.x, r.y, r.z);
         oppMesh.root.rotation.y = r.heading;
         this.opponentCars.set(r.id, oppMesh);
-      }
+      });
     }
 
     this.trackObjects?.highlightCheckpoint(this.nextCheckpoint);
@@ -361,7 +419,7 @@ export class Racing3DGame implements GameInstance {
       driftAngleDeg: 0,
       totalDriftScore: 0,
       checkpoint: 0,
-      totalCheckpoints: this.trackObjects?.checkpointGates.length ?? 8,
+      totalCheckpoints: this.trackObjects?.checkpointGates.length ?? 10,
       collisions: 0,
       objectiveSummary: level.objectives[0]?.label ?? 'Finish Race',
       isOffTrack: false,
@@ -369,6 +427,21 @@ export class Racing3DGame implements GameInstance {
       muted: this.audio.getVolumes().muted,
     });
     this.canvas?.focus();
+  }
+
+  private handleCarSelect(carId: CarModelId): void {
+    if (this.progression.setSelectedCar(carId)) {
+      const prog = this.progression.getState();
+      this.physics = new VehiclePhysics(computeVehicleStats(prog.upgrades, prog.selectedCarId));
+      const s0 = this.trackObjects?.samples[0];
+      if (s0) {
+        this.physics.reset(s0.x, s0.y, s0.z, Math.atan2(s0.tx, s0.tz));
+      }
+      this.rebuildPlayerCarMesh();
+      if (this.screenState === 'garage') {
+        this.ui?.renderGarage(this.progression.getState(), this.progression.getMaxUpgradeTier());
+      }
+    }
   }
 
   private handleSkinSelect(skinId: string): void {
@@ -382,7 +455,8 @@ export class Racing3DGame implements GameInstance {
 
   private handleUpgradeSelect(cat: keyof UpgradeState, tier: number): void {
     if (this.progression.setUpgradeLevel(cat, tier)) {
-      this.physics = new VehiclePhysics(computeVehicleStats(this.progression.getState().upgrades));
+      const prog = this.progression.getState();
+      this.physics = new VehiclePhysics(computeVehicleStats(prog.upgrades, prog.selectedCarId));
       if (this.screenState === 'garage') {
         this.ui?.renderGarage(this.progression.getState(), this.progression.getMaxUpgradeTier());
       }
@@ -392,16 +466,34 @@ export class Racing3DGame implements GameInstance {
   private recoverVehicle(): void {
     if (this.screenState !== 'racing' || !this.trackObjects) return;
     this.physics.recoverToTrack(this.trackObjects.samples);
-    this.syncCarMeshFromPhysics();
+    this.applyCarPoseFromSnapshot(this.physics.getSnapshot());
   }
 
   private tickFrame(dtSec: number): void {
     if (!this.trackObjects || !this.cameraCtrl) return;
 
+    // Handle automatic next-level progression countdown on Victory screen
+    if (this.screenState === 'results' && this.pendingNextLevel && this.autoAdvanceTimerSec > 0) {
+      this.autoAdvanceTimerSec -= dtSec;
+      const ceilSec = Math.max(0, Math.ceil(this.autoAdvanceTimerSec));
+      if (ceilSec !== this.lastAutoAdvanceDisplayed) {
+        this.lastAutoAdvanceDisplayed = ceilSec;
+        this.ui?.updateNextLevelCountdown(ceilSec);
+        this.audio.playCountdownBeep(ceilSec === 0);
+      }
+      if (this.autoAdvanceTimerSec <= 0) {
+        const target = this.pendingNextLevel;
+        this.pendingNextLevel = null;
+        this.beginRace(target, target.order === 3 ? 'drift' : 'career');
+        return;
+      }
+    }
+
     // Showroom / Menu / Garage live 3D inspection camera
     if (this.screenState !== 'racing' && this.screenState !== 'paused') {
       const snap = this.physics.getSnapshot();
-      const autoRotate = (this.screenState === 'menu' || this.screenState === 'garage') && !this.dragOrbitState.active;
+      const autoRotate =
+        (this.screenState === 'menu' || this.screenState === 'garage') && !this.dragOrbitState.active;
       this.cameraCtrl.updateShowroom(dtSec, snap.x, snap.y, snap.z, autoRotate);
       this.playerCar?.setLights(true, false);
       this.audio.updateTelemetry(950, 1, 0, false, false);
@@ -413,7 +505,7 @@ export class Racing3DGame implements GameInstance {
       return;
     }
 
-    // Countdown before lights go green
+    // Pre-race countdown
     if (this.countdownSecRemaining > 0) {
       this.countdownSecRemaining -= dtSec;
       const step = Math.max(0, Math.ceil(this.countdownSecRemaining));
@@ -450,7 +542,7 @@ export class Racing3DGame implements GameInstance {
       return;
     }
 
-    // Fixed physics timestep accumulation for rock-solid deterministic driving
+    // Fixed physics timestep accumulator + render interpolation (eliminates vibration!)
     const throttle =
       this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : this.touch.throttle ?? 0;
     const brake =
@@ -464,8 +556,10 @@ export class Racing3DGame implements GameInstance {
     if (this.collisionCooldownSec > 0) this.collisionCooldownSec -= dtSec;
 
     this.physicsAccumulator += dtSec;
-    while (this.physicsAccumulator >= FIXED_DT) {
+    let stepsThisFrame = 0;
+    while (this.physicsAccumulator >= FIXED_DT && stepsThisFrame < 5) {
       this.physicsAccumulator -= FIXED_DT;
+      stepsThisFrame += 1;
 
       const oppBodies = this.ai.racers.map((r) => ({ x: r.x, z: r.z, radius: 1.55 }));
       const stepRes = this.physics.step(
@@ -479,11 +573,15 @@ export class Racing3DGame implements GameInstance {
 
       this.totalDriftScore += stepRes.driftScoreDelta;
 
-      if (stepRes.collision.type !== 'none' && stepRes.collision.intensity > 0.16 && this.collisionCooldownSec <= 0) {
+      if (
+        stepRes.collision.type !== 'none' &&
+        stepRes.collision.intensity > 0.16 &&
+        this.collisionCooldownSec <= 0
+      ) {
         this.collisions += 1;
         this.collisionCooldownSec = 0.45;
         this.audio.playImpact(stepRes.collision.intensity);
-        this.cameraCtrl.triggerImpactShake(stepRes.collision.intensity);
+        this.cameraCtrl.triggerImpactImpulse(stepRes.collision.intensity);
       }
 
       const snap = stepRes.snapshot;
@@ -498,38 +596,58 @@ export class Racing3DGame implements GameInstance {
       );
     }
 
-    this.syncCarMeshFromPhysics();
+    // Interpolation factor alpha in [0, 1] for ultra-smooth 60/120Hz visuals
+    const alpha = Math.max(0, Math.min(1, this.physicsAccumulator / FIXED_DT));
+    const interpSnap = this.physics.getInterpolatedSnapshot(alpha);
+    this.applyCarPoseFromSnapshot(interpSnap);
 
-    // Update opponent 3D car transforms
+    // Smoothly interpolate AI opponent vehicles too
     for (const r of this.ai.racers) {
       const m = this.opponentCars.get(r.id);
       if (m) {
-        m.root.position.set(r.x, r.y, r.z);
-        m.root.rotation.y = r.heading;
-        m.chassisPivot.rotation.z = r.rollRad;
-        for (const ws of m.wheelSpins) ws.rotation.x = r.wheelSpinRad;
+        m.root.position.set(
+          lerp(r.prevX, r.x, alpha),
+          lerp(r.prevY, r.y, alpha),
+          lerp(r.prevZ, r.z, alpha)
+        );
+        m.root.rotation.y = lerpAngle(r.prevHeading, r.heading, alpha);
+        m.chassisPivot.rotation.z = lerp(r.prevRollRad, r.rollRad, alpha);
+        const wSpin = lerp(r.prevWheelSpinRad, r.wheelSpinRad, alpha);
+        for (const ws of m.wheelSpins) ws.rotation.x = wSpin;
       }
     }
 
-    const snap = this.physics.getSnapshot();
-    this.driftFx?.update(dtSec, snap.x, snap.y, snap.z, snap.heading, snap.isDrifting);
+    this.driftFx?.update(
+      dtSec,
+      interpSnap.x,
+      interpSnap.y,
+      interpSnap.z,
+      interpSnap.heading,
+      interpSnap.isDrifting
+    );
     this.cameraCtrl.updateRaceFollow(
       dtSec,
-      snap.x,
-      snap.y,
-      snap.z,
-      snap.heading,
-      snap.steerAngle,
-      snap.forwardSpeed
+      interpSnap.x,
+      interpSnap.y,
+      interpSnap.z,
+      interpSnap.heading,
+      interpSnap.steerAngle,
+      interpSnap.forwardSpeed
     );
-    this.audio.updateTelemetry(snap.rpm, snap.gear, snap.speedKmh, snap.isDrifting, true);
+    this.audio.updateTelemetry(
+      interpSnap.rpm,
+      interpSnap.gear,
+      interpSnap.speedKmh,
+      interpSnap.isDrifting,
+      true
+    );
 
     // Checkpoints & Laps
     const cpGates = this.trackObjects.checkpointGates;
     const activeGate = cpGates[this.nextCheckpoint];
     const distGate = Math.hypot(
-      snap.x - activeGate.mesh.position.x,
-      snap.z - activeGate.mesh.position.z
+      interpSnap.x - activeGate.mesh.position.x,
+      interpSnap.z - activeGate.mesh.position.z
     );
 
     if (distGate < this.currentLevel.roadWidth * 0.72) {
@@ -551,9 +669,12 @@ export class Racing3DGame implements GameInstance {
       this.trackObjects.highlightCheckpoint(this.nextCheckpoint);
     }
 
-    // Update UI + external GameSDK HUD telemetry
-    const nearest = findNearestSplineSample(this.trackObjects.samples, snap.x, snap.z);
-    const rank = this.ai.computePlayerRank(this.lap, nearest.index, this.trackObjects.samples.length);
+    const proj = projectOntoTrackSpline(this.trackObjects.samples, interpSnap.x, interpSnap.z);
+    const rank = this.ai.computePlayerRank(
+      this.lap,
+      proj.continuousProgress,
+      this.trackObjects.samples.length
+    );
     const totalRacers = this.ai.racers.length + 1;
 
     this.ui?.updateHud({
@@ -565,17 +686,17 @@ export class Racing3DGame implements GameInstance {
       totalLaps: this.currentLevel.laps,
       elapsedMs: this.raceElapsedMs,
       bestLapMs: this.bestLapMs,
-      speedKmh: snap.speedKmh,
-      gear: snap.gear,
-      rpm: snap.rpm,
-      isDrifting: snap.isDrifting,
-      driftAngleDeg: snap.driftAngleDeg,
+      speedKmh: interpSnap.speedKmh,
+      gear: interpSnap.gear,
+      rpm: interpSnap.rpm,
+      isDrifting: interpSnap.isDrifting,
+      driftAngleDeg: interpSnap.driftAngleDeg,
       totalDriftScore: this.totalDriftScore,
       checkpoint: this.nextCheckpoint,
       totalCheckpoints: cpGates.length,
       collisions: this.collisions,
       objectiveSummary: this.buildObjectiveSummary(),
-      isOffTrack: snap.isOffTrack,
+      isOffTrack: interpSnap.isOffTrack,
       cameraMode: this.cameraCtrl.getMode(),
       muted: this.audio.getVolumes().muted,
     });
@@ -584,7 +705,7 @@ export class Racing3DGame implements GameInstance {
     if (now - this.lastHudEmitMs >= 100) {
       this.lastHudEmitMs = now;
       this.context?.onHudUpdate?.({
-        speedKmh: snap.speedKmh,
+        speedKmh: interpSnap.speedKmh,
         lap: this.lap,
         totalLaps: this.currentLevel.laps,
         lapTimeMs: Math.round(this.raceElapsedMs - this.lapStartElapsedMs),
@@ -596,23 +717,29 @@ export class Racing3DGame implements GameInstance {
 
   private buildObjectiveSummary(): string {
     if (this.currentMode === 'drift' || this.currentLevel.requiredDriftScore) {
-      const target = this.currentLevel.requiredDriftScore ?? 2000;
+      const target = this.currentLevel.requiredDriftScore ?? 4500;
       return `Drift Goal: ${this.totalDriftScore.toLocaleString()} / ${target.toLocaleString()}`;
     }
     if (this.currentLevel.maxCollisions !== undefined) {
       return `Impacts: ${this.collisions} / ${this.currentLevel.maxCollisions} max`;
     }
-    return this.currentLevel.objectives[1]?.label ?? `Target ${Math.round(this.currentLevel.targetTimeMs / 1000)}s`;
+    if (this.currentLevel.requiredPosition) {
+      return `Target: Top ${this.currentLevel.requiredPosition} Finish`;
+    }
+    return this.currentLevel.objectives[1]?.label ?? 'Finish Race';
   }
 
   private finishCurrentRace(): void {
     this.raceFinished = true;
     this.audio.silenceContinuous();
-    this.audio.playFinishFanfare();
 
     const snap = this.physics.getSnapshot();
-    const nearest = findNearestSplineSample(this.trackObjects!.samples, snap.x, snap.z);
-    const rank = this.ai.computePlayerRank(this.lap, nearest.index, this.trackObjects!.samples.length);
+    const proj = projectOntoTrackSpline(this.trackObjects!.samples, snap.x, snap.z);
+    const rank = this.ai.computePlayerRank(
+      this.lap,
+      proj.continuousProgress,
+      this.trackObjects!.samples.length
+    );
     const totalRacers = this.ai.racers.length + 1;
 
     const summary = this.progression.evaluateAndRecordRace({
@@ -625,19 +752,36 @@ export class Racing3DGame implements GameInstance {
       position: rank,
     });
 
-    this.context?.onScore?.(summary.totalScore, {
-      levelId: this.currentLevel.id,
-      stars: summary.starsEarned,
-      bestLapMs: this.bestLapMs ?? Math.round(this.raceElapsedMs),
-    });
-    this.context?.onGameOver?.(summary.totalScore, {
-      stars: summary.starsEarned,
-      xp: summary.xpAwarded,
-    });
+    if (summary.won) {
+      this.audio.playFinishFanfare();
+      this.context?.onScore?.(summary.totalScore, {
+        levelId: this.currentLevel.id,
+        stars: summary.starsEarned,
+        bestLapMs: this.bestLapMs ?? Math.round(this.raceElapsedMs),
+      });
+      this.context?.onGameOver?.(summary.totalScore, {
+        stars: summary.starsEarned,
+        xp: summary.xpAwarded,
+      });
+    } else {
+      this.audio.playImpact(0.8);
+    }
 
-    const nextLevel = RACE_LEVELS.find(
-      (l) => l.order === this.currentLevel.order + 1 && this.progression.isLevelUnlocked(l.id)
-    );
+    const nextLevel =
+      summary.won && (this.currentMode === 'career' || this.currentMode === 'drift')
+        ? RACE_LEVELS.find(
+            (l) => l.order === this.currentLevel.order + 1 && this.progression.isLevelUnlocked(l.id)
+          )
+        : undefined;
+
+    this.screenState = 'results';
+    if (nextLevel) {
+      this.pendingNextLevel = nextLevel;
+      this.autoAdvanceTimerSec = 4.2;
+      this.lastAutoAdvanceDisplayed = 4;
+    } else {
+      this.cancelAutoAdvance();
+    }
 
     this.ui?.renderResults(
       this.currentLevel,
@@ -648,7 +792,8 @@ export class Racing3DGame implements GameInstance {
       rank,
       totalRacers,
       summary,
-      nextLevel
+      nextLevel,
+      nextLevel ? 4 : 0
     );
   }
 
@@ -705,7 +850,6 @@ export class Racing3DGame implements GameInstance {
 
   public start(): void {
     this.paused = false;
-    // Start in interactive 3D Showroom Menu over live sports car
     this.navigateScreen('menu');
   }
 
@@ -738,7 +882,7 @@ export class Racing3DGame implements GameInstance {
         driftAngleDeg: 0,
         totalDriftScore: this.totalDriftScore,
         checkpoint: this.nextCheckpoint,
-        totalCheckpoints: this.trackObjects?.checkpointGates.length ?? 8,
+        totalCheckpoints: this.trackObjects?.checkpointGates.length ?? 10,
         collisions: this.collisions,
         objectiveSummary: this.buildObjectiveSummary(),
         isOffTrack: false,
@@ -750,6 +894,7 @@ export class Racing3DGame implements GameInstance {
   }
 
   public restart(): void {
+    this.cancelAutoAdvance();
     if (this.screenState === 'racing' || this.screenState === 'paused' || this.screenState === 'results') {
       this.beginRace(this.currentLevel, this.currentMode);
     } else {
@@ -776,6 +921,7 @@ export class Racing3DGame implements GameInstance {
   public dispose(): void {
     this.disposed = true;
     this.paused = true;
+    this.cancelAutoAdvance();
 
     if (this.keyDownHandler) window.removeEventListener('keydown', this.keyDownHandler);
     if (this.keyUpHandler) window.removeEventListener('keyup', this.keyUpHandler);

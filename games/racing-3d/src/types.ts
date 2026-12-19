@@ -6,6 +6,19 @@ export type AIDifficulty = 'easy' | 'normal' | 'hard';
 
 export type CameraMode = 'chase' | 'close' | 'hood';
 
+export type CarModelId = 'street-racer' | 'supercar' | 'track-racer';
+
+export interface CarModelSpec {
+  id: CarModelId;
+  name: string;
+  tagline: string;
+  unlockXp: number;
+  speedBonus: number;
+  accelBonus: number;
+  handlingBonus: number;
+  brakingBonus: number;
+}
+
 export interface TrackWaypoint {
   x: number;
   y: number;
@@ -22,6 +35,20 @@ export interface SplineSample {
   distanceFromStart: number;
 }
 
+export interface SplineProjection {
+  segmentIndex: number;
+  t: number;
+  continuousProgress: number; // segmentIndex + t in [0, N)
+  x: number;
+  y: number;
+  z: number;
+  tx: number;
+  ty: number;
+  tz: number;
+  lateralOffset: number;
+  distanceToCenter: number;
+}
+
 export interface RaceObjective {
   type: 'finish' | 'time' | 'drift' | 'clean' | 'position';
   label: string;
@@ -31,6 +58,7 @@ export interface RaceObjective {
 export interface LevelRewards {
   xp: number;
   unlocksSkinId?: string;
+  unlocksCarId?: CarModelId;
   unlocksEnvironment?: EnvironmentThemeId;
   achievementId?: string;
 }
@@ -92,6 +120,8 @@ export interface AchievementRecord {
 export interface PlayerProgressState {
   xp: number;
   playerLevel: number;
+  selectedCarId: CarModelId;
+  unlockedCarIds: CarModelId[];
   selectedSkinId: string;
   unlockedSkinIds: string[];
   upgrades: UpgradeState;

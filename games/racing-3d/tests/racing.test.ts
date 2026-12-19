@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { OpponentAIController } from '../src/ai/OpponentAI.js';
 import {
+  CAR_MODELS,
   RACE_LEVELS,
   buildClosedSplineSamples,
   computeVehicleStats,
+  projectOntoTrackSpline,
 } from '../src/levels/levelConfig.js';
 import { VehiclePhysics } from '../src/physics/VehiclePhysics.js';
 import { ProgressionManager } from '../src/progression/ProgressionManager.js';
@@ -108,7 +110,8 @@ describe('Apex Circuit 3D Core Simulation & Progression', () => {
 
     physics.recoverToTrack(samples);
     const recovered = physics.getSnapshot();
-    expect(Math.hypot(recovered.x - samples[0].x, recovered.z - samples[0].z)).toBeLessThan(1.5);
+    const proj = projectOntoTrackSpline(samples, recovered.x, recovered.z);
+    expect(Math.abs(proj.lateralOffset)).toBeLessThan(0.25);
   });
 
   it('navigates AI opponents smoothly around spline corners and computes race position', () => {
@@ -159,5 +162,70 @@ describe('Apex Circuit 3D Core Simulation & Progression', () => {
     const boosted = computeVehicleStats(prog.getState().upgrades);
     const base = computeVehicleStats({ engine: 0, handling: 0, brakes: 0 });
     expect(boosted.maxForwardSpeed).toBeGreaterThan(base.maxForwardSpeed);
+  });
+
+  it('interpolates vehicle physics snapshots cleanly between fixed ticks and projects continuous spline heights', () => {
+    const stats = computeVehicleStats({ engine: 0, handling: 0, brakes: 0 }, 'street-racer');
+    const physics = new VehiclePhysics(stats);
+    physics.reset(samples[0].x, samples[0].y, samples[0].z, 0);
+
+    for (let i = 0; i < 60; i++) {
+      physics.step(1 / 60, { throttle: 1, brake: 0, steer: 0.15, handbrake: false }, samples, level1.roadWidth);
+    }
+    const prev = physics.getInterpolatedSnapshot(0);
+    const mid = physics.getInterpolatedSnapshot(0.5);
+    const curr = physics.getInterpolatedSnapshot(1);
+
+    expect(mid.z).toBeCloseTo((prev.z + curr.z) * 0.5, 4);
+    expect(mid.x).toBeCloseTo((prev.x + curr.x) * 0.5, 4);
+
+    // Verify continuous spline projection between consecutive mountain samples has zero step discontinuity
+    const idx = Math.floor(mountainSamples.length * 0.25);
+    const sA = mountainSamples[idx];
+    const sB = mountainSamples[(idx + 1) % mountainSamples.length];
+    const projMid = projectOntoTrackSpline(mountainSamples, (sA.x + sB.x) * 0.5, (sA.z + sB.z) * 0.5);
+    expect(projMid.y).toBeCloseTo((sA.y + sB.y) * 0.5, 1);
+  });
+
+  it('calibrates every career stage for 4+ minute Grand Prix duration and refuses unlock when failing race objective', () => {
+    for (const lvl of RACE_LEVELS) {
+      expect(lvl.targetTimeMs).toBeGreaterThanOrEqual(240000);
+      expect(lvl.laps).toBeGreaterThanOrEqual(4);
+    }
+
+    const prog = new ProgressionManager();
+    const failSummary = prog.evaluateAndRecordRace({
+      level: level1,
+      mode: 'career',
+      elapsedMs: 320000,
+      driftScore: 100,
+      collisions: 2,
+      position: 4, // fails requiredPosition (3)
+    });
+
+    expect(failSummary.won).toBe(false);
+    expect(failSummary.starsEarned).toBe(0);
+    expect(failSummary.xpAwarded).toBe(0);
+    expect(prog.isLevelUnlocked('level-2-speed')).toBe(false);
+  });
+
+  it('supports distinct 3D car classes with unique speed profiles and unlocks', () => {
+    expect(CAR_MODELS.length).toBe(3);
+    const prog = new ProgressionManager();
+    expect(prog.setSelectedCar('supercar')).toBe(false); // locked initially
+
+    prog.evaluateAndRecordRace({
+      level: level1,
+      mode: 'career',
+      elapsedMs: 250000,
+      driftScore: 300,
+      collisions: 0,
+      position: 1,
+    });
+
+    expect(prog.setSelectedCar('supercar')).toBe(true);
+    const streetStats = computeVehicleStats({ engine: 0, handling: 0, brakes: 0 }, 'street-racer');
+    const superStats = computeVehicleStats({ engine: 0, handling: 0, brakes: 0 }, 'supercar');
+    expect(superStats.maxForwardSpeed).toBeGreaterThan(streetStats.maxForwardSpeed);
   });
 });
