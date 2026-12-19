@@ -1,0 +1,141 @@
+export type EnvironmentThemeId = 'daylight' | 'sunset' | 'night' | 'mountain';
+
+export type GameModeId = 'career' | 'quick_race' | 'time_trial' | 'drift';
+
+export type AIDifficulty = 'easy' | 'normal' | 'hard';
+
+export type CameraMode = 'chase' | 'close' | 'hood';
+
+export interface TrackWaypoint {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface SplineSample {
+  x: number;
+  y: number;
+  z: number;
+  tx: number;
+  ty: number;
+  tz: number;
+  distanceFromStart: number;
+}
+
+export interface RaceObjective {
+  type: 'finish' | 'time' | 'drift' | 'clean' | 'position';
+  label: string;
+  targetValue: number;
+}
+
+export interface LevelRewards {
+  xp: number;
+  unlocksSkinId?: string;
+  unlocksEnvironment?: EnvironmentThemeId;
+  achievementId?: string;
+}
+
+export interface RaceLevel {
+  id: string;
+  order: number;
+  name: string;
+  subtitle: string;
+  trackId: string;
+  environment: EnvironmentThemeId;
+  difficulty: AIDifficulty;
+  laps: number;
+  roadWidth: number;
+  targetTimeMs: number;
+  proTimeMs: number;
+  requiredDriftScore?: number;
+  maxCollisions?: number;
+  requiredPosition?: number;
+  opponentCount: number;
+  waypoints: TrackWaypoint[];
+  obstacles: Array<{ sampleIndex: number; lateralOffset: number }>;
+  objectives: RaceObjective[];
+  rewards: LevelRewards;
+  unlockRequirement?: string;
+}
+
+export interface CarSkin {
+  id: string;
+  name: string;
+  bodyHex: string;
+  accentHex: string;
+  roughness: number;
+  metalness: number;
+  unlockXp: number;
+}
+
+export interface UpgradeState {
+  engine: number; // 0..3
+  handling: number; // 0..3
+  brakes: number; // 0..3
+}
+
+export interface LevelProgressRecord {
+  completed: boolean;
+  stars: number; // 0..3
+  bestTimeMs?: number;
+  bestDriftScore?: number;
+  bestScore?: number;
+}
+
+export interface AchievementRecord {
+  id: string;
+  title: string;
+  description: string;
+  unlockedAt: string;
+}
+
+export interface PlayerProgressState {
+  xp: number;
+  playerLevel: number;
+  selectedSkinId: string;
+  unlockedSkinIds: string[];
+  upgrades: UpgradeState;
+  levels: Record<string, LevelProgressRecord>;
+  achievements: AchievementRecord[];
+}
+
+export interface VehicleStats {
+  maxForwardSpeed: number;
+  maxReverseSpeed: number;
+  acceleration: number;
+  brakingForce: number;
+  handlingSensitivity: number;
+  tireGrip: number;
+  driftControl: number;
+}
+
+export interface VehicleControlInput {
+  throttle: number; // 0..1
+  brake: number; // 0..1
+  steer: number; // -1..1
+  handbrake: boolean;
+}
+
+export interface VehiclePhysicsSnapshot {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  heading: number;
+  steerAngle: number;
+  forwardSpeed: number;
+  lateralSpeed: number;
+  speedKmh: number;
+  gear: number;
+  rpm: number;
+  isDrifting: boolean;
+  driftAngleDeg: number;
+  isBraking: boolean;
+  isOffTrack: boolean;
+  grounded: boolean;
+  pitchRad: number;
+  rollRad: number;
+  wheelSpinRad: number;
+}

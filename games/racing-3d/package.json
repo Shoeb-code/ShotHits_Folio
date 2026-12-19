@@ -14,7 +14,8 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "../../packages/game-registry/node_modules/.bin/vitest run"
   },
   "dependencies": {
     "@babylonjs/core": "^7.43.0",

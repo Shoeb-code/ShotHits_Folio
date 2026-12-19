@@ -395,8 +395,8 @@ export function GamePlayerClient({
       >
         <div ref={stageRef} className="w-full h-full" />
 
-        {/* Live Telemetry Overlay */}
-        {!loading && !errorMsg && (
+        {/* Live Telemetry Overlay (skip generic overlay for Apex Circuit 3D which renders its own AAA HUD) */}
+        {!loading && !errorMsg && game.slug !== 'apex-circuit-3d' && (
           <div className="pointer-events-none absolute top-3 left-3 right-3 flex items-start justify-between gap-4">
             <div className="flex flex-wrap items-center gap-2">
               {typeof hud.score === 'number' && (
@@ -501,8 +501,8 @@ export function GamePlayerClient({
           </div>
         )}
 
-        {/* Mobile Touch Controls Overlay */}
-        {isTouchDevice && !loading && !paused && !errorMsg && (
+        {/* Mobile Touch Controls Overlay (Apex Circuit 3D manages its own touch cockpit) */}
+        {isTouchDevice && !loading && !paused && !errorMsg && game.slug !== 'apex-circuit-3d' && (
           <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between pointer-events-auto">
             {game.slug === 'apex-circuit-3d' || game.slug === 'neon-canyon-drift' ? (
               <>

@@ -1,0 +1,736 @@
+import type { TouchInputState } from '@playgrid/game-sdk';
+import {
+  CAR_SKINS,
+  ENVIRONMENT_THEMES,
+  RACE_LEVELS,
+  computeVehicleStats,
+} from '../levels/levelConfig.js';
+import type { RaceCompletionSummary } from '../progression/ProgressionManager.js';
+import type {
+  CameraMode,
+  GameModeId,
+  PlayerProgressState,
+  RaceLevel,
+  UpgradeState,
+} from '../types.js';
+
+export type UIScreenState = 'menu' | 'levels' | 'garage' | 'settings' | 'racing' | 'paused' | 'results';
+
+export interface HudRenderData {
+  levelName: string;
+  mode: GameModeId;
+  countdownText?: string;
+  position: number;
+  totalRacers: number;
+  lap: number;
+  totalLaps: number;
+  elapsedMs: number;
+  bestLapMs?: number;
+  speedKmh: number;
+  gear: number;
+  rpm: number;
+  isDrifting: boolean;
+  driftAngleDeg: number;
+  totalDriftScore: number;
+  checkpoint: number;
+  totalCheckpoints: number;
+  collisions: number;
+  objectiveSummary: string;
+  isOffTrack: boolean;
+  cameraMode: CameraMode;
+  muted: boolean;
+}
+
+export interface RacingUICallbacks {
+  onStartRace(level: RaceLevel, mode: GameModeId): void;
+  onContinueCareer(): void;
+  onSelectScreen(screen: UIScreenState): void;
+  onSelectSkin(skinId: string): void;
+  onSetUpgrade(category: keyof UpgradeState, tier: number): void;
+  onShowroomCameraPreset(preset: 'quarter' | 'side' | 'rear'): void;
+  onCycleCamera(): void;
+  onRecoverVehicle(): void;
+  onTogglePause(): void;
+  onToggleMuteQuick?(): void;
+  onRestartRace(): void;
+  onQuitToMenu(): void;
+  onSetAudio(muted: boolean, master: number, engine: number, sfx: number): void;
+  onTouchInput(patch: Partial<TouchInputState>): void;
+  onUserInteraction(): void;
+}
+
+const STYLE_ID = 'apex-circuit-ui-styles-v2';
+
+function formatRaceTime(ms?: number): string {
+  if (!ms || ms <= 0) return '--:--.--';
+  const totalSeconds = Math.floor(ms / 1000);
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  const hundredths = Math.floor((ms % 1000) / 10);
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(hundredths).padStart(2, '0')}`;
+}
+
+function buildTrackSvgPath(level: RaceLevel): string {
+  const pts = level.waypoints;
+  if (pts.length === 0) return '';
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const p of pts) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.z < minZ) minZ = p.z;
+    if (p.z > maxZ) maxZ = p.z;
+  }
+  const spanX = Math.max(1, maxX - minX);
+  const spanZ = Math.max(1, maxZ - minZ);
+  const scale = Math.min(110 / spanX, 62 / spanZ);
+  const offsetX = (130 - spanX * scale) / 2;
+  const offsetY = (76 - spanZ * scale) / 2;
+
+  return (
+    pts
+      .map((p, idx) => {
+        const sx = offsetX + (p.x - minX) * scale;
+        const sy = 76 - (offsetY + (p.z - minZ) * scale);
+        return `${idx === 0 ? 'M' : 'L'}${sx.toFixed(1)},${sy.toFixed(1)}`;
+      })
+      .join(' ') + ' Z'
+  );
+}
+
+function injectStyles(): void {
+  if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = STYLE_ID;
+  style.textContent = `
+    .apex-overlay { position: absolute; inset: 0; pointer-events: none; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; color: #F8FAFC; z-index: 10; display: flex; flex-direction: column; overflow: hidden; }
+    .apex-pe-auto { pointer-events: auto; }
+    .apex-panel { background: rgba(7, 10, 16, 0.84); backdrop-filter: blur(10px); border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 16px; box-shadow: 0 20px 44px -16px rgba(0,0,0,0.85); }
+    .apex-btn { pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 16px; border-radius: 12px; font-weight: 800; font-size: 13px; letter-spacing: 0.03em; border: 1px solid rgba(148,163,184,0.28); background: rgba(15,23,42,0.9); color: #F8FAFC; cursor: pointer; transition: all 0.16s ease; }
+    .apex-btn:hover:not(:disabled) { border-color: #38BDF8; background: rgba(2,132,199,0.22); transform: translateY(-1px); }
+    .apex-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .apex-btn-primary { background: #0284C7; border-color: #38BDF8; color: #FFFFFF; box-shadow: 0 6px 18px -6px rgba(2,132,199,0.65); }
+    .apex-btn-primary:hover:not(:disabled) { background: #0369A1; }
+    .apex-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 8px; background: rgba(2,132,199,0.16); border: 1px solid rgba(56,189,248,0.35); color: #7DD3FC; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+    .apex-menu-wrap { display: flex; flex-direction: column; justify-content: space-between; height: 100%; padding: 20px; }
+    .apex-menu-rail { width: 100%; max-width: 340px; padding: 22px; display: flex; flex-direction: column; gap: 10px; }
+    .apex-grid-scroll { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+    .apex-levels-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+    .apex-level-card { padding: 14px; border-radius: 14px; background: rgba(11,17,30,0.92); border: 1px solid rgba(51,65,85,0.85); display: flex; flex-direction: column; gap: 10px; transition: border-color 0.16s; }
+    .apex-level-card.unlocked:hover { border-color: #38BDF8; }
+    .apex-hud-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 18px; flex-wrap: wrap; }
+    .apex-hud-box { background: rgba(7,10,16,0.78); border: 1px solid rgba(148,163,184,0.22); border-radius: 14px; padding: 8px 14px; backdrop-filter: blur(8px); }
+    .apex-speedo { text-align: center; min-width: 140px; padding: 8px 18px; border-color: rgba(56,189,248,0.45); }
+    .apex-rpm-track { height: 5px; width: 100%; background: rgba(255,255,255,0.12); border-radius: 4px; overflow: hidden; margin-top: 6px; }
+    .apex-rpm-fill { height: 100%; background: #38BDF8; transition: width 0.08s linear; }
+    .apex-hud-bottom { margin-top: auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+    .apex-touch-row { display: none; align-items: flex-end; justify-content: space-between; gap: 10px; }
+    @media (max-width: 820px), (pointer: coarse) {
+      .apex-touch-row { display: flex; }
+      .apex-menu-rail { max-width: 100%; }
+    }
+    .apex-touch-pad { pointer-events: auto; width: 52px; height: 50px; border-radius: 12px; background: rgba(7,10,16,0.82); border: 1px solid rgba(148,163,184,0.35); color: #F8FAFC; font-weight: 800; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; user-select: none; touch-action: none; }
+    .apex-touch-pad.gas { background: rgba(2,132,199,0.88); border-color: #7DD3FC; width: 64px; }
+  `;
+  document.head.appendChild(style);
+}
+
+export class RacingUI {
+  private root: HTMLDivElement;
+  private screen: UIScreenState = 'menu';
+  private callbacks: RacingUICallbacks;
+
+  // Dynamic HUD element references for zero-flicker 15-20Hz HUD updates
+  private hudPosEl: HTMLElement | null = null;
+  private hudLapEl: HTMLElement | null = null;
+  private hudTimeEl: HTMLElement | null = null;
+  private hudBestEl: HTMLElement | null = null;
+  private hudSpeedEl: HTMLElement | null = null;
+  private hudGearEl: HTMLElement | null = null;
+  private hudRpmEl: HTMLElement | null = null;
+  private hudDriftEl: HTMLElement | null = null;
+  private hudObjectiveEl: HTMLElement | null = null;
+  private hudCheckpointEl: HTMLElement | null = null;
+  private hudCountdownEl: HTMLElement | null = null;
+  private hudCamBtn: HTMLElement | null = null;
+  private hudMuteBtn: HTMLElement | null = null;
+
+  constructor(container: HTMLElement, callbacks: RacingUICallbacks) {
+    injectStyles();
+    this.callbacks = callbacks;
+    if (getComputedStyle(container).position === 'static') {
+      container.style.position = 'relative';
+    }
+    this.root = document.createElement('div');
+    this.root.className = 'apex-overlay';
+    container.appendChild(this.root);
+  }
+
+  public getScreen(): UIScreenState {
+    return this.screen;
+  }
+
+  public renderMenu(progress: PlayerProgressState): void {
+    this.screen = 'menu';
+    this.clearHudRefs();
+    this.root.innerHTML = `
+      <div class="apex-menu-wrap">
+        <div class="apex-panel apex-menu-rail apex-pe-auto">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span class="apex-pill">3D RACING STUDIO</span>
+            <span style="font-size:11px;font-weight:800;color:#7DD3FC;">LVL ${progress.playerLevel} · ${progress.xp} XP</span>
+          </div>
+          <div>
+            <h2 style="margin:4px 0 2px;font-size:24px;font-weight:900;letter-spacing:-0.02em;">APEX <span style="color:#38BDF8;">CIRCUIT 3D</span></h2>
+            <p style="margin:0;font-size:12px;color:#94A3B8;line-height:1.45;">Drag anywhere on the right to inspect the 3D GT chassis, or hit the circuit.</p>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
+            <button type="button" data-action="continue" class="apex-btn apex-btn-primary">Continue Career</button>
+            <button type="button" data-action="levels" class="apex-btn">Select Level (1–5)</button>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <button type="button" data-action="quick" class="apex-btn">Quick Race</button>
+              <button type="button" data-action="timetrial" class="apex-btn">Time Trial</button>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <button type="button" data-action="drift" class="apex-btn">Drift Challenge</button>
+              <button type="button" data-action="garage" class="apex-btn">3D Garage</button>
+            </div>
+            <button type="button" data-action="settings" class="apex-btn">Audio &amp; Controls</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.bindClick('[data-action="continue"]', () => this.callbacks.onContinueCareer());
+    this.bindClick('[data-action="levels"]', () => this.callbacks.onSelectScreen('levels'));
+    this.bindClick('[data-action="quick"]', () => this.callbacks.onStartRace(RACE_LEVELS[0], 'quick_race'));
+    this.bindClick('[data-action="timetrial"]', () => this.callbacks.onStartRace(RACE_LEVELS[0], 'time_trial'));
+    this.bindClick('[data-action="drift"]', () => this.callbacks.onStartRace(RACE_LEVELS[2], 'drift'));
+    this.bindClick('[data-action="garage"]', () => this.callbacks.onSelectScreen('garage'));
+    this.bindClick('[data-action="settings"]', () => this.callbacks.onSelectScreen('settings'));
+  }
+
+  public renderLevelSelect(progress: PlayerProgressState, isUnlocked: (id: string) => boolean): void {
+    this.screen = 'levels';
+    this.clearHudRefs();
+
+    const cardsHtml = RACE_LEVELS.map((lvl) => {
+      const unlocked = isUnlocked(lvl.id);
+      const rec = progress.levels[lvl.id];
+      const stars = rec?.stars ?? 0;
+      const envName = ENVIRONMENT_THEMES[lvl.environment].name;
+      const svgPath = buildTrackSvgPath(lvl);
+      const starStr = [1, 2, 3]
+        .map((n) => `<span style="color:${n <= stars ? '#38BDF8' : '#334155'};font-size:15px;">★</span>`)
+        .join('');
+
+      return `
+        <div class="apex-level-card ${unlocked ? 'unlocked' : ''}">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="apex-pill">STAGE 0${lvl.order} · ${lvl.difficulty.toUpperCase()}</span>
+            <div>${starStr}</div>
+          </div>
+          <svg viewBox="0 0 130 76" style="width:100%;height:72px;background:#070A10;border-radius:10px;border:1px solid #1E293B;">
+            <path d="${svgPath}" fill="none" stroke="${unlocked ? '#0284C7' : '#334155'}" stroke-width="5" stroke-linejoin="round" />
+            <path d="${svgPath}" fill="none" stroke="${unlocked ? '#7DD3FC' : '#475569'}" stroke-width="1.5" stroke-linejoin="round" />
+          </svg>
+          <div>
+            <div style="font-size:15px;font-weight:900;color:#FFFFFF;">${lvl.name}</div>
+            <div style="font-size:11px;color:#7DD3FC;font-weight:700;margin-top:2px;">${envName} · ${lvl.laps} Laps</div>
+            <div style="font-size:11px;color:#94A3B8;margin-top:4px;line-height:1.35;">${lvl.subtitle}</div>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:11px;color:#CBD5E1;border-top:1px solid #1E293B;padding-top:8px;">
+            <span>Best: <strong>${formatRaceTime(rec?.bestTimeMs)}</strong></span>
+            <span>Reward: <strong style="color:#38BDF8;">+${lvl.rewards.xp} XP</strong></span>
+          </div>
+          ${
+            unlocked
+              ? `<button type="button" data-play-level="${lvl.id}" class="apex-btn apex-btn-primary" style="width:100%;">Start Race</button>`
+              : `<button type="button" disabled class="apex-btn" style="width:100%;">Locked · Complete Stage 0${lvl.order - 1}</button>`
+          }
+        </div>
+      `;
+    }).join('');
+
+    this.root.innerHTML = `
+      <div class="apex-grid-scroll apex-pe-auto" style="background:rgba(7,10,16,0.9);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <div>
+            <span class="apex-pill">CAREER CHAMPIONSHIP</span>
+            <h2 style="margin:6px 0 0;font-size:22px;font-weight:900;">Select Circuit Stage</h2>
+          </div>
+          <button type="button" data-action="back" class="apex-btn">← Back to Menu</button>
+        </div>
+        <div class="apex-levels-grid">${cardsHtml}</div>
+      </div>
+    `;
+
+    this.bindClick('[data-action="back"]', () => this.callbacks.onSelectScreen('menu'));
+    this.root.querySelectorAll<HTMLButtonElement>('[data-play-level]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.callbacks.onUserInteraction();
+        const lvl = RACE_LEVELS.find((l) => l.id === btn.dataset.playLevel);
+        if (lvl) this.callbacks.onStartRace(lvl, lvl.order === 3 ? 'drift' : 'career');
+      });
+    });
+  }
+
+  public renderGarage(progress: PlayerProgressState, maxTier: number): void {
+    this.screen = 'garage';
+    this.clearHudRefs();
+    const stats = computeVehicleStats(progress.upgrades);
+
+    const skinsHtml = CAR_SKINS.map((skin) => {
+      const unlocked = progress.unlockedSkinIds.includes(skin.id);
+      const selected = progress.selectedSkinId === skin.id;
+      return `
+        <button type="button" data-skin="${skin.id}" ${unlocked ? '' : 'disabled'}
+          class="apex-btn" style="justify-content:space-between;width:100%;padding:8px 12px;${
+            selected ? 'border-color:#38BDF8;background:rgba(2,132,199,0.28);' : ''
+          }">
+          <span style="display:inline-flex;align-items:center;gap:8px;">
+            <span style="width:16px;height:16px;border-radius:6px;background:${skin.bodyHex};border:1px solid ${skin.accentHex};"></span>
+            <span>${skin.name}</span>
+          </span>
+          <span style="font-size:11px;color:${unlocked ? '#7DD3FC' : '#64748B'};">
+            ${selected ? 'ACTIVE' : unlocked ? 'EQUIP' : `${skin.unlockXp} XP`}
+          </span>
+        </button>
+      `;
+    }).join('');
+
+    const upgradeKeys: Array<{ key: keyof UpgradeState; label: string }> = [
+      { key: 'engine', label: 'Twin-Turbo Engine' },
+      { key: 'handling', label: 'Suspension & Grip' },
+      { key: 'brakes', label: 'Ceramic Brakes' },
+    ];
+
+    const upgradesHtml = upgradeKeys
+      .map((u) => {
+        const curr = progress.upgrades[u.key];
+        const tierBtns = [0, 1, 2, 3]
+          .map((t) => {
+            const avail = t <= maxTier;
+            const active = t === curr;
+            return `<button type="button" data-upg-key="${u.key}" data-upg-tier="${t}" ${
+              avail ? '' : 'disabled'
+            } class="apex-btn" style="padding:4px 9px;font-size:11px;${
+              active ? 'background:#0284C7;border-color:#38BDF8;' : ''
+            }">T${t}</button>`;
+          })
+          .join('');
+        return `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span style="font-size:12px;font-weight:700;color:#E2E8F0;">${u.label}</span>
+            <div style="display:flex;gap:4px;">${tierBtns}</div>
+          </div>
+        `;
+      })
+      .join('');
+
+    this.root.innerHTML = `
+      <div class="apex-menu-wrap" style="flex-direction:row;flex-wrap:wrap;align-items:stretch;justify-content:space-between;gap:14px;overflow-y:auto;">
+        <div style="display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
+          <div class="apex-panel apex-pe-auto" style="padding:12px 16px;display:inline-flex;align-items:center;gap:12px;">
+            <button type="button" data-action="back" class="apex-btn">← Menu</button>
+            <span class="apex-pill">3D SHOWROOM · DRAG CAR TO ROTATE</span>
+          </div>
+          <div class="apex-panel apex-pe-auto" style="padding:10px;display:inline-flex;gap:6px;align-self:flex-start;">
+            <button type="button" data-cam="quarter" class="apex-btn">3/4 View</button>
+            <button type="button" data-cam="side" class="apex-btn">Side Profile</button>
+            <button type="button" data-cam="rear" class="apex-btn">Rear Wing</button>
+          </div>
+        </div>
+
+        <div class="apex-panel apex-pe-auto" style="width:100%;max-width:340px;padding:18px;display:flex;flex-direction:column;gap:12px;max-height:100%;overflow-y:auto;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <h3 style="margin:0;font-size:18px;font-weight:900;">Vehicle Garage</h3>
+            <span style="font-size:11px;color:#7DD3FC;font-weight:800;">Driver Lvl ${progress.playerLevel} (Max T${maxTier})</span>
+          </div>
+
+          <div style="background:#070A10;border:1px solid #1E293B;border-radius:12px;padding:10px;font-size:11px;display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+            <div>Top Speed: <strong style="color:#38BDF8;">${Math.round(stats.maxForwardSpeed * 4.2)} KM/H</strong></div>
+            <div>Accel: <strong style="color:#38BDF8;">${stats.acceleration.toFixed(1)}</strong></div>
+            <div>Braking: <strong style="color:#38BDF8;">${stats.brakingForce.toFixed(1)}</strong></div>
+            <div>Grip: <strong style="color:#38BDF8;">${stats.tireGrip.toFixed(1)}</strong></div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <span style="font-size:11px;font-weight:800;color:#94A3B8;text-transform:uppercase;">Metallic Paint</span>
+            ${skinsHtml}
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px;border-top:1px solid #1E293B;padding-top:10px;">
+            <span style="font-size:11px;font-weight:800;color:#94A3B8;text-transform:uppercase;">Performance Upgrades (Unlocked by Driver Lvl)</span>
+            ${upgradesHtml}
+          </div>
+
+          ${
+            progress.achievements.length > 0
+              ? `<div style="border-top:1px solid #1E293B;padding-top:10px;font-size:11px;color:#94A3B8;">
+                  Achievements Earned: <strong style="color:#38BDF8;">${progress.achievements.length} / 5</strong>
+                </div>`
+              : ''
+          }
+        </div>
+      </div>
+    `;
+
+    this.bindClick('[data-action="back"]', () => this.callbacks.onSelectScreen('menu'));
+    this.root.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.callbacks.onUserInteraction();
+        this.callbacks.onShowroomCameraPreset(btn.dataset.cam as 'quarter' | 'side' | 'rear');
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-skin]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.callbacks.onUserInteraction();
+        if (btn.dataset.skin) this.callbacks.onSelectSkin(btn.dataset.skin);
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-upg-key]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.callbacks.onUserInteraction();
+        const k = btn.dataset.upgKey as keyof UpgradeState;
+        const t = Number(btn.dataset.upgTier);
+        this.callbacks.onSetUpgrade(k, t);
+      });
+    });
+  }
+
+  public renderSettings(audioState: {
+    muted: boolean;
+    masterVolume: number;
+    engineVolume: number;
+    sfxVolume: number;
+  }): void {
+    this.screen = 'settings';
+    this.clearHudRefs();
+    this.root.innerHTML = `
+      <div class="apex-grid-scroll apex-pe-auto" style="background:rgba(7,10,16,0.92);align-items:center;justify-content:center;">
+        <div class="apex-panel" style="width:100%;max-width:460px;padding:24px;display:flex;flex-direction:column;gap:16px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <h2 style="margin:0;font-size:20px;font-weight:900;">Audio &amp; Cockpit Settings</h2>
+            <button type="button" data-action="back" class="apex-btn">Close</button>
+          </div>
+
+          <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;">
+            <span>Mute All Audio</span>
+            <input id="apex-set-mute" type="checkbox" ${audioState.muted ? 'checked' : ''} style="width:18px;height:18px;accent-color:#0284C7;" />
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;">
+            <span>Master Volume (${Math.round(audioState.masterVolume * 100)}%)</span>
+            <input id="apex-set-master" type="range" min="0" max="100" value="${Math.round(audioState.masterVolume * 100)}" />
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;">
+            <span>Engine Volume (${Math.round(audioState.engineVolume * 100)}%)</span>
+            <input id="apex-set-engine" type="range" min="0" max="100" value="${Math.round(audioState.engineVolume * 100)}" />
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;">
+            <span>Effects &amp; Skid Volume (${Math.round(audioState.sfxVolume * 100)}%)</span>
+            <input id="apex-set-sfx" type="range" min="0" max="100" value="${Math.round(audioState.sfxVolume * 100)}" />
+          </label>
+
+          <div style="border-top:1px solid #1E293B;padding-top:12px;font-size:12px;color:#94A3B8;display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+            <div><strong>W / ↑</strong> Accelerate</div>
+            <div><strong>S / ↓</strong> Brake / Reverse</div>
+            <div><strong>A / D / ← / →</strong> Steer</div>
+            <div><strong>SPACE</strong> Handbrake Drift</div>
+            <div><strong>C</strong> Change Camera</div>
+            <div><strong>R</strong> Recover to Track</div>
+            <div><strong>ESC</strong> Pause Race</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.bindClick('[data-action="back"]', () => this.callbacks.onSelectScreen('menu'));
+    const syncAudio = () => {
+      const m = (this.root.querySelector('#apex-set-mute') as HTMLInputElement)?.checked ?? false;
+      const master = Number((this.root.querySelector('#apex-set-master') as HTMLInputElement)?.value ?? 75) / 100;
+      const engine = Number((this.root.querySelector('#apex-set-engine') as HTMLInputElement)?.value ?? 65) / 100;
+      const sfx = Number((this.root.querySelector('#apex-set-sfx') as HTMLInputElement)?.value ?? 85) / 100;
+      this.callbacks.onSetAudio(m, master, engine, sfx);
+    };
+    ['#apex-set-mute', '#apex-set-master', '#apex-set-engine', '#apex-set-sfx'].forEach((sel) => {
+      this.root.querySelector(sel)?.addEventListener('input', syncAudio);
+      this.root.querySelector(sel)?.addEventListener('change', syncAudio);
+    });
+  }
+
+  public mountRaceHud(initial: HudRenderData): void {
+    this.screen = 'racing';
+    this.root.innerHTML = `
+      <div class="apex-hud-top">
+        <div class="apex-hud-box" style="display:flex;gap:14px;align-items:center;">
+          <div>
+            <div style="font-size:10px;color:#7DD3FC;font-weight:800;">POSITION</div>
+            <div id="hud-pos" style="font-size:18px;font-weight:900;">1 / ${initial.totalRacers}</div>
+          </div>
+          <div style="width:1px;height:28px;background:rgba(148,163,184,0.2);"></div>
+          <div>
+            <div style="font-size:10px;color:#7DD3FC;font-weight:800;">LAP</div>
+            <div id="hud-lap" style="font-size:18px;font-weight:900;">${initial.lap}/${initial.totalLaps}</div>
+          </div>
+          <div style="width:1px;height:28px;background:rgba(148,163,184,0.2);"></div>
+          <div>
+            <div id="hud-time" style="font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;">00:00.00</div>
+            <div id="hud-best" style="font-size:10px;color:#94A3B8;font-variant-numeric:tabular-nums;">BEST --:--.--</div>
+          </div>
+        </div>
+
+        <div class="apex-hud-box apex-speedo">
+          <div style="display:flex;align-items:baseline;justify-content:center;gap:6px;">
+            <span id="hud-speed" style="font-size:30px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1;">0</span>
+            <span style="font-size:11px;font-weight:800;color:#7DD3FC;">KM/H</span>
+            <span id="hud-gear" style="margin-left:6px;padding:2px 6px;border-radius:6px;background:#0284C7;font-size:11px;font-weight:900;">G1</span>
+          </div>
+          <div class="apex-rpm-track"><div id="hud-rpm" class="apex-rpm-fill" style="width:15%;"></div></div>
+        </div>
+
+        <div class="apex-pe-auto" style="display:flex;gap:6px;">
+          <button id="hud-cam-btn" type="button" class="apex-btn" style="padding:7px 10px;font-size:11px;">CAM</button>
+          <button id="hud-reset-btn" type="button" class="apex-btn" style="padding:7px 10px;font-size:11px;" title="Recover to track (R)">R</button>
+          <button id="hud-mute-btn" type="button" class="apex-btn" style="padding:7px 10px;font-size:11px;">SFX</button>
+          <button id="hud-pause-btn" type="button" class="apex-btn" style="padding:7px 10px;font-size:11px;">PAUSE</button>
+        </div>
+      </div>
+
+      <div id="hud-countdown" style="margin:auto;font-size:58px;font-weight:900;color:#38BDF8;text-shadow:0 6px 28px rgba(2,132,199,0.85);display:none;"></div>
+
+      <div class="apex-hud-bottom">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <div id="hud-drift" class="apex-pill" style="display:none;background:rgba(2,132,199,0.88);color:#FFFFFF;"></div>
+          <div class="apex-hud-box" style="display:inline-flex;align-items:center;gap:12px;font-size:12px;margin-left:auto;">
+            <span id="hud-cp" style="font-weight:800;color:#7DD3FC;">CP 0/8</span>
+            <span id="hud-obj" style="color:#E2E8F0;font-weight:700;">${initial.objectiveSummary}</span>
+          </div>
+        </div>
+
+        <div class="apex-touch-row">
+          <div style="display:flex;gap:8px;">
+            <button type="button" id="t-left" class="apex-touch-pad">◀</button>
+            <button type="button" id="t-right" class="apex-touch-pad">▶</button>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" id="t-drift" class="apex-touch-pad">DRIFT</button>
+            <button type="button" id="t-brake" class="apex-touch-pad">BRK</button>
+            <button type="button" id="t-gas" class="apex-touch-pad gas">GAS</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.hudPosEl = this.root.querySelector('#hud-pos');
+    this.hudLapEl = this.root.querySelector('#hud-lap');
+    this.hudTimeEl = this.root.querySelector('#hud-time');
+    this.hudBestEl = this.root.querySelector('#hud-best');
+    this.hudSpeedEl = this.root.querySelector('#hud-speed');
+    this.hudGearEl = this.root.querySelector('#hud-gear');
+    this.hudRpmEl = this.root.querySelector('#hud-rpm');
+    this.hudDriftEl = this.root.querySelector('#hud-drift');
+    this.hudObjectiveEl = this.root.querySelector('#hud-obj');
+    this.hudCheckpointEl = this.root.querySelector('#hud-cp');
+    this.hudCountdownEl = this.root.querySelector('#hud-countdown');
+    this.hudCamBtn = this.root.querySelector('#hud-cam-btn');
+    this.hudMuteBtn = this.root.querySelector('#hud-mute-btn');
+
+    this.bindClick('#hud-cam-btn', () => this.callbacks.onCycleCamera());
+    this.bindClick('#hud-reset-btn', () => this.callbacks.onRecoverVehicle());
+    this.bindClick('#hud-pause-btn', () => this.callbacks.onTogglePause());
+    this.bindClick('#hud-mute-btn', () => this.callbacks.onToggleMuteQuick?.());
+
+    this.bindTouchHold('#t-left', { steer: -1 }, { steer: 0 });
+    this.bindTouchHold('#t-right', { steer: 1 }, { steer: 0 });
+    this.bindTouchHold('#t-gas', { throttle: 1 }, { throttle: 0 });
+    this.bindTouchHold('#t-brake', { brake: 1 }, { brake: 0 });
+    this.bindTouchHold('#t-drift', { dash: true }, { dash: false });
+  }
+
+  public updateHud(data: HudRenderData): void {
+    if (this.screen !== 'racing') return;
+    if (this.hudPosEl) {
+      this.hudPosEl.textContent =
+        data.mode === 'time_trial' ? 'SOLO' : `${data.position} / ${data.totalRacers}`;
+    }
+    if (this.hudLapEl) this.hudLapEl.textContent = `${data.lap}/${data.totalLaps}`;
+    if (this.hudTimeEl) this.hudTimeEl.textContent = formatRaceTime(data.elapsedMs);
+    if (this.hudBestEl) this.hudBestEl.textContent = `BEST ${formatRaceTime(data.bestLapMs)}`;
+    if (this.hudSpeedEl) this.hudSpeedEl.textContent = String(data.speedKmh);
+    if (this.hudGearEl) this.hudGearEl.textContent = data.gear === 0 ? 'R' : `G${data.gear}`;
+    if (this.hudRpmEl) {
+      const pct = Math.max(10, Math.min(100, Math.round((data.rpm / 7900) * 100)));
+      this.hudRpmEl.style.width = `${pct}%`;
+    }
+    if (this.hudDriftEl) {
+      if (data.isDrifting || data.totalDriftScore > 0) {
+        this.hudDriftEl.style.display = 'inline-flex';
+        this.hudDriftEl.textContent = data.isDrifting
+          ? `DRIFT ${data.driftAngleDeg}° · ${data.totalDriftScore.toLocaleString()} PTS`
+          : `DRIFT SCORE ${data.totalDriftScore.toLocaleString()}`;
+      } else {
+        this.hudDriftEl.style.display = 'none';
+      }
+    }
+    if (this.hudCheckpointEl) {
+      this.hudCheckpointEl.textContent = `CP ${data.checkpoint}/${data.totalCheckpoints}`;
+    }
+    if (this.hudObjectiveEl) {
+      this.hudObjectiveEl.textContent = data.isOffTrack
+        ? 'OFF TRACK — REDUCED GRIP'
+        : data.objectiveSummary;
+    }
+    if (this.hudCountdownEl) {
+      if (data.countdownText) {
+        this.hudCountdownEl.style.display = 'block';
+        this.hudCountdownEl.textContent = data.countdownText;
+      } else {
+        this.hudCountdownEl.style.display = 'none';
+      }
+    }
+    if (this.hudCamBtn) this.hudCamBtn.textContent = `CAM: ${data.cameraMode.toUpperCase()}`;
+    if (this.hudMuteBtn) this.hudMuteBtn.textContent = data.muted ? 'MUTED' : 'SFX ON';
+  }
+
+  public renderPauseOverlay(level: RaceLevel): void {
+    this.screen = 'paused';
+    this.clearHudRefs();
+    this.root.innerHTML = `
+      <div class="apex-grid-scroll apex-pe-auto" style="background:rgba(7,10,16,0.78);backdrop-filter:blur(6px);align-items:center;justify-content:center;">
+        <div class="apex-panel" style="width:100%;max-width:340px;padding:24px;text-align:center;display:flex;flex-direction:column;gap:10px;">
+          <span class="apex-pill" style="align-self:center;">RACE PAUSED</span>
+          <h3 style="margin:2px 0 6px;font-size:22px;font-weight:900;">${level.name}</h3>
+          <button type="button" data-action="resume" class="apex-btn apex-btn-primary">Resume Race</button>
+          <button type="button" data-action="restart" class="apex-btn">Restart Stage</button>
+          <button type="button" data-action="quit" class="apex-btn">Exit to Main Menu</button>
+        </div>
+      </div>
+    `;
+    this.bindClick('[data-action="resume"]', () => this.callbacks.onTogglePause());
+    this.bindClick('[data-action="restart"]', () => this.callbacks.onRestartRace());
+    this.bindClick('[data-action="quit"]', () => this.callbacks.onQuitToMenu());
+  }
+
+  public renderResults(
+    level: RaceLevel,
+    mode: GameModeId,
+    elapsedMs: number,
+    bestLapMs: number | undefined,
+    driftScore: number,
+    position: number,
+    totalRacers: number,
+    summary: RaceCompletionSummary,
+    nextLevel?: RaceLevel
+  ): void {
+    this.screen = 'results';
+    this.clearHudRefs();
+    const starsHtml = [1, 2, 3]
+      .map(
+        (n) =>
+          `<span style="font-size:32px;color:${n <= summary.starsEarned ? '#38BDF8' : '#1E293B'};">★</span>`
+      )
+      .join('');
+
+    this.root.innerHTML = `
+      <div class="apex-grid-scroll apex-pe-auto" style="background:rgba(7,10,16,0.88);backdrop-filter:blur(8px);align-items:center;justify-content:center;">
+        <div class="apex-panel" style="width:100%;max-width:440px;padding:24px;display:flex;flex-direction:column;gap:14px;">
+          <div style="text-align:center;">
+            <span class="apex-pill">STAGE COMPLETE · ${level.name}</span>
+            <div style="margin:8px 0 4px;">${starsHtml}</div>
+            <h2 style="margin:0;font-size:24px;font-weight:900;">
+              ${mode === 'time_trial' ? 'Time Trial Recorded' : `Finished #${position} of ${totalRacers}`}
+            </h2>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#070A10;border:1px solid #1E293B;border-radius:12px;padding:12px;font-size:12px;">
+            <div>Total Time<br/><strong style="font-size:15px;color:#FFFFFF;">${formatRaceTime(elapsedMs)}</strong></div>
+            <div>Best Lap<br/><strong style="font-size:15px;color:#38BDF8;">${formatRaceTime(bestLapMs)}${summary.isNewBestTime ? ' ★' : ''}</strong></div>
+            <div>Drift Score<br/><strong style="font-size:15px;color:#FFFFFF;">${driftScore.toLocaleString()}</strong></div>
+            <div>XP Earned<br/><strong style="font-size:15px;color:#7DD3FC;">+${summary.xpAwarded} XP</strong></div>
+          </div>
+
+          ${
+            summary.unlockedNextLevelName || summary.unlockedSkinName || summary.unlockedAchievement
+              ? `<div style="background:rgba(2,132,199,0.14);border:1px solid rgba(56,189,248,0.4);border-radius:12px;padding:10px 12px;font-size:12px;display:flex;flex-direction:column;gap:4px;">
+                  ${summary.unlockedNextLevelName ? `<div>Unlocked Next Circuit: <strong>${summary.unlockedNextLevelName}</strong></div>` : ''}
+                  ${summary.unlockedSkinName ? `<div>Unlocked Paint Finish: <strong>${summary.unlockedSkinName}</strong></div>` : ''}
+                  ${summary.unlockedAchievement ? `<div>Achievement: <strong>${summary.unlockedAchievement.title}</strong></div>` : ''}
+                </div>`
+              : ''
+          }
+
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${nextLevel ? `<button type="button" data-action="next" class="apex-btn apex-btn-primary">Next Stage: ${nextLevel.name} →</button>` : ''}
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <button type="button" data-action="retry" class="apex-btn">Race Again</button>
+              <button type="button" data-action="menu" class="apex-btn">Main Menu</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.bindClick('[data-action="next"]', () => {
+      if (nextLevel) this.callbacks.onStartRace(nextLevel, 'career');
+    });
+    this.bindClick('[data-action="retry"]', () => this.callbacks.onRestartRace());
+    this.bindClick('[data-action="menu"]', () => this.callbacks.onQuitToMenu());
+  }
+
+  private bindClick(selector: string, fn: () => void): void {
+    const el = this.root.querySelector(selector);
+    if (!el) return;
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.callbacks.onUserInteraction();
+      fn();
+    });
+  }
+
+  private bindTouchHold(
+    selector: string,
+    downPatch: Partial<TouchInputState>,
+    upPatch: Partial<TouchInputState>
+  ): void {
+    const el = this.root.querySelector(selector);
+    if (!el) return;
+    const onDown = (e: Event) => {
+      e.preventDefault();
+      this.callbacks.onUserInteraction();
+      this.callbacks.onTouchInput(downPatch);
+    };
+    const onUp = (e: Event) => {
+      e.preventDefault();
+      this.callbacks.onTouchInput(upPatch);
+    };
+    el.addEventListener('touchstart', onDown, { passive: false });
+    el.addEventListener('touchend', onUp, { passive: false });
+    el.addEventListener('mousedown', onDown);
+    el.addEventListener('mouseup', onUp);
+    el.addEventListener('mouseleave', onUp);
+  }
+
+  private clearHudRefs(): void {
+    this.hudPosEl = null;
+    this.hudLapEl = null;
+    this.hudTimeEl = null;
+    this.hudBestEl = null;
+    this.hudSpeedEl = null;
+    this.hudGearEl = null;
+    this.hudRpmEl = null;
+    this.hudDriftEl = null;
+    this.hudObjectiveEl = null;
+    this.hudCheckpointEl = null;
+    this.hudCountdownEl = null;
+    this.hudCamBtn = null;
+    this.hudMuteBtn = null;
+  }
+
+  public dispose(): void {
+    this.clearHudRefs();
+    this.root.remove();
+  }
+}
