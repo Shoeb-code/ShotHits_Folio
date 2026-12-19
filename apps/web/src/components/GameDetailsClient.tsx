@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import React, { useState } from 'react';
 import { GameCard } from '@/components/GameCard';
+import { ApexCircuitExperience } from '@/components/racing/ApexCircuitExperience';
 import { apiFetch } from '@/lib/api-client';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -23,6 +24,10 @@ export function GameDetailsClient({
   const [roomError, setRoomError] = useState('');
   const [favorited, setFavorited] = useState(false);
   const [favLoading, setFavLoading] = useState(false);
+
+  if (game.slug === 'apex-circuit-3d') {
+    return <ApexCircuitExperience game={game} similar={similar} />;
+  }
 
   const isMultiplayer = game.playerMode === 'multiplayer' || game.playerMode === 'both';
 

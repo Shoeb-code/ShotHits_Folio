@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
+  <defs>
+    <linearGradient id="pdBg" x1="0" y1="0" x2="800" y2="500" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#070B12"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="pdCar" x1="300" y1="220" x2="540" y2="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="55%" stop-color="#94A3B8"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#pdBg)"/>
+  <!-- Sweeping Apex Curve -->
+  <path d="M0 490 Q280 260 475 135 L680 135 Q450 315 785 500 Z" fill="#111827"/>
+  <path d="M24 490 Q290 272 485 135" stroke="#0284C7" stroke-width="10"/>
+  <path d="M740 500 Q450 315 670 135" stroke="#334155" stroke-width="10"/>
+  <path d="M210 475 Q365 385 450 310" stroke="#38BDF8" stroke-width="4" stroke-dasharray="14 10" opacity="0.7"/>
+  <!-- Contact Shadow & Drifting GT Car -->
+  <ellipse cx="420" cy="340" rx="125" ry="26" transform="rotate(-14 420 340)" fill="#000000" opacity="0.75"/>
+  <g transform="rotate(-14 420 305)">
+    <path d="M310 326 L345 270 L495 270 L535 326 L516 346 L326 346 Z" fill="url(#pdCar)"/>
+    <path d="M366 270 L398 236 L472 236 L498 270 Z" fill="#090D16"/>
+    <rect x="332" y="308" width="180" height="8" rx="4" fill="#0284C7"/>
+    <circle cx="364" cy="336" r="24" fill="#05080E" stroke="#475569" stroke-width="4"/>
+    <circle cx="484" cy="336" r="24" fill="#05080E" stroke="#475569" stroke-width="4"/>
+  </g>
+</svg>

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
+  <rect width="800" height="500" fill="#070B12"/>
+  <ellipse cx="400" cy="180" rx="340" ry="140" fill="#0284C7" opacity="0.1"/>
+  <path d="M0 260 L150 205 L310 240 L520 195 L710 230 L800 205 V500 H0 Z" fill="#0F172A"/>
+  <!-- Sweeping Track & Sequential Checkpoint Gates -->
+  <path d="M40 500 L315 225 L485 225 L760 500 Z" fill="#111827"/>
+  <path d="M40 500 L315 225" stroke="#E2E8F0" stroke-width="6"/>
+  <path d="M760 500 L485 225" stroke="#E2E8F0" stroke-width="6"/>
+  <!-- Distant Gate -->
+  <rect x="328" y="182" width="144" height="12" rx="6" fill="#0369A1"/>
+  <rect x="332" y="182" width="8" height="48" fill="#475569"/>
+  <rect x="460" y="182" width="8" height="48" fill="#475569"/>
+  <!-- Mid Checkpoint Arch -->
+  <path d="M235 320 V220 H565 V320" stroke="#38BDF8" stroke-width="10" stroke-linecap="round"/>
+  <rect x="225" y="310" width="24" height="16" rx="4" fill="#0284C7"/>
+  <rect x="551" y="310" width="24" height="16" rx="4" fill="#0284C7"/>
+  <!-- Foreground Barrier Rails -->
+  <path d="M0 430 L165 370 M800 430 L635 370" stroke="#0284C7" stroke-width="8"/>
+</svg>

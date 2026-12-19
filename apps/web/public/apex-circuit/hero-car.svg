@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" fill="none">
+  <defs>
+    <radialGradient id="studioKey" cx="56%" cy="38%" r="58%">
+      <stop offset="0%" stop-color="#0EA5E9" stop-opacity="0.24"/>
+      <stop offset="48%" stop-color="#0369A1" stop-opacity="0.1"/>
+      <stop offset="100%" stop-color="#070A10" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bgDark" x1="640" y1="0" x2="640" y2="720" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#070A10"/>
+      <stop offset="55%" stop-color="#0B111D"/>
+      <stop offset="100%" stop-color="#05080D"/>
+    </linearGradient>
+    <linearGradient id="trackDeck" x1="640" y1="360" x2="640" y2="720" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#111827"/>
+      <stop offset="100%" stop-color="#06090F"/>
+    </linearGradient>
+    <linearGradient id="carBodyMetallic" x1="340" y1="270" x2="960" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E2E8F0"/>
+      <stop offset="28%" stop-color="#94A3B8"/>
+      <stop offset="68%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="carSideSculpt" x1="380" y1="360" x2="930" y2="475" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0EA5E9" stop-opacity="0.85"/>
+      <stop offset="35%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0B111E"/>
+    </linearGradient>
+    <linearGradient id="hoodHighlight" x1="640" y1="300" x2="960" y2="410" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.85"/>
+      <stop offset="50%" stop-color="#7DD3FC" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#0284C7" stop-opacity="0.1"/>
+    </linearGradient>
+    <linearGradient id="glassCockpit" x1="500" y1="260" x2="770" y2="345" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#020617"/>
+      <stop offset="50%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+    <filter id="headlightGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1280" height="720" fill="url(#bgDark)"/>
+  <ellipse cx="690" cy="300" rx="580" ry="270" fill="url(#studioKey)"/>
+
+  <!-- Circuit Floodlight Beams & Distant Stadium Truss -->
+  <path d="M180 120 L215 120 L245 360 L150 360 Z" fill="#38BDF8" opacity="0.04"/>
+  <path d="M1010 95 L1050 95 L1120 380 L960 380 Z" fill="#38BDF8" opacity="0.04"/>
+  <rect x="0" y="346" width="1280" height="14" fill="#0F172A"/>
+  <rect x="0" y="352" width="1280" height="2" fill="#0284C7" opacity="0.55"/>
+
+  <!-- Realistic Asphalt Floor + Sweeping Circuit Lane -->
+  <polygon points="0,360 1280,360 1280,720 0,720" fill="url(#trackDeck)"/>
+  <path d="M0 445 Q520 390 1280 545" stroke="#1E293B" stroke-width="64" opacity="0.65"/>
+  <path d="M0 445 Q520 390 1280 545" stroke="#0284C7" stroke-width="3" opacity="0.7"/>
+  <!-- Subtle drift rubber marks -->
+  <path d="M140 595 Q420 555 620 505" stroke="#020617" stroke-width="10" opacity="0.55" stroke-linecap="round"/>
+  <path d="M175 612 Q455 570 655 520" stroke="#020617" stroke-width="8" opacity="0.45" stroke-linecap="round"/>
+
+  <!-- Deep Realistic Contact Shadow Under Chassis -->
+  <ellipse cx="660" cy="508" rx="340" ry="42" fill="#000000" opacity="0.88"/>
+  <ellipse cx="660" cy="512" rx="295" ry="26" fill="#0284C7" opacity="0.12"/>
+
+  <!-- 3/4 Angle GT Prototype Race Car -->
+  <g>
+    <!-- Rear Wing Stays & Carbon Wing -->
+    <path d="M350 282 L495 272 L475 294 L336 302 Z" fill="#0F172A" stroke="#38BDF8" stroke-width="1.5" stroke-opacity="0.5"/>
+    <rect x="385" y="294" width="12" height="46" fill="#1E293B"/>
+    <rect x="442" y="288" width="12" height="46" fill="#1E293B"/>
+
+    <!-- Underbody Carbon Splitter & Side Skirt -->
+    <path d="M312 458 L985 462 L968 482 L326 474 Z" fill="#090D16" stroke="#334155" stroke-width="1.5"/>
+    <path d="M620 475 L968 476 L985 462" stroke="#38BDF8" stroke-width="2" opacity="0.7"/>
+
+    <!-- Main Sculpted Body Shell -->
+    <path d="M318 426 L345 344 L452 324 L548 268 L742 268 L848 332 L982 368 L1005 426 L965 464 L332 456 Z" fill="url(#carBodyMetallic)"/>
+
+    <!-- Side Aerodynamic Intake & Character Crease -->
+    <path d="M405 398 L540 364 L785 376 L952 406 L936 450 L388 446 Z" fill="url(#carSideSculpt)"/>
+    <path d="M540 364 L785 376 L952 406" stroke="#7DD3FC" stroke-width="2.5" opacity="0.75"/>
+
+    <!-- Specular Hood & Roof Reflection -->
+    <path d="M565 274 L735 274 L828 330 L645 330 Z" fill="url(#hoodHighlight)" opacity="0.35"/>
+    <path d="M775 344 L956 376 L915 394 L750 362 Z" fill="url(#hoodHighlight)" opacity="0.5"/>
+
+    <!-- Canopy Glazing -->
+    <path d="M525 328 L572 276 L732 276 L802 332 L725 348 L525 342 Z" fill="url(#glassCockpit)" stroke="#475569" stroke-width="1.5"/>
+    <path d="M582 282 L718 282 L768 322 L570 318 Z" fill="#38BDF8" opacity="0.14"/>
+
+    <!-- Rear Wheel Arch & Sculpted Rim -->
+    <circle cx="445" cy="436" r="64" fill="#05080E"/>
+    <circle cx="445" cy="436" r="56" fill="#0F172A" stroke="#334155" stroke-width="4"/>
+    <circle cx="445" cy="436" r="38" fill="#1E293B" stroke="#64748B" stroke-width="2"/>
+    <circle cx="445" cy="436" r="14" fill="#0284C7"/>
+    <path d="M445 398 L445 474 M407 436 L483 436 M418 409 L472 463 M418 463 L472 409" stroke="#94A3B8" stroke-width="3" opacity="0.7"/>
+
+    <!-- Front Wheel Arch & Sculpted Rim -->
+    <circle cx="835" cy="440" r="66" fill="#05080E"/>
+    <circle cx="835" cy="440" r="58" fill="#0F172A" stroke="#334155" stroke-width="4"/>
+    <circle cx="835" cy="440" r="40" fill="#1E293B" stroke="#64748B" stroke-width="2"/>
+    <circle cx="835" cy="440" r="15" fill="#0284C7"/>
+    <path d="M835 400 L835 480 M795 440 L875 440 M807 412 L863 468 M807 468 L863 412" stroke="#94A3B8" stroke-width="3" opacity="0.75"/>
+
+    <!-- Electric Cyan Blade Headlight & Grille -->
+    <g filter="url(#headlightGlow)">
+      <path d="M908 386 L976 394 L956 410 L902 400 Z" fill="#38BDF8"/>
+      <path d="M922 392 L970 397" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+    </g>
+    <!-- Rear LED Tail Accent -->
+    <path d="M322 384 L365 388 L358 398 L318 394 Z" fill="#0284C7"/>
+  </g>
+</svg>

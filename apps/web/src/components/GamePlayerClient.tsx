@@ -63,7 +63,16 @@ function createConfiguredLoader(): GameLoader {
   return loader;
 }
 
-export function GamePlayerClient({ game }: { game: GameRegistryEntry }) {
+export function GamePlayerClient({
+  game,
+  theme = 'default',
+  onExit,
+}: {
+  game: GameRegistryEntry;
+  theme?: 'default' | 'dark-racing';
+  onExit?: () => void;
+}) {
+  const isDarkRacing = theme === 'dark-racing';
   const router = useRouter();
   const searchParams = useSearchParams();
   const stageRef = useRef<HTMLDivElement>(null);
@@ -247,6 +256,10 @@ export function GamePlayerClient({ game }: { game: GameRegistryEntry }) {
     await endTrackingSession();
     await loaderRef.current?.disposeActive();
     instanceRef.current = null;
+    if (onExit) {
+      onExit();
+      return;
+    }
     router.push(`/games/${game.slug}`);
   };
 
@@ -283,23 +296,44 @@ export function GamePlayerClient({ game }: { game: GameRegistryEntry }) {
   };
 
   return (
-    <div ref={wrapperRef} className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4">
+    <div
+      ref={wrapperRef}
+      className={
+        isDarkRacing
+          ? 'w-full space-y-4'
+          : 'max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4'
+      }
+    >
       {/* Top Player Control Bar */}
-      <SurfaceCard className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <SurfaceCard
+        className={`px-4 py-3 flex flex-wrap items-center justify-between gap-3 ${
+          isDarkRacing
+            ? '!bg-[#0B111E] !border-slate-800 !shadow-[0_18px_40px_-16px_rgba(0,0,0,0.8)] text-white'
+            : ''
+        }`}
+      >
         <div className="flex items-center gap-3 min-w-0">
-          <Button variant="ghost" size="sm" onClick={() => void handleExit()} title="Exit game">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => void handleExit()}
+            title="Exit game"
+            className={isDarkRacing ? '!text-slate-200 hover:!bg-slate-800 hover:!text-[#38BDF8]' : ''}
+          >
             <LogOut className="w-4 h-4" />
             <span className="hidden sm:inline">Exit</span>
           </Button>
-          <div className="h-5 w-px bg-[#E7E1FA]" />
+          <div className={`h-5 w-px ${isDarkRacing ? 'bg-slate-800' : 'bg-[#E7E1FA]'}`} />
           <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-bold text-[#1E1B4B] truncate">{game.title}</h1>
-            <div className="flex items-center gap-2 text-[11px] text-slate-500">
+            <h1 className={`text-sm sm:text-base font-bold truncate ${isDarkRacing ? 'text-white' : 'text-[#1E1B4B]'}`}>
+              {game.title}
+            </h1>
+            <div className="flex items-center gap-2 text-[11px] text-slate-400">
               <span className="uppercase">{game.engine}</span>
               {metrics && (
                 <>
                   <span>·</span>
-                  <span className="font-mono font-semibold text-emerald-600">{metrics.fps} FPS</span>
+                  <span className="font-mono font-semibold text-[#38BDF8]">{metrics.fps} FPS</span>
                   <span>·</span>
                   <span className="uppercase font-mono">{metrics.backend}</span>
                 </>
@@ -352,7 +386,13 @@ export function GamePlayerClient({ game }: { game: GameRegistryEntry }) {
       </SurfaceCard>
 
       {/* Main Game Viewport */}
-      <div className="relative rounded-3xl overflow-hidden border border-white/10 bg-black aspect-[16/10] sm:aspect-video w-full shadow-2xl">
+      <div
+        className={`relative rounded-3xl overflow-hidden bg-black aspect-[16/10] sm:aspect-video w-full shadow-2xl ${
+          isDarkRacing
+            ? 'border border-[#0284C7]/45 shadow-[0_30px_70px_-20px_rgba(2,132,199,0.3)]'
+            : 'border border-white/10'
+        }`}
+      >
         <div ref={stageRef} className="w-full h-full" />
 
         {/* Live Telemetry Overlay */}

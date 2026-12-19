@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
+  <rect width="800" height="500" fill="#070B12"/>
+  <polygon points="80,500 320,175 480,175 720,500" fill="#111827"/>
+  <line x1="80" y1="500" x2="320" y2="175" stroke="#0284C7" stroke-width="6"/>
+  <line x1="720" y1="500" x2="480" y2="175" stroke="#0284C7" stroke-width="6"/>
+  <line x1="400" y1="185" x2="400" y2="500" stroke="#38BDF8" stroke-width="4" stroke-dasharray="18 14" opacity="0.6"/>
+  <!-- Dynamic Follow Camera Frustum Guides -->
+  <path d="M400 450 L185 210 M400 450 L615 210" stroke="#38BDF8" stroke-width="1.5" stroke-dasharray="6 6" opacity="0.55"/>
+  <rect x="295" y="128" width="210" height="14" rx="7" fill="#1E293B" stroke="#0284C7" stroke-width="2"/>
+  <!-- Rear Chase View of Race Car -->
+  <ellipse cx="400" cy="364" rx="110" ry="22" fill="#000000" opacity="0.8"/>
+  <path d="M298 345 L326 292 L474 292 L502 345 L488 362 L312 362 Z" fill="#CBD5E1"/>
+  <path d="M342 292 L366 260 L434 260 L458 292 Z" fill="#0F172A"/>
+  <rect x="318" y="274" width="164" height="12" rx="6" fill="#0284C7"/>
+  <rect x="328" y="324" width="144" height="8" rx="4" fill="#38BDF8"/>
+  <circle cx="400" cy="450" r="14" fill="#0284C7" stroke="#FFFFFF" stroke-width="3"/>
+</svg>
