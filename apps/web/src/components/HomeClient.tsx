@@ -20,6 +20,7 @@ import { NeedALittleBreak } from '@/components/NeedALittleBreak';
 import { PlayWithFriends } from '@/components/PlayWithFriends';
 import { PopularRightNow } from '@/components/PopularRightNow';
 import { DiscoveryUniverse } from '@/components/discovery/DiscoveryUniverse';
+import { RecommendedGamesStudio } from '@/components/recommendations/RecommendedGamesStudio';
 import { MascotFallbackSvg } from '@/components/three/MascotFallbackSvg';
 import { apiFetch, type ProfilePayload } from '@/lib/api-client';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -87,11 +88,15 @@ export function HomeClient({
   const recentlyAdded = [...games].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
-  const recommendedGames = [...games].sort((a, b) => b.rating - a.rating);
   const adventures3D = games.filter((g) => g.gameType === '3d');
-  const playedSlugs = recentlyPlayedGames.map((g) => g.slug);
-
   const quickPlayTarget = games.find((g) => g.slug === 'stratos-runner-3d') ?? games[0];
+  const playedSlugs = recentlyPlayedGames.map((g) => g.slug);
+  const userFavorites = profileQuery.data?.favorites ?? [];
+  const userRecentSessions = profileQuery.data?.recentSessions ?? [];
+  const spotlightExcludeSlugs = [
+    quickPlayTarget?.slug,
+    popularRightNow[0]?.slug,
+  ].filter((s): s is string => Boolean(s));
 
   return (
     <div className="pb-10 overflow-x-hidden">
@@ -224,19 +229,25 @@ export function HomeClient({
             href="/category/3d-games"
             games={adventures3D}
           />
-          <GameRail
-            title="Recommended Games"
-            subtitle="Top-rated favorites chosen by the community."
-            href="/games?sort=rating"
-            games={recommendedGames}
-          />
         </div>
       </div>
 
       {/* ===================================================================
-          6B. DISCOVER SOMETHING NEW — Interactive 3D Discovery Universe
+          6B. RECOMMENDED GAMES — Editorial 3D Recommendation Studio
          =================================================================== */}
       <div className="mt-16">
+        <RecommendedGamesStudio
+          games={games}
+          favorites={userFavorites}
+          recentSessions={userRecentSessions}
+          excludeSlugs={spotlightExcludeSlugs}
+        />
+      </div>
+
+      {/* ===================================================================
+          6C. DISCOVER SOMETHING NEW — Interactive 3D Discovery Universe
+         =================================================================== */}
+      <div>
         <DiscoveryUniverse games={games} playedSlugs={playedSlugs} />
       </div>
 
