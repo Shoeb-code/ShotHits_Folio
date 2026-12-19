@@ -1,7 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { CORE_GAME_REGISTRY, PLATFORM_CATEGORIES } from '@playgrid/game-registry';
+import {
+  CORE_GAME_REGISTRY,
+  PLATFORM_CATEGORIES,
+  dedupeGamesByCanonicalKey,
+  getCanonicalGameKey,
+} from '@playgrid/game-registry';
 import type {
   AchievementItem,
   AdminAnalytics,
@@ -240,6 +245,7 @@ export class LocalDataStore {
       try {
         const raw = readFileSync(this.filePath, 'utf8');
         this.data = JSON.parse(raw) as StoredStoreData;
+        this.migrateDuplicateGames();
       } catch {
         this.data = createInitialStoreData();
         this.persist();
@@ -248,6 +254,96 @@ export class LocalDataStore {
       this.data = createInitialStoreData();
       this.persist();
     }
+  }
+
+  /**
+   * Idempotently merges duplicate game records sharing the same canonical runtime bundle
+   * (e.g. legacy "neon-canyon-drift" / "game-drift-horizon-2" -> "apex-circuit-3d")
+   * while migrating sessions, scores, favorites, and play counts safely.
+   */
+  public migrateDuplicateGames(): { removedCount: number; migratedSessions: number; migratedScores: number; migratedFavorites: number } {
+    const groups = new Map<string, GameRegistryEntry[]>();
+    for (const g of this.data.games) {
+      const key = getCanonicalGameKey(g);
+      const list = groups.get(key) ?? [];
+      list.push(g);
+      groups.set(key, list);
+    }
+
+    let removedCount = 0;
+    let migratedSessions = 0;
+    let migratedScores = 0;
+    let migratedFavorites = 0;
+    const dupToCanonical = new Map<string, GameRegistryEntry>();
+    const keptGames: GameRegistryEntry[] = [];
+
+    for (const list of groups.values()) {
+      if (list.length === 1) {
+        keptGames.push(list[0]);
+        continue;
+      }
+      // Pick canonical record: featured > higher playCount > earlier createdAt
+      const sorted = [...list].sort((a, b) => {
+        if (a.featured !== b.featured) return a.featured ? -1 : 1;
+        if (a.playCount !== b.playCount) return b.playCount - a.playCount;
+        return a.createdAt.localeCompare(b.createdAt);
+      });
+      const canonical = sorted[0];
+      for (let i = 1; i < sorted.length; i++) {
+        const dup = sorted[i];
+        canonical.playCount += dup.playCount;
+        dupToCanonical.set(dup.id, canonical);
+        dupToCanonical.set(dup.slug, canonical);
+        removedCount += 1;
+      }
+      keptGames.push(canonical);
+    }
+
+    if (removedCount === 0) {
+      return { removedCount: 0, migratedSessions: 0, migratedScores: 0, migratedFavorites: 0 };
+    }
+
+    for (const sess of this.data.sessions) {
+      const target = dupToCanonical.get(sess.gameId) ?? dupToCanonical.get(sess.gameSlug);
+      if (target) {
+        sess.gameId = target.id;
+        sess.gameSlug = target.slug;
+        sess.gameTitle = target.title;
+        sess.gameThumbnail = target.thumbnail;
+        migratedSessions += 1;
+      }
+    }
+
+    for (const sc of this.data.scores) {
+      const target = dupToCanonical.get(sc.gameId) ?? dupToCanonical.get(sc.gameSlug);
+      if (target) {
+        sc.gameId = target.id;
+        sc.gameSlug = target.slug;
+        sc.gameTitle = target.title;
+        migratedScores += 1;
+      }
+    }
+
+    const favSeen = new Set<string>();
+    const nextFavs: Array<{ userId: string; gameId: string }> = [];
+    for (const fav of this.data.favorites) {
+      const target = dupToCanonical.get(fav.gameId);
+      const finalGameId = target ? target.id : fav.gameId;
+      if (target) migratedFavorites += 1;
+      const key = `${fav.userId}:${finalGameId}`;
+      if (!favSeen.has(key)) {
+        favSeen.add(key);
+        nextFavs.push({ userId: fav.userId, gameId: finalGameId });
+      }
+    }
+
+    this.data.games = keptGames;
+    this.data.favorites = nextFavs;
+    this.persist();
+    console.log(
+      `[PlayGrid Store Migration] Removed ${removedCount} duplicate game(s); migrated ${migratedSessions} session(s), ${migratedScores} score(s), ${migratedFavorites} favorite(s).`
+    );
+    return { removedCount, migratedSessions, migratedScores, migratedFavorites };
   }
 
   private persist(): void {
@@ -292,7 +388,7 @@ export class LocalDataStore {
   public listGames(includeUnpublished = false): GameRegistryEntry[] {
     return includeUnpublished
       ? [...this.data.games]
-      : this.data.games.filter((g) => g.status === 'published');
+      : dedupeGamesByCanonicalKey(this.data.games.filter((g) => g.status === 'published'));
   }
 
   public findGameBySlug(slug: string): GameRegistryEntry | undefined {

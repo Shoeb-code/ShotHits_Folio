@@ -47,10 +47,6 @@ function createConfiguredLoader(): GameLoader {
     const mod = await import('@playgrid/game-racing-3d');
     return mod.createRacing3DGame;
   });
-  loader.registerInternal('neon-canyon-drift', async () => {
-    const mod = await import('@playgrid/game-racing-3d');
-    return mod.createRacing3DGame;
-  });
   loader.registerInternal('stratos-runner-3d', async () => {
     const mod = await import('@playgrid/game-endless-runner');
     return mod.createEndlessRunnerGame;
@@ -504,7 +500,7 @@ export function GamePlayerClient({
         {/* Mobile Touch Controls Overlay (Apex Circuit 3D manages its own touch cockpit) */}
         {isTouchDevice && !loading && !paused && !errorMsg && game.slug !== 'apex-circuit-3d' && (
           <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between pointer-events-auto">
-            {game.slug === 'apex-circuit-3d' || game.slug === 'neon-canyon-drift' ? (
+            {game.slug === 'apex-circuit-3d' ? (
               <>
                 <div className="flex gap-2">
                   <button

@@ -5,7 +5,10 @@ import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
-import { getSimilarGames } from '@playgrid/game-registry';
+import {
+  findDuplicateGame,
+  getSimilarGames,
+} from '@playgrid/game-registry';
 import type { GameRegistryEntry, UserProfile } from '@playgrid/shared-types';
 import {
   CreateCategorySchema,
@@ -528,8 +531,20 @@ export async function buildApiServer(customEnv?: Partial<ApiEnv>) {
       return reply.status(400).send({ error: 'Invalid game payload', details: parsed.error.flatten() });
     }
     const data = parsed.data;
-    if (store.findGameBySlug(data.slug)) {
-      return reply.status(409).send({ error: 'Game slug already exists' });
+    const dupCheck = findDuplicateGame(store.listGames(true), {
+      slug: data.slug,
+      engine: data.engine,
+      assetLocation: data.assetLocation,
+      launchConfig: { iframeUrl: data.iframeUrl },
+    });
+    if (dupCheck) {
+      return reply.status(409).send({
+        error:
+          dupCheck.reason === 'slug'
+            ? 'Game slug already exists'
+            : `Duplicate game bundle detected: already registered as "${dupCheck.existing.title}" (${dupCheck.existing.slug})`,
+        canonicalGameSlug: dupCheck.existing.slug,
+      });
     }
     if (data.engine === 'html5' && data.iframeUrl && !isAllowedGameUrl(data.iframeUrl, env.allowedGameOrigins)) {
       return reply.status(400).send({ error: 'External game URL is not on the domain allowlist' });

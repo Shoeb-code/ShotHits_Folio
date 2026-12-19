@@ -165,42 +165,6 @@ export const CORE_GAME_REGISTRY: GameRegistryEntry[] = [
     createdAt: '2026-12-10T10:00:00.000Z',
   },
   {
-    id: 'game-drift-horizon-2',
-    title: 'Neon Canyon Drift',
-    slug: 'neon-canyon-drift',
-    shortDescription: 'Time-attack canyon circuit variant with tighter hairpins and high-speed chicanes.',
-    description:
-      'Master precision braking and apex lines on a technical canyon track built on the Apex Circuit 3D Babylon.js physics runtime.',
-    instructions: 'Stay on the asphalt, chain smooth drifts through hairpins, and beat your personal lap record.',
-    thumbnail: '/thumbnails/neon-canyon-drift.svg',
-    bannerImage: '/thumbnails/neon-canyon-drift.svg',
-    engine: 'babylonjs',
-    gameType: '3d',
-    playerMode: 'singleplayer',
-    launchConfig: {
-      entryModule: '@playgrid/game-racing-3d',
-      allowFullscreen: true,
-      recommendedBackend: 'webgl2',
-      supportsWebGPU: true,
-    },
-    assetLocation: 'internal://games/racing-3d',
-    controls: [
-      { action: 'Accelerate', keys: ['W', 'ArrowUp'], touchLabel: 'GAS' },
-      { action: 'Brake', keys: ['S', 'ArrowDown'], touchLabel: 'BRAKE' },
-      { action: 'Steer', keys: ['A', 'D', 'ArrowLeft', 'ArrowRight'], touchLabel: 'STEER' },
-    ],
-    categories: ['racing', '3d-games', 'sports'],
-    primaryCategory: 'racing',
-    supportedDevices: ['desktop', 'mobile', 'tablet'],
-    version: '1.0.0',
-    status: 'published',
-    featured: false,
-    trending: false,
-    rating: 4.7,
-    playCount: 5120,
-    createdAt: '2026-12-12T10:00:00.000Z',
-  },
-  {
     id: 'game-orbit-pulse',
     title: 'Orbit Pulse HTML5',
     slug: 'orbit-pulse',
@@ -233,13 +197,106 @@ export const CORE_GAME_REGISTRY: GameRegistryEntry[] = [
   },
 ];
 
+export const LEGACY_GAME_SLUG_REDIRECTS: Record<string, string> = {
+  'neon-canyon-drift': 'apex-circuit-3d',
+};
+
+/**
+ * Resolves a game's canonical underlying bundle identity so duplicate records
+ * pointing at the same gameplay package/runtime can be detected and deduplicated.
+ */
+export function getCanonicalGameKey(
+  game: Pick<GameRegistryEntry, 'id' | 'engine' | 'assetLocation' | 'launchConfig'>
+): string {
+  const entryModule = game.launchConfig?.entryModule?.trim().toLowerCase();
+  if (entryModule) return `module:${entryModule}`;
+  const asset = game.assetLocation?.trim().toLowerCase();
+  if (asset) return `asset:${asset}`;
+  const iframeUrl = game.launchConfig?.iframeUrl?.trim().toLowerCase();
+  if (iframeUrl) return `iframe:${iframeUrl}`;
+  return `id:${game.id.trim().toLowerCase()}`;
+}
+
+export function dedupeGamesByCanonicalKey(games: GameRegistryEntry[]): GameRegistryEntry[] {
+  const byKey = new Map<string, GameRegistryEntry>();
+  for (const g of games) {
+    const key = getCanonicalGameKey(g);
+    const existing = byKey.get(key);
+    if (!existing) {
+      byKey.set(key, g);
+      continue;
+    }
+    // Prefer featured > higher playCount > earlier createdAt
+    const pickCurrent =
+      (g.featured && !existing.featured) ||
+      (g.featured === existing.featured && g.playCount > existing.playCount) ||
+      (g.featured === existing.featured &&
+        g.playCount === existing.playCount &&
+        g.createdAt < existing.createdAt);
+    if (pickCurrent) {
+      byKey.set(key, g);
+    }
+  }
+  return Array.from(byKey.values());
+}
+
+export function getGameBundleIdentifiers(game: {
+  assetLocation?: string;
+  launchConfig?: Partial<GameRegistryEntry['launchConfig']>;
+}): string[] {
+  const keys: string[] = [];
+  const entryModule = game.launchConfig?.entryModule?.trim().toLowerCase();
+  if (entryModule) keys.push(`module:${entryModule}`);
+  const asset = game.assetLocation?.trim().toLowerCase();
+  if (asset) keys.push(`asset:${asset}`);
+  const iframeUrl = game.launchConfig?.iframeUrl?.trim().toLowerCase();
+  if (iframeUrl) keys.push(`iframe:${iframeUrl}`);
+  return keys;
+}
+
+export function findDuplicateGame(
+  games: GameRegistryEntry[],
+  candidate: {
+    id?: string;
+    slug: string;
+    engine: GameRegistryEntry['engine'];
+    assetLocation: string;
+    launchConfig?: Partial<GameRegistryEntry['launchConfig']>;
+  },
+  excludeId?: string
+): { reason: 'slug' | 'bundle'; existing: GameRegistryEntry } | null {
+  const candSlug = candidate.slug.trim().toLowerCase();
+  const candIds = new Set(
+    getGameBundleIdentifiers({
+      assetLocation: candidate.assetLocation,
+      launchConfig: candidate.launchConfig ?? {},
+    })
+  );
+
+  for (const g of games) {
+    if (excludeId && g.id === excludeId) continue;
+    if (g.slug.trim().toLowerCase() === candSlug) {
+      return { reason: 'slug', existing: g };
+    }
+    const existingIds = getGameBundleIdentifiers(g);
+    if (existingIds.some((k) => candIds.has(k))) {
+      return { reason: 'bundle', existing: g };
+    }
+  }
+  return null;
+}
+
 export function findGameBySlug(games: GameRegistryEntry[], slug: string): GameRegistryEntry | undefined {
   return games.find((g) => g.slug === slug);
 }
 
 export function getSimilarGames(games: GameRegistryEntry[], target: GameRegistryEntry, limit = 4): GameRegistryEntry[] {
-  return games
-    .filter((g) => g.slug !== target.slug && g.status === 'published')
+  const targetKey = getCanonicalGameKey(target);
+  const eligible = dedupeGamesByCanonicalKey(
+    games.filter((g) => g.status === 'published' && g.slug !== target.slug && g.id !== target.id)
+  ).filter((g) => getCanonicalGameKey(g) !== targetKey);
+
+  return eligible
     .map((g) => {
       const overlap = g.categories.filter((c) => target.categories.includes(c)).length;
       return { game: g, overlap };

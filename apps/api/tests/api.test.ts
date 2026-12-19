@@ -122,8 +122,8 @@ describe('PlayGrid Fastify API Integration', () => {
         engine: 'html5',
         gameType: '2d',
         playerMode: 'singleplayer',
-        assetLocation: '/external-games/hexgrid-vault/index.html',
-        iframeUrl: '/external-games/hexgrid-vault/index.html',
+        assetLocation: '/external-games/admin-test-game/index.html',
+        iframeUrl: '/external-games/admin-test-game/index.html',
         categories: ['arcade'],
         primaryCategory: 'arcade',
         controls: [{ action: 'Click', keys: ['Mouse'] }],
@@ -133,6 +133,30 @@ describe('PlayGrid Fastify API Integration', () => {
     });
     expect(createRes.statusCode).toBe(201);
     const createdId = createRes.json().game.id;
+
+    // Reject duplicate game bundle registered under another slug
+    const dupBundleRes = await app.inject({
+      method: 'POST',
+      url: '/api/admin/games',
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: {
+        title: 'Neon Canyon Duplicate',
+        slug: 'neon-canyon-duplicate',
+        shortDescription: 'Duplicate racing bundle attempt.',
+        description: 'Must be rejected because internal://games/racing-3d is already registered.',
+        instructions: 'Stay on the asphalt and steer cleanly around turns.',
+        thumbnail: '/thumbnails/apex-circuit-3d.svg',
+        engine: 'babylonjs',
+        gameType: '3d',
+        playerMode: 'singleplayer',
+        assetLocation: 'internal://games/racing-3d',
+        categories: ['racing', '3d-games'],
+        primaryCategory: 'racing',
+        controls: [{ action: 'Steer', keys: ['A', 'D'] }],
+        supportedDevices: ['desktop'],
+      },
+    });
+    expect(dupBundleRes.statusCode).toBe(409);
 
     // Reject untrusted external domain URL
     const badExternal = await app.inject({

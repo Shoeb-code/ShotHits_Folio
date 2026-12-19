@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { CORE_GAME_REGISTRY, PLATFORM_CATEGORIES, findGameBySlug, getSimilarGames } from '../src/index';
+import {
+  CORE_GAME_REGISTRY,
+  PLATFORM_CATEGORIES,
+  findDuplicateGame,
+  findGameBySlug,
+  getCanonicalGameKey,
+  getSimilarGames,
+} from '../src/index';
 
 describe('Game Registry', () => {
   it('defines all 11 required categories', () => {
@@ -17,19 +24,44 @@ describe('Game Registry', () => {
     expect(slugs).toContain('casual-games');
   });
 
-  it('has unique IDs and slugs for all registered games', () => {
+  it('has unique IDs, slugs, and canonical bundle identities without Neon Canyon Drift', () => {
     const ids = new Set(CORE_GAME_REGISTRY.map((g) => g.id));
     const slugs = new Set(CORE_GAME_REGISTRY.map((g) => g.slug));
+    const bundleKeys = new Set(CORE_GAME_REGISTRY.map((g) => getCanonicalGameKey(g)));
     expect(ids.size).toBe(CORE_GAME_REGISTRY.length);
     expect(slugs.size).toBe(CORE_GAME_REGISTRY.length);
+    expect(bundleKeys.size).toBe(CORE_GAME_REGISTRY.length);
+    expect(findGameBySlug(CORE_GAME_REGISTRY, 'neon-canyon-drift')).toBeUndefined();
+    expect(findGameBySlug(CORE_GAME_REGISTRY, 'apex-circuit-3d')).toBeDefined();
   });
 
-  it('finds games by slug and computes similar games excluding target', () => {
+  it('finds games by slug, prevents duplicate bundle registration, and deduplicates similar games', () => {
     const apex = findGameBySlug(CORE_GAME_REGISTRY, 'apex-circuit-3d');
+    const runner = findGameBySlug(CORE_GAME_REGISTRY, 'stratos-runner-3d');
     expect(apex).toBeDefined();
     expect(apex?.engine).toBe('babylonjs');
-    const similar = getSimilarGames(CORE_GAME_REGISTRY, apex!, 3);
-    expect(similar.length).toBeGreaterThan(0);
-    expect(similar.some((g) => g.slug === apex!.slug)).toBe(false);
+
+    const dup = findDuplicateGame(CORE_GAME_REGISTRY, {
+      slug: 'fake-canyon-clone',
+      engine: 'babylonjs',
+      assetLocation: 'internal://games/racing-3d',
+      launchConfig: { entryModule: '@playgrid/game-racing-3d' },
+    });
+    expect(dup?.reason).toBe('bundle');
+    expect(dup?.existing.slug).toBe('apex-circuit-3d');
+
+    const withFakeDup = [
+      ...CORE_GAME_REGISTRY,
+      {
+        ...apex!,
+        id: 'game-fake-dup',
+        slug: 'fake-canyon-clone',
+        title: 'Fake Canyon Clone',
+      },
+    ];
+    const similarToRunner = getSimilarGames(withFakeDup, runner!, 4);
+    expect(similarToRunner.filter((g) => getCanonicalGameKey(g) === getCanonicalGameKey(apex!)).length).toBe(1);
+    const similarToApex = getSimilarGames(withFakeDup, apex!, 4);
+    expect(similarToApex.some((g) => getCanonicalGameKey(g) === getCanonicalGameKey(apex!))).toBe(false);
   });
 });

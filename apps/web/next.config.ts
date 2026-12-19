@@ -14,6 +14,20 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
+  async redirects() {
+    return [
+      {
+        source: '/games/neon-canyon-drift',
+        destination: '/games/apex-circuit-3d',
+        permanent: true,
+      },
+      {
+        source: '/play/neon-canyon-drift',
+        destination: '/play/apex-circuit-3d',
+        permanent: true,
+      },
+    ];
+  },
 };
 
 export default nextConfig;
