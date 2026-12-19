@@ -4,16 +4,11 @@ import type { GameRegistryEntry } from '@playgrid/shared-types';
 import {
   ArrowLeft,
   ArrowRight,
-  Cpu,
   Gauge,
   Heart,
   Keyboard,
-  Laptop,
   Play,
-  Shield,
   Smartphone,
-  Tablet,
-  Trophy,
   X,
 } from 'lucide-react';
 import {
@@ -195,9 +190,6 @@ export function ApexCircuitExperience({
           </div>
 
           <nav aria-label="Apex Circuit sections" className="hidden md:flex items-center gap-6 text-xs font-bold text-slate-400">
-            <a href="#about" className="hover:text-[#38BDF8] transition-colors">
-              About
-            </a>
             <a href="#features" className="hover:text-[#38BDF8] transition-colors">
               Features
             </a>
@@ -338,7 +330,7 @@ export function ApexCircuitExperience({
               </motion.button>
 
               <a
-                href="#about"
+                href="#features"
                 className="w-full sm:w-auto h-13 px-7 rounded-xl bg-[#0F172A]/90 hover:bg-[#1E293B] border border-slate-700 hover:border-[#0284C7] text-slate-200 hover:text-white text-sm font-extrabold tracking-wider inline-flex items-center justify-center gap-2 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
               >
                 <span>EXPLORE GAME</span>
@@ -352,13 +344,13 @@ export function ApexCircuitExperience({
       {/* =====================================================================
           INLINE GAMEPLAY CONTAINER (LAZY-INITIALIZED ONLY ON PLAY NOW)
          ===================================================================== */}
-      <section
-        id="race-stage"
-        ref={playerSectionRef}
-        aria-label="Apex Circuit 3D Gameplay Viewport"
-        className="max-w-7xl mx-auto px-4 sm:px-6 pt-10"
-      >
-        {playing ? (
+      {playing && (
+        <section
+          id="race-stage"
+          ref={playerSectionRef}
+          aria-label="Apex Circuit 3D Gameplay Viewport"
+          className="max-w-7xl mx-auto px-4 sm:px-6 pt-10 pb-6"
+        >
           <div className="rounded-[2rem] p-3 sm:p-5 bg-[#0B111E] border border-[#0284C7]/50 shadow-[0_32px_72px_-20px_rgba(2,132,199,0.3)] space-y-4">
             <div className="flex items-center justify-between gap-3 px-1">
               <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-widest text-[#38BDF8]">
@@ -381,141 +373,8 @@ export function ApexCircuitExperience({
               onExit={() => setPlaying(false)}
             />
           </div>
-        ) : (
-          <div className="rounded-[2rem] bg-[#0B111E] border border-slate-800/90 p-5 sm:p-7 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 shadow-[0_24px_54px_-24px_rgba(0,0,0,0.85)]">
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-extrabold uppercase tracking-widest text-[#38BDF8]">
-                INSTANT BROWSER TELEMETRY
-              </div>
-              <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                Ready on the Starting Grid
-              </h2>
-              <p className="text-sm text-slate-400 max-w-2xl">
-                Launch the live Babylon.js 3D racing circuit directly inside this showcase with pause, restart, fullscreen, audio, and WebGL 2 / WebGPU graphics scaling.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-              <button
-                type="button"
-                onClick={launchInlinePlayer}
-                className="w-full sm:w-auto h-11 px-6 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-black tracking-wider inline-flex items-center justify-center gap-2 shadow-[0_8px_20px_-6px_rgba(2,132,199,0.5)] transition-all cursor-pointer"
-              >
-                <Play className="w-3.5 h-3.5 fill-white" />
-                <span>START RACE HERE</span>
-              </button>
-              <Link
-                href={`/play/${game.slug}`}
-                className="w-full sm:w-auto h-11 px-5 rounded-xl bg-[#111827] hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                <span>Open Full Player</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* =====================================================================
-          RACING GAME INFORMATION PANEL (#about)
-         ===================================================================== */}
-      <section id="about" className="max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-20 scroll-mt-28">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left Narrative */}
-          <div className="lg:col-span-6 space-y-5">
-            <div className="inline-flex items-center px-3 py-1 rounded-lg bg-[#0F172A] border border-slate-800 text-[11px] font-extrabold uppercase tracking-widest text-[#38BDF8]">
-              CIRCUIT BRIEFING
-            </div>
-            <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight leading-tight">
-              Built for the Need for Speed
-            </h2>
-            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-              {game.description}
-            </p>
-            <div className="rounded-2xl bg-[#0B111E] border border-slate-800/90 p-5 space-y-2">
-              <div className="text-xs font-extrabold uppercase tracking-wider text-[#38BDF8]">
-                Track Objective
-              </div>
-              <p className="text-sm text-slate-300 leading-relaxed">{game.instructions}</p>
-            </div>
-          </div>
-
-          {/* Right Architectural Telemetry Panels (Supported Metadata Only) */}
-          <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="rounded-2xl bg-[#0B111E] border border-slate-800/90 p-5 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-400">
-                <Trophy className="w-4 h-4 text-[#38BDF8]" />
-                <span>Categories</span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {game.categories.map((cat) => (
-                  <Link
-                    key={cat}
-                    href={`/category/${cat}`}
-                    className="px-2.5 py-1 rounded-lg bg-[#0F172A] border border-slate-700 hover:border-[#0284C7] text-xs font-bold text-slate-200 hover:text-[#38BDF8] capitalize transition-colors"
-                  >
-                    {cat.replace('-', ' ')}
-                  </Link>
-                ))}
-              </div>
-            </div>
-
-            <div className="rounded-2xl bg-[#0B111E] border border-slate-800/90 p-5 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-400">
-                <Shield className="w-4 h-4 text-[#38BDF8]" />
-                <span>Game Mode</span>
-              </div>
-              <p className="text-lg font-black text-white capitalize">
-                {game.playerMode === 'singleplayer' ? 'Single Player' : game.playerMode}
-              </p>
-              <p className="text-xs text-slate-400">
-                3-Lap Timed Time Trial · 10 Checkpoints
-              </p>
-            </div>
-
-            <div className="rounded-2xl bg-[#0B111E] border border-slate-800/90 p-5 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-400">
-                <Cpu className="w-4 h-4 text-[#38BDF8]" />
-                <span>Graphics Architecture</span>
-              </div>
-              <p className="text-base font-black text-white">
-                Babylon.js · WebGL 2
-                {game.launchConfig.supportsWebGPU ? ' + WebGPU' : ''}
-              </p>
-              <p className="text-xs text-slate-400">
-                Low, Medium &amp; High presets with adaptive resolution scaling.
-              </p>
-            </div>
-
-            <div className="rounded-2xl bg-[#0B111E] border border-slate-800/90 p-5 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-400">
-                <Laptop className="w-4 h-4 text-[#38BDF8]" />
-                <span>Supported Platforms</span>
-              </div>
-              <div className="flex items-center gap-3 text-slate-200">
-                {game.supportedDevices.includes('desktop') && (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold bg-[#0F172A] border border-slate-700 px-2.5 py-1.5 rounded-lg">
-                    <Laptop className="w-3.5 h-3.5 text-[#38BDF8]" />
-                    Desktop
-                  </span>
-                )}
-                {game.supportedDevices.includes('tablet') && (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold bg-[#0F172A] border border-slate-700 px-2.5 py-1.5 rounded-lg">
-                    <Tablet className="w-3.5 h-3.5 text-[#38BDF8]" />
-                    Tablet
-                  </span>
-                )}
-                {game.supportedDevices.includes('mobile') && (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold bg-[#0F172A] border border-slate-700 px-2.5 py-1.5 rounded-lg">
-                    <Smartphone className="w-3.5 h-3.5 text-[#38BDF8]" />
-                    Mobile
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* =====================================================================
           3D FEATURE SHOWCASE (#features)
