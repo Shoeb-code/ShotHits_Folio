@@ -183,38 +183,31 @@ export class VehiclePhysics {
     this.steerAngle += (scaledTarget - this.steerAngle) * (1 - Math.exp(-steerRate * clampedDt));
 
     const roadProj = projectOntoTrackSpline(samples, this.x, this.z);
-    if (levelObj) {
-      const surfInfo = resolveTrackSurface(
-        levelObj,
-        roadProj.segmentIndex,
-        samples.length,
-        roadProj.lateralOffset
-      );
-      this.surface = surfInfo.surface;
-      this.isOffTrack = surfInfo.surface === 'offtrack';
-    } else {
-      const halfRoad = roadWidth * 0.5;
-      this.isOffTrack = Math.abs(roadProj.lateralOffset) > halfRoad + 0.55;
-      this.surface = this.isOffTrack
-        ? 'offtrack'
-        : Math.abs(roadProj.lateralOffset) > halfRoad - 0.15
-          ? 'curb'
-          : 'asphalt';
-    }
-
     const surfaceInfo = levelObj
       ? resolveTrackSurface(levelObj, roadProj.segmentIndex, samples.length, roadProj.lateralOffset)
-      : {
-          surface: this.surface,
-          gripMultiplier: this.isOffTrack ? 0.56 : this.surface === 'curb' ? 0.88 : 1.0,
-          dragRate: this.isOffTrack ? 1.35 : 0,
-        };
+      : (() => {
+          const halfRoad = roadWidth * 0.5;
+          const absLat = Math.abs(roadProj.lateralOffset);
+          if (absLat > halfRoad + 3.25) {
+            return { surface: 'grass' as TrackSurfaceType, gripMultiplier: 0.58, dragRate: 0.72, accelEfficiency: 0.74 };
+          }
+          if (absLat > halfRoad + 1.35) {
+            return { surface: 'shoulder' as TrackSurfaceType, gripMultiplier: 0.74, dragRate: 0.38, accelEfficiency: 0.86 };
+          }
+          if (absLat > halfRoad) {
+            return { surface: 'curb' as TrackSurfaceType, gripMultiplier: 0.9, dragRate: 0.1, accelEfficiency: 0.97 };
+          }
+          return { surface: 'asphalt' as TrackSurfaceType, gripMultiplier: 1.0, dragRate: 0, accelEfficiency: 1.0 };
+        })();
 
-    // Progressive engine torque & braking force
+    this.surface = surfaceInfo.surface;
+    this.isOffTrack = surfaceInfo.surface === 'grass';
+
+    // Progressive sports-car torque curve (crisp 0-100 km/h punch + clean pull past 200 km/h)
     const speedRatio = Math.max(0, forwardSpeed / this.stats.maxForwardSpeed);
-    const torqueCurve = 1.18 - 0.54 * speedRatio * speedRatio;
-    const integrityFactor = 0.86 + 0.14 * (this.integrity / 100);
-    const surfaceAccelScale = (this.isOffTrack ? 0.7 : 1.0) * integrityFactor;
+    const torqueCurve = 1.24 - 0.5 * speedRatio * speedRatio;
+    const integrityFactor = 0.88 + 0.12 * (this.integrity / 100);
+    const surfaceAccelScale = surfaceInfo.accelEfficiency * integrityFactor;
 
     this.isBraking = brake > 0.05 || input.handbrake;
 
@@ -233,14 +226,16 @@ export class VehiclePhysics {
     }
 
     if (throttle === 0 && brake === 0) {
-      forwardSpeed *= Math.exp(-(this.isOffTrack ? 1.35 : 0.44) * clampedDt);
+      forwardSpeed *= Math.exp(-(0.4 + surfaceInfo.dragRate * 0.95) * clampedDt);
     } else if (surfaceInfo.dragRate > 0) {
-      forwardSpeed *= Math.exp(-surfaceInfo.dragRate * 0.55 * clampedDt);
+      forwardSpeed *= Math.exp(-surfaceInfo.dragRate * 0.42 * clampedDt);
     }
 
-    const effectiveMax = (this.isOffTrack
-      ? this.stats.maxForwardSpeed * 0.72
-      : this.stats.maxForwardSpeed) * integrityFactor;
+    const effectiveMax = (this.surface === 'grass'
+      ? this.stats.maxForwardSpeed * 0.78
+      : this.surface === 'shoulder'
+        ? this.stats.maxForwardSpeed * 0.9
+        : this.stats.maxForwardSpeed) * integrityFactor;
     forwardSpeed = Math.max(this.stats.maxReverseSpeed, Math.min(effectiveMax, forwardSpeed));
 
     // Yaw rate scaled by forward velocity & stability
@@ -306,7 +301,7 @@ export class VehiclePhysics {
 
     const boundaryMgr = new TrackBoundaryManager(roadWidth);
     const clampRes = boundaryMgr.resolveBoundary(this.x, this.z, this.vx, this.vz, this.heading, samples);
-    if (clampRes.collided) {
+    if (clampRes.x !== this.x || clampRes.z !== this.z) {
       this.x = clampRes.x;
       this.z = clampRes.z;
       this.vx = clampRes.vx;
@@ -314,13 +309,15 @@ export class VehiclePhysics {
       this.heading = clampRes.heading;
       forwardSpeed = this.vx * Math.sin(this.heading) + this.vz * Math.cos(this.heading);
       lateralSpeed = this.vx * Math.cos(this.heading) + this.vz * -Math.sin(this.heading);
-      bestCollision = {
-        type: 'barrier',
-        zone: 'side',
-        intensity: clampRes.intensity,
-        damageAmount: clampRes.intensity * 4.5,
-        instabilityAdd: clampRes.intensity * 0.25,
-      };
+      if (clampRes.collided) {
+        bestCollision = {
+          type: 'barrier',
+          zone: 'side',
+          intensity: clampRes.intensity,
+          damageAmount: clampRes.intensity * 4.5,
+          instabilityAdd: clampRes.intensity * 0.2,
+        };
+      }
     }
 
     // 2. CollisionResponseSystem: Obstacles (rocks, barriers, crossing bots) + Opponents
@@ -428,9 +425,9 @@ export class VehiclePhysics {
       }
     }
 
-    // Re-clamp against track boundary AFTER collisions so heavy side-hits cannot shove car onto grass!
+    // Re-clamp against outer steel guardrail AFTER collisions (keeps car inside barrier without stopping on curbs!)
     const postClamp = boundaryMgr.resolveBoundary(this.x, this.z, this.vx, this.vz, this.heading, samples);
-    if (postClamp.collided) {
+    if (postClamp.x !== this.x || postClamp.z !== this.z) {
       this.x = postClamp.x;
       this.z = postClamp.z;
       this.vx = postClamp.vx;
@@ -447,7 +444,7 @@ export class VehiclePhysics {
       Math.abs(forwardSpeed) > 13 &&
       this.driftAngleDeg >= 11 &&
       this.driftAngleDeg <= 62 &&
-      !this.isOffTrack;
+      this.surface !== 'grass';
 
     const driftScoreDelta = this.isDrifting
       ? Math.round(Math.abs(forwardSpeed) * (this.driftAngleDeg / 18) * clampedDt * 18)
@@ -455,15 +452,27 @@ export class VehiclePhysics {
 
     const instantAccel = bestCollision.type === 'none' ? (forwardSpeed - prevSpeed) / clampedDt : 0;
     this.smoothedAccelG +=
-      (Math.max(-30, Math.min(30, instantAccel)) - this.smoothedAccelG) *
-      (1 - Math.exp(-8 * clampedDt));
+      (Math.max(-34, Math.min(34, instantAccel)) - this.smoothedAccelG) *
+      (1 - Math.exp(-8.5 * clampedDt));
 
-    const targetPitch = Math.max(-0.06, Math.min(0.06, -this.smoothedAccelG * 0.0016)) - groundProj.ty * 0.92;
-    const targetRoll = Math.max(-0.075, Math.min(0.075, -lateralSpeed * 0.0065 - this.steerAngle * 0.028));
-    const suspAlpha = 1 - Math.exp(-9 * clampedDt);
+    // Gentle suspension rumble ONLY on physical curbs & light high-speed road texture
+    const curbRumble =
+      this.surface === 'curb' && Math.abs(forwardSpeed) > 6
+        ? Math.sin(this.wheelSpinRad * 2.2) * 0.012
+        : 0;
+
+    const targetPitch =
+      Math.max(-0.065, Math.min(0.065, -this.smoothedAccelG * 0.0017)) -
+      groundProj.ty * 0.92 +
+      curbRumble;
+    const targetRoll =
+      Math.max(-0.08, Math.min(0.08, -lateralSpeed * 0.0065 - this.steerAngle * 0.03)) +
+      curbRumble * 0.7;
+    const suspAlpha = 1 - Math.exp(-10 * clampedDt);
     this.pitchRad += (targetPitch - this.pitchRad) * suspAlpha;
     this.rollRad += (targetRoll - this.rollRad) * suspAlpha;
-    this.wheelSpinRad += forwardSpeed * clampedDt * 2.2;
+    // Exact SI rolling angular velocity: omega = v / wheelRadius (0.34m tire radius)
+    this.wheelSpinRad += (forwardSpeed / 0.34) * clampedDt;
 
     this.currentForwardSpeed = forwardSpeed;
     this.currentLateralSpeed = lateralSpeed;
@@ -507,7 +516,8 @@ export class VehiclePhysics {
   }
 
   private buildSnapshot(): VehiclePhysicsSnapshot {
-    const speedKmh = Math.round(Math.abs(this.currentForwardSpeed) * 4.2);
+    // True SI conversion: 1 world unit = 1 meter -> m/s * 3.6 = km/h (200 km/h = 55.56 m/s)
+    const speedKmh = Math.round(Math.abs(this.currentForwardSpeed) * 3.6);
     const ratio = Math.min(1, Math.abs(this.currentForwardSpeed) / this.stats.maxForwardSpeed);
     const gear =
       this.currentForwardSpeed < -0.5 ? 0 : Math.min(6, Math.max(1, Math.floor(ratio * 5.999) + 1));

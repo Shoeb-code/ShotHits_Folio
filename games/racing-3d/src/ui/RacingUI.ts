@@ -389,7 +389,7 @@ export class RacingUI {
           </div>
 
           <div style="background:#070A10;border:1px solid #1E293B;border-radius:12px;padding:9px;font-size:11px;display:grid;grid-template-columns:1fr 1fr;gap:5px;">
-            <div>Top Speed: <strong style="color:#38BDF8;">${Math.round(stats.maxForwardSpeed * 4.2)} KM/H</strong></div>
+            <div>Top Speed: <strong style="color:#38BDF8;">${Math.round(stats.maxForwardSpeed * 3.6)} KM/H</strong></div>
             <div>Accel: <strong style="color:#38BDF8;">${stats.acceleration.toFixed(1)}</strong></div>
             <div>Braking: <strong style="color:#38BDF8;">${stats.brakingForce.toFixed(1)}</strong></div>
             <div>Grip: <strong style="color:#38BDF8;">${stats.tireGrip.toFixed(1)}</strong></div>
@@ -630,11 +630,16 @@ export class RacingUI {
       this.hudCheckpointEl.textContent = `CP ${data.checkpoint}/${data.totalCheckpoints}`;
     }
     if (this.hudObjectiveEl) {
-      this.hudObjectiveEl.textContent = data.isOffTrack
-        ? 'CURB / OFF-LINE — REDUCED GRIP'
-        : data.surface === 'drift_pad'
-          ? 'LOW-GRIP DRIFT ZONE · ' + data.objectiveSummary
-          : data.objectiveSummary;
+      this.hudObjectiveEl.textContent =
+        data.surface === 'grass'
+          ? 'GRASS VERGE — STEER BACK TO ROAD'
+          : data.surface === 'shoulder'
+            ? 'GRAVEL SHOULDER · ' + data.objectiveSummary
+            : data.surface === 'curb'
+              ? 'RUMBLE CURB · ' + data.objectiveSummary
+              : data.surface === 'drift_pad'
+                ? 'LOW-GRIP DRIFT ZONE · ' + data.objectiveSummary
+                : data.objectiveSummary;
     }
     if (this.hudIntegrityEl && data.integrity !== undefined) {
       this.hudIntegrityEl.textContent = `CHASSIS ${data.integrity}%`;

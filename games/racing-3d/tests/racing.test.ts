@@ -102,15 +102,19 @@ describe('Apex Circuit 3D Core Simulation & Progression', () => {
   it('clamps barrier/obstacle collisions and recovers cleanly onto the track spline', () => {
     const stats = computeVehicleStats({ engine: 0, handling: 0, brakes: 0 });
     const physics = new VehiclePhysics(stats);
-    physics.reset(samples[0].x + 25, samples[0].y, samples[0].z, Math.PI / 2);
+    physics.reset(samples[0].x + level1.roadWidth * 0.5 + 2.0, samples[0].y, samples[0].z, Math.PI / 2);
 
-    const stepRes = physics.step(
-      1 / 60,
-      { throttle: 1, brake: 0, steer: 0, handbrake: false },
-      samples,
-      level1.roadWidth
-    );
-    expect(stepRes.collision.type).toBe('barrier');
+    let sawBarrierHit = false;
+    for (let i = 0; i < 25; i++) {
+      const stepRes = physics.step(
+        1 / 60,
+        { throttle: 1, brake: 0, steer: 0, handbrake: false },
+        samples,
+        level1.roadWidth
+      );
+      if (stepRes.collision.type === 'barrier') sawBarrierHit = true;
+    }
+    expect(sawBarrierHit).toBe(true);
 
     physics.recoverToTrack(samples);
     const recovered = physics.getSnapshot();
@@ -254,13 +258,53 @@ describe('Apex Circuit 3D Core Simulation & Progression', () => {
     expect(Math.abs(straightProj.lateralOffset)).toBeLessThan(0.25);
     expect(straightSnap.isOffTrack).toBe(false);
 
-    // Hard steer right continuously into the outer edge -> TrackBoundaryManager stops car before green grass
+    // Hard steer right continuously into the outer zone -> outer steel barrier clamps cleanly at halfRoad + 4.65
     for (let i = 0; i < 120; i++) {
       physics.step(1 / 60, { throttle: 1, brake: 0, steer: 1, handbrake: false }, r1Samples, level1);
     }
     const clampedSnap = physics.getSnapshot();
     const edgeProj = projectOntoTrackSpline(r1Samples, clampedSnap.x, clampedSnap.z);
-    expect(Math.abs(edgeProj.lateralOffset)).toBeLessThanOrEqual(level1.roadWidth * 0.5 + 0.5);
+    expect(Math.abs(edgeProj.lateralOffset)).toBeLessThanOrEqual(level1.roadWidth * 0.5 + 4.75);
+  });
+
+  it('supports smooth 5-zone curb/shoulder/grass driving without trapping and calibrates true 200+ km/h SI speed', () => {
+    const { samples: r1Samples } = buildClosedSplineSamples(level1.waypoints, 18);
+    const halfRoad = level1.roadWidth * 0.5;
+    const stats = computeVehicleStats({ engine: 0, handling: 0, brakes: 0 }, 'street-racer');
+    const physics = new VehiclePhysics(stats);
+
+    // Drive straight along the curb (halfRoad + 0.65m) -> must glide smoothly without stopping!
+    physics.reset(r1Samples[0].x + halfRoad + 0.65, r1Samples[0].y, r1Samples[0].z, 0);
+    for (let i = 0; i < 60; i++) {
+      physics.step(1 / 60, { throttle: 1, brake: 0, steer: 0, handbrake: false }, r1Samples, level1);
+    }
+    const curbSnap = physics.getSnapshot();
+    expect(curbSnap.surface).toBe('curb');
+    expect(curbSnap.speedKmh).toBeGreaterThan(85);
+    expect(curbSnap.isOffTrack).toBe(false);
+
+    // Steer back left from grass verge (halfRoad + 3.8m) onto asphalt smoothly
+    physics.reset(r1Samples[0].x + halfRoad + 3.8, r1Samples[0].y, r1Samples[0].z, 0);
+    for (let i = 0; i < 65; i++) {
+      physics.step(1 / 60, { throttle: 1, brake: 0, steer: -0.7, handbrake: false }, r1Samples, level1);
+    }
+    const recoveredSnap = physics.getSnapshot();
+    const recProj = projectOntoTrackSpline(r1Samples, recoveredSnap.x, recoveredSnap.z);
+    expect(Math.abs(recProj.lateralOffset)).toBeLessThan(halfRoad);
+    expect(recoveredSnap.surface).toBe('asphalt');
+
+    // Exact SI speedometer calibration: 1 world unit = 1 meter -> m/s * 3.6 = km/h
+    physics.reset(r1Samples[0].x, r1Samples[0].y, r1Samples[0].z, 0);
+    for (let i = 0; i < 200; i++) {
+      physics.step(1 / 60, { throttle: 1, brake: 0, steer: 0, handbrake: false }, r1Samples, level1);
+    }
+    const fastSnap = physics.getSnapshot();
+    expect(fastSnap.speedKmh).toBe(Math.round(Math.abs(fastSnap.forwardSpeed) * 3.6));
+    expect(fastSnap.speedKmh).toBeGreaterThanOrEqual(195);
+
+    // All 5 career stages use distinct themed environments
+    const themes = new Set(RACE_LEVELS.map((l) => l.environment));
+    expect(themes.size).toBe(5);
   });
 
   it('exchanges physical momentum in car-to-car collisions and updates dynamic obstacles', () => {

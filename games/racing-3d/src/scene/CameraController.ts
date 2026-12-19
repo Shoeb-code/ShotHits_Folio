@@ -97,21 +97,33 @@ export class CameraController {
     const rx = Math.cos(heading);
     const rz = -Math.sin(heading);
 
-    let distBack = 9.0;
-    let heightUp = 3.35;
-    let lookAhead = 11;
-    let targetFov = 0.8 + Math.min(0.16, Math.max(0, forwardSpeed / 52) * 0.16);
+    const speedKmh = Math.abs(forwardSpeed) * 3.6;
+    // Progressive 0-60 / 60-120 / 120-160 / 160-200+ km/h camera speed feel (stable horizon, no harsh shake)
+    const speedNorm = Math.min(1.2, Math.max(0, speedKmh / 200));
+    const fovBoost =
+      speedKmh <= 60
+        ? (speedKmh / 60) * 0.03
+        : speedKmh <= 120
+          ? 0.03 + ((speedKmh - 60) / 60) * 0.07
+          : speedKmh <= 160
+            ? 0.1 + ((speedKmh - 120) / 40) * 0.08
+            : 0.18 + Math.min(0.14, ((speedKmh - 160) / 60) * 0.11);
+
+    let distBack = 8.4 + speedNorm * 0.72;
+    let heightUp = 3.05 - Math.min(0.32, speedNorm * 0.26);
+    let lookAhead = 12 + speedNorm * 6;
+    let targetFov = 0.78 + fovBoost;
 
     if (this.mode === 'close') {
-      distBack = 6.2;
-      heightUp = 2.35;
-      lookAhead = 13;
+      distBack = 5.6 + speedNorm * 0.45;
+      heightUp = 2.15 - Math.min(0.18, speedNorm * 0.16);
+      lookAhead = 14 + speedNorm * 6;
       targetFov += 0.04;
     } else if (this.mode === 'hood') {
       distBack = -0.58;
-      heightUp = 1.42;
-      lookAhead = 24;
-      targetFov += 0.05;
+      heightUp = 1.4;
+      lookAhead = 28 + speedNorm * 8;
+      targetFov += 0.06;
     }
 
     // Gentle damped impact pullback (clean, never random jitter)
@@ -120,7 +132,9 @@ export class CameraController {
       this.impactPulse *= Math.exp(-8 * dt);
     }
 
-    const sideSwing = this.mode === 'hood' ? 0 : -steerAngle * 0.45;
+    const sideSwing = this.mode === 'hood' ? 0 : -steerAngle * 0.55;
+    // Stronger follow stiffness at high speeds so car feels planted & responsive
+    const followStiffness = 11.5 + speedNorm * 4.5;
     const desiredPos = new Vector3(
       carX - fx * distBack + rx * sideSwing,
       carY + heightUp,
@@ -128,7 +142,7 @@ export class CameraController {
     );
     const desiredTarget = new Vector3(
       carX + fx * lookAhead,
-      carY + 0.9,
+      carY + 0.85,
       carZ + fz * lookAhead
     );
 
@@ -136,13 +150,13 @@ export class CameraController {
       this.camera.position.copyFrom(desiredPos);
       this.smoothedTarget.copyFrom(desiredTarget);
     } else {
-      const posAlpha = 1 - Math.exp(-11.5 * dt);
-      const tgtAlpha = 1 - Math.exp(-15 * dt);
+      const posAlpha = 1 - Math.exp(-followStiffness * dt);
+      const tgtAlpha = 1 - Math.exp(-16 * dt);
       this.camera.position = Vector3.Lerp(this.camera.position, desiredPos, posAlpha);
       this.smoothedTarget = Vector3.Lerp(this.smoothedTarget, desiredTarget, tgtAlpha);
     }
 
-    const fovAlpha = 1 - Math.exp(-5 * dt);
+    const fovAlpha = 1 - Math.exp(-5.5 * dt);
     this.camera.fov += (targetFov - this.camera.fov) * fovAlpha;
     this.camera.setTarget(this.smoothedTarget);
   }

@@ -16,6 +16,8 @@ export interface EnvironmentTheme {
   id: EnvironmentThemeId;
   name: string;
   clearColor: [number, number, number];
+  skyTopColor: [number, number, number];
+  skyHorizonColor: [number, number, number];
   fogColor: [number, number, number];
   fogDensity: number;
   sunDirection: [number, number, number];
@@ -23,6 +25,10 @@ export interface EnvironmentTheme {
   sunIntensity: number;
   hemiIntensity: number;
   groundColor: [number, number, number];
+  hillColor: [number, number, number];
+  shoulderColor: [number, number, number];
+  foliagePrimary: [number, number, number];
+  foliageSecondary: [number, number, number];
   curbPrimary: [number, number, number];
   curbSecondary: [number, number, number];
   useHeadlights: boolean;
@@ -31,62 +37,107 @@ export interface EnvironmentTheme {
 export const ENVIRONMENT_THEMES: Record<EnvironmentThemeId, EnvironmentTheme> = {
   daylight: {
     id: 'daylight',
-    name: 'Daylight Racing Track',
-    clearColor: [0.16, 0.25, 0.38],
-    fogColor: [0.18, 0.27, 0.4],
-    fogDensity: 0.00075,
+    name: 'Green Valley Circuit',
+    clearColor: [0.36, 0.58, 0.82],
+    skyTopColor: [0.18, 0.42, 0.74],
+    skyHorizonColor: [0.68, 0.84, 0.96],
+    fogColor: [0.58, 0.76, 0.9],
+    fogDensity: 0.00055,
     sunDirection: [-0.45, -1, -0.35],
-    sunColor: [1.0, 0.99, 0.96],
-    sunIntensity: 1.6,
-    hemiIntensity: 0.95,
-    groundColor: [0.09, 0.14, 0.11],
+    sunColor: [1.0, 0.98, 0.92],
+    sunIntensity: 1.75,
+    hemiIntensity: 1.05,
+    groundColor: [0.17, 0.31, 0.14],
+    hillColor: [0.15, 0.27, 0.16],
+    shoulderColor: [0.46, 0.45, 0.42],
+    foliagePrimary: [0.13, 0.32, 0.14],
+    foliageSecondary: [0.22, 0.44, 0.18],
     curbPrimary: [0.05, 0.56, 0.88],
-    curbSecondary: [0.92, 0.95, 0.98],
+    curbSecondary: [0.95, 0.97, 0.99],
     useHeadlights: false,
   },
   sunset: {
     id: 'sunset',
-    name: 'Sunset Speedway',
-    clearColor: [0.16, 0.12, 0.22],
-    fogColor: [0.22, 0.15, 0.24],
-    fogDensity: 0.00085,
-    sunDirection: [-0.75, -0.45, -0.45],
-    sunColor: [1.0, 0.78, 0.56],
-    sunIntensity: 1.45,
-    hemiIntensity: 0.78,
-    groundColor: [0.1, 0.09, 0.14],
-    curbPrimary: [0.12, 0.65, 0.96],
-    curbSecondary: [0.92, 0.94, 0.98],
+    name: 'Sunset Coastal Circuit',
+    clearColor: [0.32, 0.24, 0.38],
+    skyTopColor: [0.14, 0.2, 0.42],
+    skyHorizonColor: [0.95, 0.58, 0.38],
+    fogColor: [0.76, 0.49, 0.38],
+    fogDensity: 0.00062,
+    sunDirection: [-0.75, -0.42, -0.45],
+    sunColor: [1.0, 0.74, 0.48],
+    sunIntensity: 1.65,
+    hemiIntensity: 0.85,
+    groundColor: [0.24, 0.22, 0.16],
+    hillColor: [0.32, 0.25, 0.22],
+    shoulderColor: [0.56, 0.48, 0.38],
+    foliagePrimary: [0.16, 0.26, 0.14],
+    foliageSecondary: [0.28, 0.36, 0.18],
+    curbPrimary: [0.12, 0.62, 0.94],
+    curbSecondary: [0.95, 0.96, 0.98],
     useHeadlights: true,
+  },
+  forest: {
+    id: 'forest',
+    name: 'Forest Racing Route',
+    clearColor: [0.26, 0.44, 0.56],
+    skyTopColor: [0.16, 0.34, 0.48],
+    skyHorizonColor: [0.62, 0.76, 0.78],
+    fogColor: [0.46, 0.6, 0.58],
+    fogDensity: 0.00072,
+    sunDirection: [-0.55, -0.92, -0.25],
+    sunColor: [0.98, 0.96, 0.88],
+    sunIntensity: 1.45,
+    hemiIntensity: 0.92,
+    groundColor: [0.12, 0.23, 0.12],
+    hillColor: [0.1, 0.19, 0.13],
+    shoulderColor: [0.36, 0.33, 0.28],
+    foliagePrimary: [0.09, 0.22, 0.11],
+    foliageSecondary: [0.16, 0.34, 0.16],
+    curbPrimary: [0.06, 0.54, 0.82],
+    curbSecondary: [0.92, 0.95, 0.97],
+    useHeadlights: false,
   },
   night: {
     id: 'night',
-    name: 'Illuminated Night Circuit',
-    clearColor: [0.025, 0.038, 0.07],
-    fogColor: [0.03, 0.05, 0.085],
-    fogDensity: 0.00125,
+    name: 'Night Racing Arena',
+    clearColor: [0.03, 0.05, 0.09],
+    skyTopColor: [0.015, 0.025, 0.055],
+    skyHorizonColor: [0.08, 0.14, 0.26],
+    fogColor: [0.04, 0.07, 0.12],
+    fogDensity: 0.00095,
     sunDirection: [-0.35, -1, -0.25],
-    sunColor: [0.68, 0.85, 1.0],
-    sunIntensity: 0.95,
-    hemiIntensity: 0.52,
-    groundColor: [0.035, 0.05, 0.08],
+    sunColor: [0.7, 0.86, 1.0],
+    sunIntensity: 1.05,
+    hemiIntensity: 0.58,
+    groundColor: [0.05, 0.08, 0.08],
+    hillColor: [0.06, 0.09, 0.14],
+    shoulderColor: [0.22, 0.25, 0.3],
+    foliagePrimary: [0.05, 0.12, 0.11],
+    foliageSecondary: [0.09, 0.18, 0.16],
     curbPrimary: [0.08, 0.72, 0.98],
-    curbSecondary: [0.85, 0.92, 0.98],
+    curbSecondary: [0.88, 0.94, 0.98],
     useHeadlights: true,
   },
   mountain: {
     id: 'mountain',
-    name: 'Alpine Pro Circuit',
-    clearColor: [0.1, 0.18, 0.28],
-    fogColor: [0.13, 0.21, 0.31],
-    fogDensity: 0.0008,
+    name: 'Mountain Speedway',
+    clearColor: [0.28, 0.48, 0.72],
+    skyTopColor: [0.14, 0.32, 0.62],
+    skyHorizonColor: [0.72, 0.84, 0.94],
+    fogColor: [0.58, 0.72, 0.86],
+    fogDensity: 0.0006,
     sunDirection: [-0.5, -0.9, 0.4],
-    sunColor: [0.94, 0.98, 1.0],
-    sunIntensity: 1.5,
-    hemiIntensity: 0.88,
-    groundColor: [0.07, 0.12, 0.13],
-    curbPrimary: [0.02, 0.52, 0.8],
-    curbSecondary: [0.92, 0.95, 0.98],
+    sunColor: [0.98, 0.99, 1.0],
+    sunIntensity: 1.7,
+    hemiIntensity: 0.98,
+    groundColor: [0.2, 0.28, 0.2],
+    hillColor: [0.3, 0.36, 0.44],
+    shoulderColor: [0.48, 0.49, 0.52],
+    foliagePrimary: [0.1, 0.24, 0.16],
+    foliageSecondary: [0.18, 0.34, 0.2],
+    curbPrimary: [0.02, 0.54, 0.84],
+    curbSecondary: [0.94, 0.97, 0.99],
     useHeadlights: false,
   },
 };
@@ -107,20 +158,20 @@ export const CAR_MODELS: CarModelSpec[] = [
     name: 'Apex Supercar',
     tagline: 'Low-slung mid-engine hypercar built for top-end straightaways and crisp downforce.',
     unlockXp: 250,
-    speedBonus: 3.0,
-    accelBonus: 2.2,
-    handlingBonus: 0.18,
-    brakingBonus: 2.5,
+    speedBonus: 5.5,
+    accelBonus: 4.2,
+    handlingBonus: 0.2,
+    brakingBonus: 3.5,
   },
   {
     id: 'track-racer',
     name: 'GT Track Racer',
     tagline: 'Widebody endurance racer with rear swan-neck wing, extreme lateral grip, and carbon brakes.',
     unlockXp: 550,
-    speedBonus: 4.5,
-    accelBonus: 3.5,
-    handlingBonus: 0.32,
-    brakingBonus: 5.0,
+    speedBonus: 9.0,
+    accelBonus: 6.0,
+    handlingBonus: 0.35,
+    brakingBonus: 6.5,
   },
 ];
 
@@ -278,7 +329,7 @@ export const RACE_LEVELS: RaceLevel[] = [
     name: 'Drift Arena',
     subtitle: '5-lap technical circuit with low-grip drift zones, hairpin apexes, and patrolling track drones.',
     trackId: 'drift-arena-circuit',
-    environment: 'daylight',
+    environment: 'forest',
     difficulty: 'normal',
     laps: 5,
     roadWidth: 19,
@@ -432,24 +483,34 @@ export function resolveTrackSurface(
   segmentIndex: number,
   totalSamples: number,
   lateralOffset: number
-): { surface: TrackSurfaceType; gripMultiplier: number; dragRate: number } {
+): { surface: TrackSurfaceType; gripMultiplier: number; dragRate: number; accelEfficiency: number } {
   const halfRoad = level.roadWidth * 0.5;
+  const curbOuter = halfRoad + 1.35;
+  const shoulderOuter = halfRoad + 3.25;
   const absLat = Math.abs(lateralOffset);
-  if (absLat > halfRoad + 0.55) {
-    return { surface: 'offtrack', gripMultiplier: 0.56, dragRate: 1.35 };
+
+  if (absLat > shoulderOuter) {
+    // Zone D: Grass / Dirt Verge — reduced grip & rolling drag, fully steerable back to track
+    return { surface: 'grass', gripMultiplier: 0.58, dragRate: 0.72, accelEfficiency: 0.74 };
   }
-  if (absLat > halfRoad - 0.15) {
-    return { surface: 'curb', gripMultiplier: 0.88, dragRate: 0.25 };
+  if (absLat > curbOuter) {
+    // Zone C: Gravel / Tarmac Road Shoulder — moderate runoff grip, easily recoverable
+    return { surface: 'shoulder', gripMultiplier: 0.74, dragRate: 0.38, accelEfficiency: 0.86 };
+  }
+  if (absLat > halfRoad) {
+    // Zone B: Road Curb — slight grip drop & mild rumble, zero locking or abrupt stop!
+    return { surface: 'curb', gripMultiplier: 0.9, dragRate: 0.1, accelEfficiency: 0.97 };
   }
   if (level.driftZones && totalSamples > 0) {
     const frac = segmentIndex / totalSamples;
     for (const dz of level.driftZones) {
       if (frac >= dz.startSampleFrac && frac <= dz.endSampleFrac) {
-        return { surface: 'drift_pad', gripMultiplier: dz.gripMultiplier, dragRate: 0.08 };
+        return { surface: 'drift_pad', gripMultiplier: dz.gripMultiplier, dragRate: 0.05, accelEfficiency: 0.98 };
       }
     }
   }
-  return { surface: 'asphalt', gripMultiplier: 1.0, dragRate: 0 };
+  // Zone A: Main Asphalt Road
+  return { surface: 'asphalt', gripMultiplier: 1.0, dragRate: 0, accelEfficiency: 1.0 };
 }
 
 export function computeVehicleStats(
@@ -457,13 +518,14 @@ export function computeVehicleStats(
   carModelId: CarModelId = 'street-racer'
 ): VehicleStats {
   const model = CAR_MODELS.find((m) => m.id === carModelId) ?? CAR_MODELS[0];
+  // True 1:1 SI scale (1 world unit = 1 meter): 57.5 m/s = 207 km/h, 66.5 m/s = 239 km/h
   return {
-    maxForwardSpeed: 48 + upgrades.engine * 3.5 + model.speedBonus,
-    maxReverseSpeed: -16,
-    acceleration: 29 + upgrades.engine * 3.2 + model.accelBonus,
-    brakingForce: 42 + upgrades.brakes * 4.5 + model.brakingBonus,
-    handlingSensitivity: 2.15 + upgrades.handling * 0.14 + model.handlingBonus,
-    tireGrip: 6.4 + upgrades.handling * 0.65 + model.handlingBonus * 1.5,
+    maxForwardSpeed: 57.5 + upgrades.engine * 3.8 + model.speedBonus,
+    maxReverseSpeed: -18,
+    acceleration: 35.5 + upgrades.engine * 3.6 + model.accelBonus,
+    brakingForce: 52 + upgrades.brakes * 5.0 + model.brakingBonus,
+    handlingSensitivity: 2.1 + upgrades.handling * 0.14 + model.handlingBonus,
+    tireGrip: 6.8 + upgrades.handling * 0.65 + model.handlingBonus * 1.4,
     driftControl: 2.8 + upgrades.handling * 0.2 + model.handlingBonus,
   };
 }

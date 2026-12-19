@@ -64,10 +64,10 @@ export class OpponentAIController {
 
     const diffConfig =
       difficulty === 'easy'
-        ? { base: 0.91, step: 0.018, accel: 26, brake: 36, corner: 0.68, aggro: 0.55 }
+        ? { base: 0.93, step: 0.015, accel: 33, brake: 46, corner: 0.72, aggro: 0.6 }
         : difficulty === 'normal'
-          ? { base: 0.985, step: 0.016, accel: 31, brake: 43, corner: 0.78, aggro: 0.8 }
-          : { base: 1.04, step: 0.014, accel: 35, brake: 48, corner: 0.88, aggro: 1.0 };
+          ? { base: 0.995, step: 0.013, accel: 38, brake: 52, corner: 0.82, aggro: 0.85 }
+          : { base: 1.045, step: 0.012, accel: 42, brake: 58, corner: 0.9, aggro: 1.0 };
 
     for (let i = 0; i < count; i++) {
       const profile = OPPONENT_PROFILES[i % OPPONENT_PROFILES.length];
@@ -298,9 +298,9 @@ export class OpponentAIController {
       r.x += r.vx * clampedDt;
       r.z += r.vz * clampedDt;
 
-      // Boundary & obstacle collisions for AI parity
+      // Boundary & obstacle collisions for AI parity (uses sliding wall physics)
       const boundRes = boundaryMgr.resolveBoundary(r.x, r.z, r.vx, r.vz, r.heading, samples);
-      if (boundRes.collided) {
+      if (boundRes.x !== r.x || boundRes.z !== r.z) {
         r.x = boundRes.x;
         r.z = boundRes.z;
         r.vx = boundRes.vx;
@@ -323,7 +323,8 @@ export class OpponentAIController {
       }
 
       r.speed = Math.hypot(r.vx, r.vz);
-      r.wheelSpinRad += r.speed * clampedDt * 2.2;
+      // True SI tire rolling angular velocity: omega = v / 0.34m
+      r.wheelSpinRad += (r.speed / 0.34) * clampedDt;
       r.rollRad += (-diff * 0.14 - r.rollRad) * (1 - Math.exp(-8 * clampedDt));
 
       const proj = projectOntoTrackSpline(samples, r.x, r.z);

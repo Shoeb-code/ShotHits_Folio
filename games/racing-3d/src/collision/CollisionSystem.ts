@@ -60,22 +60,30 @@ export interface BoundaryClampResult {
 }
 
 /**
- * Unified track boundary enforcement synced strictly to roadWidth + curbs.
- * Ensures cars collide with safety barriers before ever crossing onto grass.
+ * Unified 5-zone track boundary & surface geometry synced strictly to TrackManager visuals:
+ *   A. Asphalt:  [0 .. halfRoad]
+ *   B. Curb:     (halfRoad .. curbOuterOffset]          (drivable, mild rumble)
+ *   C. Shoulder: (curbOuterOffset .. shoulderOuterOffset] (gravel runoff, reduced grip)
+ *   D. Grass:    (shoulderOuterOffset .. grassOuterOffset] (drivable verge, steerable recovery)
+ *   E. Barrier:  guardrailVisualOffset (hard clamp at halfRoad + 4.65 keeps chassis off steel)
+ * Never locks, traps, or applies per-frame speed-killing drag on curbs or shoulders.
  */
 export class TrackBoundaryManager {
   public readonly roadWidth: number;
   public readonly halfRoad: number;
+  public readonly curbOuterOffset: number;
+  public readonly shoulderOuterOffset: number;
   public readonly guardrailVisualOffset: number;
   public readonly hardClampOffset: number;
 
   constructor(roadWidth: number) {
     this.roadWidth = roadWidth;
     this.halfRoad = roadWidth * 0.5;
-    // Curbs run [halfW .. halfW + 1.35]; continuous steel guardrail sits at halfW + 1.48.
-    this.guardrailVisualOffset = this.halfRoad + 1.48;
-    // Vehicle center hard limit keeps outer tires on the curb and inside the guardrail.
-    this.hardClampOffset = this.halfRoad + 0.42;
+    this.curbOuterOffset = this.halfRoad + 1.35;
+    this.shoulderOuterOffset = this.halfRoad + 3.25;
+    this.guardrailVisualOffset = this.halfRoad + 5.65;
+    // Allow full curb, gravel shoulder, and grass verge driving before touching steel barrier
+    this.hardClampOffset = this.halfRoad + 4.65;
   }
 
   public resolveBoundary(
@@ -97,36 +105,43 @@ export class TrackBoundaryManager {
     const rz = -proj.tx;
     const pen = absLat - this.hardClampOffset;
 
+    // Clean positional separation strictly off the steel guardrail
     const clampedX = x - sign * rx * pen;
     const clampedZ = z - sign * rz * pen;
 
-    // Velocity along outward normal -> damp and redirect cleanly along track tangent
+    // Decompose velocity into tangential (along wall) and outward normal components
     const normalVel = (vx * rx + vz * rz) * sign;
-    let outVx = vx;
-    let outVz = vz;
-    if (normalVel > 0) {
-      outVx -= sign * rx * normalVel * 1.28;
-      outVz -= sign * rz * normalVel * 1.28;
-    }
-    outVx *= 0.78;
-    outVz *= 0.78;
+    const tangentVel = vx * proj.tx + vz * proj.tz;
 
-    const tangentHeading = Math.atan2(proj.tx, proj.tz);
-    const angleDiff = Math.atan2(
-      Math.sin(tangentHeading - heading),
-      Math.cos(tangentHeading - heading)
-    );
-    const alignedHeading = heading + angleDiff * 0.38;
-    const impactSpeed = Math.max(normalVel, Math.hypot(vx, vz) * 0.35);
+    // Only bounce/cancel velocity pointing INTO the wall; preserve tangential glide (0.96)!
+    const nextNormal = normalVel > 0 ? -Math.min(normalVel * 0.25, 4.5) : normalVel;
+    const friction = normalVel > 1.0 ? 0.94 : 0.985;
+    const nextTangent = tangentVel * friction;
+
+    const outVx = proj.tx * nextTangent + rx * (nextNormal * sign);
+    const outVz = proj.tz * nextTangent + rz * (nextNormal * sign);
+
+    // Gentle heading nudge ONLY on genuine angled wall strikes (never traps steering!)
+    let alignedHeading = heading;
+    if (normalVel > 4.2) {
+      const tangentHeading = Math.atan2(proj.tx, proj.tz);
+      const angleDiff = Math.atan2(
+        Math.sin(tangentHeading - heading),
+        Math.cos(tangentHeading - heading)
+      );
+      alignedHeading = heading + angleDiff * Math.min(0.18, (normalVel - 4.2) * 0.015);
+    }
+
+    const intensity = normalVel > 2.2 ? Math.max(0.12, Math.min(1, normalVel / 22)) : 0;
 
     return {
-      collided: true,
+      collided: normalVel > 1.6,
       x: clampedX,
       z: clampedZ,
       vx: outVx,
       vz: outVz,
       heading: alignedHeading,
-      intensity: Math.max(0.12, Math.min(1, impactSpeed / 26)),
+      intensity,
     };
   }
 }

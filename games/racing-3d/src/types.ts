@@ -1,4 +1,4 @@
-export type EnvironmentThemeId = 'daylight' | 'sunset' | 'night' | 'mountain';
+export type EnvironmentThemeId = 'daylight' | 'sunset' | 'forest' | 'night' | 'mountain';
 
 export type GameModeId = 'career' | 'quick_race' | 'time_trial' | 'drift';
 
@@ -65,7 +65,7 @@ export interface LevelRewards {
 
 export type ObstacleKind = 'rock' | 'barrier' | 'bot' | 'moving_barrier';
 
-export type TrackSurfaceType = 'asphalt' | 'curb' | 'drift_pad' | 'offtrack';
+export type TrackSurfaceType = 'asphalt' | 'curb' | 'shoulder' | 'grass' | 'drift_pad';
 
 export interface LevelObstacleSpec {
   id: string;
