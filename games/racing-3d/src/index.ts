@@ -31,6 +31,7 @@ import { RacingUI, type UIScreenState } from './ui/RacingUI.js';
 
 export * from './types.js';
 export * from './collision/CollisionSystem.js';
+export * from './validation/TrackValidator.js';
 export {
   RACE_LEVELS,
   CAR_MODELS,
@@ -90,6 +91,7 @@ export class Racing3DGame implements GameInstance {
 
   private paused = false;
   private disposed = false;
+  private debugOverlayEnabled = false;
   private physicsAccumulator = 0;
 
   // Race timing & telemetry
@@ -894,6 +896,9 @@ export class Racing3DGame implements GameInstance {
         this.cameraCtrl?.cycleMode();
       } else if (e.code === 'KeyR' && !e.repeat && this.screenState === 'racing') {
         this.recoverVehicle();
+      } else if (e.code === 'F9' && !e.repeat) {
+        this.debugOverlayEnabled = !this.debugOverlayEnabled;
+        this.trackObjects?.setDebugVisible(this.debugOverlayEnabled);
       } else if (e.code === 'Escape' && !e.repeat) {
         if (this.screenState === 'racing') this.pause();
         else if (this.screenState === 'paused') this.resume();

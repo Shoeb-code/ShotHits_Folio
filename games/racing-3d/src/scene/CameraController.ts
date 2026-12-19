@@ -13,7 +13,7 @@ export class CameraController {
     this.camera = new FreeCamera('apexCamera', new Vector3(0, 4, -10), scene);
     this.camera.fov = 0.82;
     this.camera.minZ = 0.25;
-    this.camera.maxZ = 1400;
+    this.camera.maxZ = 3400;
     scene.activeCamera = this.camera;
   }
 
@@ -137,7 +137,7 @@ export class CameraController {
     const followStiffness = 11.5 + speedNorm * 4.5;
     const desiredPos = new Vector3(
       carX - fx * distBack + rx * sideSwing,
-      carY + heightUp,
+      Math.max(0.85, carY + heightUp),
       carZ - fz * distBack + rz * sideSwing
     );
     const desiredTarget = new Vector3(

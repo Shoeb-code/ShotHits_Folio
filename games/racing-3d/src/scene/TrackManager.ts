@@ -19,13 +19,24 @@ import {
   TrackBoundaryManager,
   type DynamicObstacleBody,
 } from '../collision/CollisionSystem.js';
-import { ENVIRONMENT_THEMES, buildClosedSplineSamples } from '../levels/levelConfig.js';
+import {
+  ENVIRONMENT_THEMES,
+  buildClosedSplineSamples,
+  projectOntoTrackSpline,
+} from '../levels/levelConfig.js';
+import {
+  computeTrackBounds,
+  validateRaceTrack,
+  type PlacedPropFootprint,
+  type TrackValidationResult,
+} from '../validation/TrackValidator.js';
 import type { EnvironmentThemeId, RaceLevel, SplineSample } from '../types.js';
 
 export interface ActiveTrackObjects {
   root: TransformNode;
   samples: SplineSample[];
   totalLength: number;
+  validation: TrackValidationResult;
   checkpointGates: Array<{ sampleIndex: number; mesh: Mesh; material: StandardMaterial }>;
   obstacleManager: ObstacleManager;
   obstacles: DynamicObstacleBody[];
@@ -34,6 +45,7 @@ export interface ActiveTrackObjects {
   shadowGen: ShadowGenerator | null;
   highlightCheckpoint(activeCheckpointIdx: number): void;
   syncObstacles(elapsedSec: number): void;
+  setDebugVisible(visible: boolean): void;
   dispose(): void;
 }
 
@@ -270,7 +282,23 @@ export function buildRaceTrackEnvironment(
 
   const root = new TransformNode(`trackRoot-${level.id}`, scene);
 
-  // Gradient Sky Dome matching theme atmosphere
+  // Build spline samples FIRST so every ground, sky, hill, mountain & prop anchors to TRUE track bounds
+  const { samples, totalLength } = buildClosedSplineSamples(level.waypoints, 18);
+  const bounds = computeTrackBounds(samples);
+  const placedProps: PlacedPropFootprint[] = [];
+  const boundaryMgr = new TrackBoundaryManager(level.roadWidth);
+  const halfW = boundaryMgr.halfRoad;
+  const curbOut = boundaryMgr.curbOuterOffset;
+  const shoulderOut = boundaryMgr.shoulderOuterOffset;
+  const railDist = boundaryMgr.guardrailVisualOffset;
+  const groundY = -0.6;
+
+  const isClearOfTrack = (x: number, z: number, radiusXZ: number, margin = 1.0): boolean => {
+    const proj = projectOntoTrackSpline(samples, x, z);
+    return proj.distanceToCenter - radiusXZ >= railDist + margin;
+  };
+
+  // Gradient Sky Dome centered on TRUE track centroid and sized cleanly beyond distant mountains
   const skyDomeTex = createSkyDomeTexture(
     scene,
     theme.skyTopColor,
@@ -279,11 +307,11 @@ export function buildRaceTrackEnvironment(
   );
   const skyDome = MeshBuilder.CreateSphere(
     'skyDome',
-    { diameter: 1480, segments: 20, sideOrientation: Mesh.BACKSIDE },
+    { diameter: Math.max(2800, bounds.maxR * 7.2), segments: 20, sideOrientation: Mesh.BACKSIDE },
     scene
   );
   skyDome.parent = root;
-  skyDome.position.set(140, 0, 20);
+  skyDome.position.set(bounds.cx, 0, bounds.cz);
   const skyMat = new StandardMaterial('skyDomeMat', scene);
   skyMat.emissiveTexture = skyDomeTex;
   skyMat.diffuseColor = Color3.Black();
@@ -302,7 +330,7 @@ export function buildRaceTrackEnvironment(
     new Vector3(theme.sunDirection[0], theme.sunDirection[1], theme.sunDirection[2]),
     scene
   );
-  sunLight.position = new Vector3(140, 220, 120);
+  sunLight.position = new Vector3(bounds.cx, 240, bounds.cz + 100);
   sunLight.diffuse = new Color3(theme.sunColor[0], theme.sunColor[1], theme.sunColor[2]);
   sunLight.intensity = theme.sunIntensity;
 
@@ -314,12 +342,13 @@ export function buildRaceTrackEnvironment(
     shadowGen = sg;
   }
 
-  // Wide Textured Terrain Floor covering Grand Prix perimeter
+  // Wide Textured Terrain Floor well below spline troughs (y = -0.60) centered on TRUE track centroid
   const grassTex = createGrassTexture(scene, theme.groundColor);
   const gravelTex = createGravelTexture(scene, theme.shoulderColor);
-  const ground = MeshBuilder.CreateGround('circuitGround', { width: 1400, height: 1400 }, scene);
+  const groundSize = Math.max(3000, bounds.maxR * 8);
+  const ground = MeshBuilder.CreateGround('circuitGround', { width: groundSize, height: groundSize }, scene);
   ground.parent = root;
-  ground.position.set(140, -0.22, 20);
+  ground.position.set(bounds.cx, groundY, bounds.cz);
   const groundMat = new PBRMaterial('circuitGroundMat', scene);
   groundMat.albedoTexture = grassTex;
   groundMat.roughness = 0.94;
@@ -327,14 +356,8 @@ export function buildRaceTrackEnvironment(
   ground.material = groundMat;
   ground.receiveShadows = true;
 
-  // Build exact 5-zone cross-section matching TrackBoundaryManager:
-  // A. Asphalt [0..halfW] | B. Curb [halfW..curbOut] | C. Gravel Shoulder [curbOut..shoulderOut] | D. Grass Verge [shoulderOut..railDist] | E. Steel Guardrail [railDist]
-  const { samples, totalLength } = buildClosedSplineSamples(level.waypoints, 18);
-  const boundaryMgr = new TrackBoundaryManager(level.roadWidth);
-  const halfW = boundaryMgr.halfRoad;
-  const curbOut = boundaryMgr.curbOuterOffset;
-  const shoulderOut = boundaryMgr.shoulderOuterOffset;
-  const railDist = boundaryMgr.guardrailVisualOffset;
+  // Build exact 5-zone cross-section matching TrackBoundaryManager with strict vertical separation (zero Z-fighting):
+  // ground (-0.60) < verge (0.00) < shoulder (0.03) < asphalt road (0.09) < curb (0.11..0.15) < finish/drift (0.12)
   const leftEdge: Vector3[] = [];
   const rightEdge: Vector3[] = [];
   const leftCurbInner: Vector3[] = [];
@@ -358,40 +381,42 @@ export function buildRaceTrackEnvironment(
     const s = samples[i % samples.length];
     const rx = s.tz;
     const rz = -s.tx;
-    leftEdge.push(new Vector3(s.x - rx * halfW, s.y + 0.03, s.z - rz * halfW));
-    rightEdge.push(new Vector3(s.x + rx * halfW, s.y + 0.03, s.z + rz * halfW));
+    leftEdge.push(new Vector3(s.x - rx * halfW, s.y + 0.09, s.z - rz * halfW));
+    rightEdge.push(new Vector3(s.x + rx * halfW, s.y + 0.09, s.z + rz * halfW));
 
-    leftCurbInner.push(new Vector3(s.x - rx * (halfW + 0.01), s.y + 0.04, s.z - rz * (halfW + 0.01)));
-    leftCurbOuter.push(new Vector3(s.x - rx * curbOut, s.y + 0.075, s.z - rz * curbOut));
-    rightCurbInner.push(new Vector3(s.x + rx * (halfW + 0.01), s.y + 0.04, s.z + rz * (halfW + 0.01)));
-    rightCurbOuter.push(new Vector3(s.x + rx * curbOut, s.y + 0.075, s.z + rz * curbOut));
+    leftCurbInner.push(new Vector3(s.x - rx * (halfW + 0.01), s.y + 0.11, s.z - rz * (halfW + 0.01)));
+    leftCurbOuter.push(new Vector3(s.x - rx * curbOut, s.y + 0.145, s.z - rz * curbOut));
+    rightCurbInner.push(new Vector3(s.x + rx * (halfW + 0.01), s.y + 0.11, s.z + rz * (halfW + 0.01)));
+    rightCurbOuter.push(new Vector3(s.x + rx * curbOut, s.y + 0.145, s.z + rz * curbOut));
 
-    leftShldInner.push(new Vector3(s.x - rx * curbOut, s.y + 0.03, s.z - rz * curbOut));
-    leftShldOuter.push(new Vector3(s.x - rx * shoulderOut, s.y + 0.01, s.z - rz * shoulderOut));
-    rightShldInner.push(new Vector3(s.x + rx * curbOut, s.y + 0.03, s.z + rz * curbOut));
-    rightShldOuter.push(new Vector3(s.x + rx * shoulderOut, s.y + 0.01, s.z + rz * shoulderOut));
+    leftShldInner.push(new Vector3(s.x - rx * curbOut, s.y + 0.04, s.z - rz * curbOut));
+    leftShldOuter.push(new Vector3(s.x - rx * shoulderOut, s.y + 0.025, s.z - rz * shoulderOut));
+    rightShldInner.push(new Vector3(s.x + rx * curbOut, s.y + 0.04, s.z + rz * curbOut));
+    rightShldOuter.push(new Vector3(s.x + rx * shoulderOut, s.y + 0.025, s.z + rz * shoulderOut));
 
-    leftVergeInner.push(new Vector3(s.x - rx * shoulderOut, s.y + 0.005, s.z - rz * shoulderOut));
-    leftVergeOuter.push(new Vector3(s.x - rx * (railDist + 0.25), s.y + 0.02, s.z - rz * (railDist + 0.25)));
-    rightVergeInner.push(new Vector3(s.x + rx * shoulderOut, s.y + 0.005, s.z + rz * shoulderOut));
-    rightVergeOuter.push(new Vector3(s.x + rx * (railDist + 0.25), s.y + 0.02, s.z + rz * (railDist + 0.25)));
+    leftVergeInner.push(new Vector3(s.x - rx * shoulderOut, s.y + 0.0, s.z - rz * shoulderOut));
+    leftVergeOuter.push(new Vector3(s.x - rx * (railDist + 0.35), s.y + 0.0, s.z - rz * (railDist + 0.35)));
+    rightVergeInner.push(new Vector3(s.x + rx * shoulderOut, s.y + 0.0, s.z + rz * shoulderOut));
+    rightVergeOuter.push(new Vector3(s.x + rx * (railDist + 0.35), s.y + 0.0, s.z + rz * (railDist + 0.35)));
 
     leftRailBot.push(new Vector3(s.x - rx * railDist, s.y + 0.34, s.z - rz * railDist));
-    leftRailTop.push(new Vector3(s.x - rx * railDist, s.y + 1.06, s.z - rz * railDist));
+    leftRailTop.push(new Vector3(s.x - rx * railDist, s.y + 1.1, s.z - rz * railDist));
     rightRailBot.push(new Vector3(s.x + rx * railDist, s.y + 0.34, s.z + rz * railDist));
-    rightRailTop.push(new Vector3(s.x + rx * railDist, s.y + 1.06, s.z + rz * railDist));
+    rightRailTop.push(new Vector3(s.x + rx * railDist, s.y + 1.1, s.z + rz * railDist));
   }
 
   const asphaltTex = createAsphaltTexture(scene);
-  asphaltTex.vScale = 68;
+  asphaltTex.uScale = 1;
+  asphaltTex.vScale = 64;
   const roadMat = new PBRMaterial('asphaltPbrMat', scene);
   roadMat.albedoTexture = asphaltTex;
   roadMat.roughness = 0.66;
-  roadMat.metallic = 0.08;
+  roadMat.metallic = 0.06;
 
+  // invertUV: true aligns Texture U across road width and Texture V along spline length!
   const roadRibbon = MeshBuilder.CreateRibbon(
     'roadRibbon',
-    { pathArray: [leftEdge, rightEdge], sideOrientation: Mesh.DOUBLESIDE },
+    { pathArray: [leftEdge, rightEdge], sideOrientation: Mesh.DOUBLESIDE, invertUV: true },
     scene
   );
   roadRibbon.parent = root;
@@ -399,10 +424,12 @@ export function buildRaceTrackEnvironment(
   roadRibbon.receiveShadows = true;
 
   const curbTex = createCurbTexture(scene, theme.curbPrimary, theme.curbSecondary);
+  curbTex.uScale = 1;
+  curbTex.vScale = 86;
   const curbMat = new PBRMaterial('curbPbrMat', scene);
   curbMat.albedoTexture = curbTex;
   curbMat.roughness = 0.48;
-  curbMat.metallic = 0.12;
+  curbMat.metallic = 0.1;
 
   for (const [idx, pair] of [
     [leftCurbInner, leftCurbOuter],
@@ -410,7 +437,7 @@ export function buildRaceTrackEnvironment(
   ].entries()) {
     const curb = MeshBuilder.CreateRibbon(
       `curbRibbon-${idx}`,
-      { pathArray: pair, sideOrientation: Mesh.DOUBLESIDE },
+      { pathArray: pair, sideOrientation: Mesh.DOUBLESIDE, invertUV: true },
       scene
     );
     curb.parent = root;
@@ -419,6 +446,8 @@ export function buildRaceTrackEnvironment(
   }
 
   const shldMat = new PBRMaterial('shoulderGravelMat', scene);
+  gravelTex.uScale = 1;
+  gravelTex.vScale = 68;
   shldMat.albedoTexture = gravelTex;
   shldMat.roughness = 0.9;
   shldMat.metallic = 0.03;
@@ -429,7 +458,7 @@ export function buildRaceTrackEnvironment(
   ].entries()) {
     const shld = MeshBuilder.CreateRibbon(
       `shoulderRibbon-${idx}`,
-      { pathArray: pair, sideOrientation: Mesh.DOUBLESIDE },
+      { pathArray: pair, sideOrientation: Mesh.DOUBLESIDE, invertUV: true },
       scene
     );
     shld.parent = root;
@@ -443,7 +472,7 @@ export function buildRaceTrackEnvironment(
   ].entries()) {
     const verge = MeshBuilder.CreateRibbon(
       `vergeRibbon-${idx}`,
-      { pathArray: pair, sideOrientation: Mesh.DOUBLESIDE },
+      { pathArray: pair, sideOrientation: Mesh.DOUBLESIDE, invertUV: true },
       scene
     );
     verge.parent = root;
@@ -599,93 +628,99 @@ export function buildRaceTrackEnvironment(
       head.freezeWorldMatrix();
     }
 
-    // Rich Natural Multi-Row Forest & Shrub Distribution
+    // Rich Natural Multi-Row Forest & Shrub Distribution (verified clear of ALL road segments!)
     if (i % 4 === 0) {
       const seed = (i * 17 + 7) % 100;
       const side = (i / 4) % 2 === 0 ? -1 : 1;
-      const distOut = railOffset + 9.5 + (seed % 14) * 1.45;
+      const distOut = railOffset + 10.5 + (seed % 14) * 1.45;
       const tx = s.x + side * rx * distOut;
       const tz = s.z + side * rz * distOut;
       const scale = 0.85 + (seed % 7) * 0.1;
       const rotY = (seed * 0.37) % (Math.PI * 2);
 
-      const treeKind =
-        level.environment === 'mountain' || level.environment === 'forest'
-          ? seed % 3 === 0
-            ? 'oak'
-            : 'pine'
-          : seed % 3 === 0
-            ? 'pine'
-            : seed % 3 === 1
+      if (isClearOfTrack(tx, tz, 4.2 * scale, 2.5)) {
+        placedProps.push({ name: `tree-${i}`, kind: 'tree', x: tx, y: s.y, z: tz, radiusXZ: 3.2 * scale });
+        const treeKind =
+          level.environment === 'mountain' || level.environment === 'forest'
+            ? seed % 3 === 0
               ? 'oak'
-              : 'cypress';
+              : 'pine'
+            : seed % 3 === 0
+              ? 'pine'
+              : seed % 3 === 1
+                ? 'oak'
+                : 'cypress';
 
-      if (treeKind === 'pine') {
-        const trunk = pineTrunkM.createInstance(`pt-${i}`);
-        trunk.parent = root;
-        trunk.position.set(tx, s.y + 2.0 * scale, tz);
-        trunk.scaling.setAll(scale);
-        trunk.freezeWorldMatrix();
+        if (treeKind === 'pine') {
+          const trunk = pineTrunkM.createInstance(`pt-${i}`);
+          trunk.parent = root;
+          trunk.position.set(tx, s.y + 2.0 * scale, tz);
+          trunk.scaling.setAll(scale);
+          trunk.freezeWorldMatrix();
 
-        // 4 overlapping jagged conifer branch tiers
-        for (let t = 0; t < 4; t++) {
-          const tier = pineTierM.createInstance(`pl-${i}-${t}`);
-          tier.parent = root;
-          const ts = scale * (1.05 - t * 0.18);
-          tier.position.set(tx, s.y + (3.6 + t * 2.05) * scale, tz);
-          tier.rotation.y = rotY + t * 0.75;
-          tier.scaling.set(ts, scale * (0.9 + t * 0.05), ts);
-          tier.freezeWorldMatrix();
-        }
-      } else if (treeKind === 'oak') {
-        const trunk = oakTrunkM.createInstance(`ot-${i}`);
-        trunk.parent = root;
-        trunk.position.set(tx, s.y + 2.2 * scale, tz);
-        trunk.scaling.setAll(scale);
-        trunk.freezeWorldMatrix();
+          // 4 overlapping jagged conifer branch tiers
+          for (let t = 0; t < 4; t++) {
+            const tier = pineTierM.createInstance(`pl-${i}-${t}`);
+            tier.parent = root;
+            const ts = scale * (1.05 - t * 0.18);
+            tier.position.set(tx, s.y + (3.6 + t * 2.05) * scale, tz);
+            tier.rotation.y = rotY + t * 0.75;
+            tier.scaling.set(ts, scale * (0.9 + t * 0.05), ts);
+            tier.freezeWorldMatrix();
+          }
+        } else if (treeKind === 'oak') {
+          const trunk = oakTrunkM.createInstance(`ot-${i}`);
+          trunk.parent = root;
+          trunk.position.set(tx, s.y + 2.2 * scale, tz);
+          trunk.scaling.setAll(scale);
+          trunk.freezeWorldMatrix();
 
-        // 4 overlapping organic crown clusters (realistic canopy silhouette)
-        const offsets = [
-          [0, 5.6, 0, 1.15],
-          [1.65, 4.7, 0.85, 0.78],
-          [-1.5, 4.9, -0.95, 0.84],
-          [0.45, 5.1, -1.45, 0.72],
-        ];
-        offsets.forEach(([ox, oy, oz, os], k) => {
-          const lobe = oakCanopyM.createInstance(`oc-${i}-${k}`);
-          lobe.parent = root;
-          lobe.position.set(tx + ox * scale, s.y + oy * scale, tz + oz * scale);
-          lobe.rotation.set(k * 0.4, rotY + k, 0.15);
-          lobe.scaling.set(os * scale, os * scale * 0.82, os * scale);
-          lobe.freezeWorldMatrix();
-        });
-      } else {
-        // Tall slender cypress/poplar accent tree
-        const trunk = oakTrunkM.createInstance(`ct-${i}`);
-        trunk.parent = root;
-        trunk.position.set(tx, s.y + 1.8 * scale, tz);
-        trunk.scaling.set(scale * 0.65, scale * 0.85, scale * 0.65);
-        trunk.freezeWorldMatrix();
+          const offsets = [
+            [0, 5.6, 0, 1.15],
+            [1.65, 4.7, 0.85, 0.78],
+            [-1.5, 4.9, -0.95, 0.84],
+            [0.45, 5.1, -1.45, 0.72],
+          ];
+          offsets.forEach(([ox, oy, oz, os], k) => {
+            const lobe = oakCanopyM.createInstance(`oc-${i}-${k}`);
+            lobe.parent = root;
+            lobe.position.set(tx + ox * scale, s.y + oy * scale, tz + oz * scale);
+            lobe.rotation.set(k * 0.4, rotY + k, 0.15);
+            lobe.scaling.set(os * scale, os * scale * 0.82, os * scale);
+            lobe.freezeWorldMatrix();
+          });
+        } else {
+          const trunk = oakTrunkM.createInstance(`ct-${i}`);
+          trunk.parent = root;
+          trunk.position.set(tx, s.y + 1.8 * scale, tz);
+          trunk.scaling.set(scale * 0.65, scale * 0.85, scale * 0.65);
+          trunk.freezeWorldMatrix();
 
-        for (let b = 0; b < 3; b++) {
-          const tuft = cyLeafM.createInstance(`cl-${i}-${b}`);
-          tuft.parent = root;
-          const bs = scale * (1.0 - b * 0.16);
-          tuft.position.set(tx, s.y + (4.2 + b * 2.55) * scale, tz);
-          tuft.scaling.set(bs * 0.78, bs * 1.48, bs * 0.78);
-          tuft.rotation.y = rotY + b * 1.1;
-          tuft.freezeWorldMatrix();
+          for (let b = 0; b < 3; b++) {
+            const tuft = cyLeafM.createInstance(`cl-${i}-${b}`);
+            tuft.parent = root;
+            const bs = scale * (1.0 - b * 0.16);
+            tuft.position.set(tx, s.y + (4.2 + b * 2.55) * scale, tz);
+            tuft.scaling.set(bs * 0.78, bs * 1.48, bs * 0.78);
+            tuft.rotation.y = rotY + b * 1.1;
+            tuft.freezeWorldMatrix();
+          }
         }
       }
 
-      // Companion roadside shrub cluster near outer guardrail base
-      const sh = shrubM.createInstance(`sh-${i}`);
-      sh.parent = root;
-      const sDist = railOffset + 3.2 + (seed % 4) * 1.3;
-      sh.position.set(s.x - side * rx * sDist, s.y + 0.55, s.z - side * rz * sDist);
-      sh.scaling.set(1.25 + (seed % 3) * 0.25, 0.62, 1.05 + (seed % 2) * 0.25);
-      sh.rotation.y = rotY;
-      sh.freezeWorldMatrix();
+      // Companion roadside shrub cluster verified clear of ALL road segments
+      const sDist = railOffset + 3.8 + (seed % 4) * 1.3;
+      const sx = s.x - side * rx * sDist;
+      const sz = s.z - side * rz * sDist;
+      if (isClearOfTrack(sx, sz, 1.8, 1.2)) {
+        placedProps.push({ name: `shrub-${i}`, kind: 'shrub', x: sx, y: s.y, z: sz, radiusXZ: 1.5 });
+        const sh = shrubM.createInstance(`sh-${i}`);
+        sh.parent = root;
+        sh.position.set(sx, s.y + 0.52, sz);
+        sh.scaling.set(1.25 + (seed % 3) * 0.25, 0.62, 1.05 + (seed % 2) * 0.25);
+        sh.rotation.y = rotY;
+        sh.freezeWorldMatrix();
+      }
     }
   }
 
@@ -706,7 +741,7 @@ export function buildRaceTrackEnvironment(
     scene
   );
   finishStrip.parent = root;
-  finishStrip.position.set(startSample.x, startSample.y + 0.06, startSample.z);
+  finishStrip.position.set(startSample.x, startSample.y + 0.12, startSample.z);
   finishStrip.rotation.y = startAngle;
   finishStrip.material = finishMat;
   finishStrip.receiveShadows = true;
@@ -730,9 +765,9 @@ export function buildRaceTrackEnvironment(
     const leg = MeshBuilder.CreateBox(`gantryLeg-${side}`, { width: 1.2, height: 8.8, depth: 1.2 }, scene);
     leg.parent = root;
     leg.position.set(
-      startSample.x + side * startRx * (halfW + 1.9),
+      startSample.x + side * startRx * (railDist + 1.2),
       startSample.y + 4.4,
-      startSample.z + side * startRz * (halfW + 1.9)
+      startSample.z + side * startRz * (railDist + 1.2)
     );
     leg.rotation.y = startAngle;
     leg.material = gantryMat;
@@ -740,7 +775,7 @@ export function buildRaceTrackEnvironment(
 
   const bridge = MeshBuilder.CreateBox(
     'gantryBridge',
-    { width: level.roadWidth + 5.0, height: 2.0, depth: 1.4 },
+    { width: railDist * 2 + 2.8, height: 2.0, depth: 1.4 },
     scene
   );
   bridge.parent = root;
@@ -770,13 +805,13 @@ export function buildRaceTrackEnvironment(
     const bRx = bs.tz;
     const bRz = -bs.tx;
     const sign = b % 2 === 0 ? 1 : -1;
+    const bx = bs.x + sign * bRx * (railOffset + 5.2);
+    const bz = bs.z + sign * bRz * (railOffset + 5.2);
+    if (!isClearOfTrack(bx, bz, 3.0, 2.0)) continue;
+    placedProps.push({ name: `adBoard-${b}`, kind: 'sign', x: bx, y: bs.y, z: bz, radiusXZ: 2.5 });
     const board = MeshBuilder.CreateBox(`adBoard-${b}`, { width: 1.2, height: 3.4, depth: 14 }, scene);
     board.parent = root;
-    board.position.set(
-      bs.x + sign * bRx * (railOffset + 4.5),
-      bs.y + 2.2,
-      bs.z + sign * bRz * (railOffset + 4.5)
-    );
+    board.position.set(bx, bs.y + 2.2, bz);
     board.rotation.y = bAng;
     board.material = b % 2 === 0 ? sponsorMat : bannerMat;
     board.freezeWorldMatrix();
@@ -824,8 +859,8 @@ export function buildRaceTrackEnvironment(
         const s = samples[i];
         const rx = s.tz;
         const rz = -s.tx;
-        lPts.push(new Vector3(s.x - rx * (halfW - 0.5), s.y + 0.055, s.z - rz * (halfW - 0.5)));
-        rPts.push(new Vector3(s.x + rx * (halfW - 0.5), s.y + 0.055, s.z + rz * (halfW - 0.5)));
+        lPts.push(new Vector3(s.x - rx * (halfW - 0.5), s.y + 0.115, s.z - rz * (halfW - 0.5)));
+        rPts.push(new Vector3(s.x + rx * (halfW - 0.5), s.y + 0.115, s.z + rz * (halfW - 0.5)));
       }
       if (lPts.length >= 2) {
         const pad = MeshBuilder.CreateRibbon(
@@ -1018,31 +1053,44 @@ export function buildRaceTrackEnvironment(
     }
   }
 
-  // Mid-Ground Rolling Hills + Layered Distant Mountain Silhouettes (theme-aware)
+  // Mid-Ground Rolling Hills + Layered Distant Mountain Silhouettes
+  // Positioned strictly OUTSIDE bounds.maxR + hillRadiusXZ + safetyMargin so ZERO terrain can ever touch the road!
   const hillMat = new PBRMaterial('rollingHillMat', scene);
   hillMat.albedoColor = new Color3(theme.hillColor[0], theme.hillColor[1], theme.hillColor[2]);
   hillMat.roughness = 0.94;
   hillMat.metallic = 0.02;
 
-  const hillMaster = MeshBuilder.CreateIcoSphere('rollingHillMaster', { radius: 48, subdivisions: 1, flat: true }, scene);
+  const hillBaseRadius = 48;
+  const hillMaster = MeshBuilder.CreateIcoSphere(
+    'rollingHillMaster',
+    { radius: hillBaseRadius, subdivisions: 1, flat: true },
+    scene
+  );
   hillMaster.isVisible = false;
   hillMaster.parent = root;
   hillMaster.material = hillMat;
 
   for (let i = 0; i < 18; i++) {
     const ang = (i / 18) * Math.PI * 2;
-    const dist = 390 + (i % 3) * 40;
+    const scaleXZ = 1.6 + (i % 3) * 0.3;
+    const radiusXZ = hillBaseRadius * scaleXZ;
+    const dist = bounds.maxR + radiusXZ + 115 + (i % 3) * 45;
+    const hx = bounds.cx + Math.cos(ang) * dist;
+    const hz = bounds.cz + Math.sin(ang) * dist;
+    if (!isClearOfTrack(hx, hz, radiusXZ, 55)) continue;
+    placedProps.push({ name: `hill-${i}`, kind: 'hill', x: hx, y: 0, z: hz, radiusXZ });
     const h = hillMaster.createInstance(`hill-${i}`);
     h.parent = root;
-    h.position.set(140 + Math.cos(ang) * dist, -6 + (i % 4) * 6, 20 + Math.sin(ang) * dist);
-    h.scaling.set(1.9 + (i % 3) * 0.4, 0.55 + (i % 4) * 0.14, 1.8 + (i % 2) * 0.35);
+    h.position.set(hx, -8 + (i % 4) * 5, hz);
+    h.scaling.set(scaleXZ, 0.55 + (i % 4) * 0.14, scaleXZ * 0.92);
     h.rotation.y = ang;
     h.freezeWorldMatrix();
   }
 
+  const peakBaseRadius = 64;
   const peakMaster = MeshBuilder.CreateIcoSphere(
     'scenicPeakMaster',
-    { radius: 64, subdivisions: 1, flat: true },
+    { radius: peakBaseRadius, subdivisions: 1, flat: true },
     scene
   );
   peakMaster.isVisible = false;
@@ -1057,16 +1105,22 @@ export function buildRaceTrackEnvironment(
 
   for (let i = 0; i < 24; i++) {
     const ang = (i / 24) * Math.PI * 2 + 0.14;
-    const dist = 560 + (i % 3) * 55;
+    const scaleXZ = 1.5 + (i % 3) * 0.35;
+    const radiusXZ = peakBaseRadius * scaleXZ;
+    const dist = bounds.maxR + radiusXZ + 280 + (i % 3) * 65;
+    const px = bounds.cx + Math.cos(ang) * dist;
+    const pz = bounds.cz + Math.sin(ang) * dist;
+    if (!isClearOfTrack(px, pz, radiusXZ, 80)) continue;
+    placedProps.push({ name: `peak-${i}`, kind: 'peak', x: px, y: 0, z: pz, radiusXZ });
     const inst = peakMaster.createInstance(`peak-${i}`);
     inst.parent = root;
-    inst.position.set(140 + Math.cos(ang) * dist, 18 + (i % 5) * 10, 20 + Math.sin(ang) * dist);
-    inst.scaling.set(1.5 + (i % 3) * 0.35, 1.1 + (i % 4) * 0.45, 1.45 + (i % 2) * 0.35);
+    inst.position.set(px, 18 + (i % 5) * 10, pz);
+    inst.scaling.set(scaleXZ, 1.1 + (i % 4) * 0.45, scaleXZ * 0.94);
     inst.rotation.y = ang;
     inst.freezeWorldMatrix();
   }
 
-  // Pit Lane Control Tower opposite main grandstand
+  // Pit Lane Control Tower opposite main grandstand (outside guardrail)
   const towerGlassMat = new PBRMaterial('towerGlassMat', scene);
   towerGlassMat.albedoColor = new Color3(0.16, 0.32, 0.48);
   towerGlassMat.metallic = 0.72;
@@ -1075,9 +1129,9 @@ export function buildRaceTrackEnvironment(
   const pitBuilding = MeshBuilder.CreateBox('pitBuilding', { width: 10, height: 6.2, depth: 38 }, scene);
   pitBuilding.parent = root;
   pitBuilding.position.set(
-    startSample.x + startRx * (halfW + 17),
+    startSample.x + startRx * (railDist + 12.5),
     startSample.y + 3.0,
-    startSample.z + startRz * (halfW + 17)
+    startSample.z + startRz * (railDist + 12.5)
   );
   pitBuilding.rotation.y = startAngle;
   pitBuilding.material = standMat;
@@ -1086,9 +1140,9 @@ export function buildRaceTrackEnvironment(
   const controlTower = MeshBuilder.CreateBox('controlTower', { width: 6.5, height: 15, depth: 7.5 }, scene);
   controlTower.parent = root;
   controlTower.position.set(
-    startSample.x + startRx * (halfW + 19),
+    startSample.x + startRx * (railDist + 14.5),
     startSample.y + 7.5,
-    startSample.z + startRz * (halfW + 19) + 12
+    startSample.z + startRz * (railDist + 14.5) + 12
   );
   controlTower.rotation.y = startAngle;
   controlTower.material = standMat;
@@ -1097,18 +1151,51 @@ export function buildRaceTrackEnvironment(
   const towerWindow = MeshBuilder.CreateBox('towerWindow', { width: 7.1, height: 2.8, depth: 8.1 }, scene);
   towerWindow.parent = root;
   towerWindow.position.set(
-    startSample.x + startRx * (halfW + 19),
+    startSample.x + startRx * (railDist + 14.5),
     startSample.y + 13.0,
-    startSample.z + startRz * (halfW + 19) + 12
+    startSample.z + startRz * (railDist + 14.5) + 12
   );
   towerWindow.rotation.y = startAngle;
   towerWindow.material = towerGlassMat;
   towerWindow.freezeWorldMatrix();
 
+  // Development-only Debug Overlay (hidden by default; toggle with F9)
+  const debugRoot = new TransformNode('trackDebugOverlay', scene);
+  debugRoot.parent = root;
+  debugRoot.setEnabled(false);
+
+  const centerPts = samples.map((s) => new Vector3(s.x, s.y + 0.35, s.z));
+  centerPts.push(centerPts[0]);
+  const centerLine = MeshBuilder.CreateLines('dbgCenterline', { points: centerPts }, scene);
+  centerLine.color = new Color3(0.2, 0.85, 1.0);
+  centerLine.parent = debugRoot;
+
+  for (const [label, arr] of [
+    ['dbgLeftRoad', leftEdge],
+    ['dbgRightRoad', rightEdge],
+    ['dbgLeftBarrier', leftRailBot],
+    ['dbgRightBarrier', rightRailBot],
+  ] as Array<[string, Vector3[]]>) {
+    const line = MeshBuilder.CreateLines(
+      label,
+      { points: arr.map((p) => new Vector3(p.x, p.y + 0.25, p.z)) },
+      scene
+    );
+    line.color = label.includes('Barrier') ? new Color3(1.0, 0.65, 0.1) : new Color3(1, 1, 1);
+    line.parent = debugRoot;
+  }
+
+  // Run automated pre-race TrackValidator checks
+  const validation = validateRaceTrack(level, samples, placedProps, groundY);
+  if (!validation.valid) {
+    console.error(`[ApexCircuit TrackValidator] Issues detected on ${level.id}:`, validation.errors);
+  }
+
   return {
     root,
     samples,
     totalLength,
+    validation,
     checkpointGates,
     obstacleManager,
     obstacles: obstacleManager.bodies,
@@ -1139,6 +1226,9 @@ export function buildRaceTrackEnvironment(
           visual.headNode.rotation.y = Math.sin(elapsedSec * 2.4 + ob.phaseOffset) * 0.65;
         }
       }
+    },
+    setDebugVisible(visible: boolean) {
+      debugRoot.setEnabled(visible);
     },
     dispose() {
       scene.environmentTexture = null;

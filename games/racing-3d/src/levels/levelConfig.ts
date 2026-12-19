@@ -557,7 +557,7 @@ export function buildClosedSplineSamples(
       const t = s / samplesPerSegment;
       raw.push({
         x: catmullRom(p0.x, p1.x, p2.x, p3.x, t),
-        y: catmullRom(p0.y, p1.y, p2.y, p3.y, t),
+        y: Math.max(0, catmullRom(p0.y, p1.y, p2.y, p3.y, t)),
         z: catmullRom(p0.z, p1.z, p2.z, p3.z, t),
       });
     }

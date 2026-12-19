@@ -5,6 +5,10 @@ import {
   ObstacleManager,
 } from '../src/collision/CollisionSystem.js';
 import {
+  computeTrackBounds,
+  validateRaceTrack,
+} from '../src/validation/TrackValidator.js';
+import {
   CAR_MODELS,
   RACE_LEVELS,
   buildClosedSplineSamples,
@@ -305,6 +309,49 @@ describe('Apex Circuit 3D Core Simulation & Progression', () => {
     // All 5 career stages use distinct themed environments
     const themes = new Set(RACE_LEVELS.map((l) => l.environment));
     expect(themes.size).toBe(5);
+  });
+
+  it('passes full pre-race TrackValidator checks on all 5 circuits with zero terrain/hill overlap', () => {
+    for (const lvl of RACE_LEVELS) {
+      const { samples: s } = buildClosedSplineSamples(lvl.waypoints, 18);
+      const bounds = computeTrackBounds(s);
+      expect(bounds.minY).toBeGreaterThanOrEqual(0);
+
+      // Simulate exact hill & mountain peak placement formula used by TrackManager
+      const placedProps = [];
+      for (let i = 0; i < 18; i++) {
+        const ang = (i / 18) * Math.PI * 2;
+        const scaleXZ = 1.6 + (i % 3) * 0.3;
+        const radiusXZ = 48 * scaleXZ;
+        const dist = bounds.maxR + radiusXZ + 115 + (i % 3) * 45;
+        placedProps.push({
+          name: `hill-${i}`,
+          kind: 'hill' as const,
+          x: bounds.cx + Math.cos(ang) * dist,
+          y: 0,
+          z: bounds.cz + Math.sin(ang) * dist,
+          radiusXZ,
+        });
+      }
+      for (let i = 0; i < 24; i++) {
+        const ang = (i / 24) * Math.PI * 2 + 0.14;
+        const scaleXZ = 1.5 + (i % 3) * 0.35;
+        const radiusXZ = 64 * scaleXZ;
+        const dist = bounds.maxR + radiusXZ + 280 + (i % 3) * 65;
+        placedProps.push({
+          name: `peak-${i}`,
+          kind: 'peak' as const,
+          x: bounds.cx + Math.cos(ang) * dist,
+          y: 0,
+          z: bounds.cz + Math.sin(ang) * dist,
+          radiusXZ,
+        });
+      }
+
+      const result = validateRaceTrack(lvl, s, placedProps, -0.6);
+      expect(result.valid).toBe(true);
+      expect(result.errors).toEqual([]);
+    }
   });
 
   it('exchanges physical momentum in car-to-car collisions and updates dynamic obstacles', () => {
