@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" fill="none">
+  <rect width="1280" height="720" fill="#060B16"/>
+  <rect y="0" width="1280" height="390" fill="#081224"/>
+  <!-- Atmospheric Horizon Glow -->
+  <ellipse cx="640" cy="365" rx="540" ry="110" fill="#0284C7" fill-opacity="0.14"/>
+  <ellipse cx="640" cy="365" rx="280" ry="52" fill="#38BDF8" fill-opacity="0.18"/>
+  <!-- Distant Futuristic Skyline -->
+  <g fill="#0C172B" stroke="#1E3A5F" stroke-width="1">
+    <rect x="60" y="160" width="76" height="230"/>
+    <rect x="150" y="210" width="58" height="180"/>
+    <rect x="224" y="120" width="90" height="270"/>
+    <rect x="330" y="185" width="64" height="205"/>
+    <rect x="886" y="175" width="68" height="215"/>
+    <rect x="970" y="110" width="92" height="280"/>
+    <rect x="1080" y="200" width="62" height="190"/>
+    <rect x="1158" y="145" width="72" height="245"/>
+  </g>
+  <!-- Skyline Window Accents -->
+  <g fill="#38BDF8" fill-opacity="0.32">
+    <rect x="76" y="190" width="44" height="4"/>
+    <rect x="76" y="216" width="44" height="4"/>
+    <rect x="242" y="150" width="54" height="4"/>
+    <rect x="242" y="180" width="54" height="4"/>
+    <rect x="988" y="142" width="56" height="4"/>
+    <rect x="988" y="176" width="56" height="4"/>
+    <rect x="1172" y="182" width="44" height="4"/>
+  </g>
+  <!-- Floating Orbital Platforms -->
+  <g>
+    <polygon points="150,270 280,270 260,290 170,290" fill="#0F1F3A" stroke="#38BDF8" stroke-opacity="0.5"/>
+    <polygon points="985,250 1125,250 1105,270 1005,270" fill="#0F1F3A" stroke="#38BDF8" stroke-opacity="0.5"/>
+  </g>
+  <!-- Elevated 3-Lane Orbital Skyway -->
+  <polygon points="560,365 720,365 1170,720 110,720" fill="#0E1729"/>
+  <polygon points="560,365 574,365 162,720 110,720" fill="#1E293B"/>
+  <polygon points="706,365 720,365 1170,720 1118,720" fill="#1E293B"/>
+  <!-- Glowing Side Rails -->
+  <line x1="574" y1="365" x2="162" y2="720" stroke="#38BDF8" stroke-width="3.5"/>
+  <line x1="706" y1="365" x2="1118" y2="720" stroke="#38BDF8" stroke-width="3.5"/>
+  <!-- 3-Lane Dividers -->
+  <line x1="613" y1="365" x2="452" y2="720" stroke="#38BDF8" stroke-width="2.5" stroke-dasharray="28 18"/>
+  <line x1="667" y1="365" x2="828" y2="720" stroke="#38BDF8" stroke-width="2.5" stroke-dasharray="28 18"/>
+  <!-- Overhead Skyway Portal Arches -->
+  <g stroke="#334155" stroke-width="10" fill="none">
+    <path d="M510 385 L510 295 L770 295 L770 385"/>
+    <path d="M405 455 L405 235 L875 235 L875 455"/>
+    <path d="M265 565 L265 155 L1015 155 L1015 565"/>
+  </g>
+  <g stroke="#38BDF8" stroke-width="2.5" fill="none" stroke-opacity="0.75">
+    <line x1="520" y1="302" x2="760" y2="302"/>
+    <line x1="418" y1="244" x2="862" y2="244"/>
+    <line x1="280" y1="166" x2="1000" y2="166"/>
+  </g>
+  <!-- Energy Core Collectibles (Right Lane) -->
+  <g transform="translate(808,525)">
+    <polygon points="0,-24 18,0 0,24 -18,0" fill="#38BDF8" fill-opacity="0.88" stroke="#E0F2FE" stroke-width="2"/>
+  </g>
+  <g transform="translate(760,468) scale(0.75)">
+    <polygon points="0,-24 18,0 0,24 -18,0" fill="#38BDF8" fill-opacity="0.82" stroke="#E0F2FE" stroke-width="2"/>
+  </g>
+  <!-- Low Jump Barrier (Left Lane) -->
+  <g transform="translate(465,530)">
+    <rect x="-72" y="-12" width="144" height="36" rx="6" fill="#1E293B" stroke="#475569" stroke-width="2"/>
+    <rect x="-76" y="-22" width="152" height="14" rx="4" fill="#EF4444" fill-opacity="0.92"/>
+  </g>
+  <!-- Articulated Futuristic Cyber-Runner (Center Lane Hero) -->
+  <g transform="translate(640,485)">
+    <!-- Soft Ground Shadow -->
+    <ellipse cx="0" cy="148" rx="64" ry="15" fill="#020617" fill-opacity="0.72"/>
+    <!-- Left Leg (back stride) -->
+    <path d="M-14 48 L-48 96 L-28 134" stroke="#0F172A" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M-48 96 L-28 134" stroke="#0284C7" stroke-width="14" stroke-linecap="round"/>
+    <!-- Right Leg (forward drive) -->
+    <path d="M16 48 L52 88 L26 140" stroke="#0F172A" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M52 88 L26 140" stroke="#0284C7" stroke-width="14" stroke-linecap="round"/>
+    <!-- Glowing Boots -->
+    <rect x="-40" y="128" width="28" height="10" rx="4" fill="#7DD3FC"/>
+    <rect x="14" y="135" width="28" height="10" rx="4" fill="#7DD3FC"/>
+    <!-- Torso Armor + Jetpack -->
+    <rect x="-32" y="-26" width="64" height="80" rx="14" fill="#1E293B" stroke="#475569" stroke-width="2"/>
+    <rect x="-30" y="-22" width="60" height="44" rx="10" fill="#0284C7"/>
+    <rect x="-22" y="-12" width="44" height="10" rx="4" fill="#7DD3FC"/>
+    <rect x="-18" y="8" width="36" height="22" rx="6" fill="#0F172A" stroke="#38BDF8" stroke-width="1.5"/>
+    <!-- Pivoting Arms -->
+    <path d="M-32 -14 L-66 20 L-48 48" stroke="#0F172A" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M32 -14 L64 10 L82 -22" stroke="#0F172A" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M64 10 L82 -22" stroke="#0284C7" stroke-width="11" stroke-linecap="round"/>
+    <!-- Helmet & Cyan Visor -->
+    <circle cx="0" cy="-54" r="24" fill="#0284C7" stroke="#7DD3FC" stroke-width="2"/>
+    <rect x="-16" y="-61" width="32" height="11" rx="5" fill="#E0F2FE"/>
+  </g>
+</svg>

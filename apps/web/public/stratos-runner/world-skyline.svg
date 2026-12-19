@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" fill="none">
+  <rect width="960" height="540" fill="#060B16"/>
+  <ellipse cx="480" cy="310" rx="420" ry="120" fill="#0284C7" fill-opacity="0.16"/>
+  <g fill="#0B1528" stroke="#1E3A5F" stroke-width="1.5">
+    <rect x="40" y="95" width="95" height="445"/>
+    <rect x="160" y="155" width="75" height="385"/>
+    <rect x="260" y="75" width="110" height="465"/>
+    <rect x="610" y="110" width="95" height="430"/>
+    <rect x="730" y="55" width="112" height="485"/>
+    <rect x="862" y="145" width="74" height="395"/>
+  </g>
+  <!-- Elevated Skyway Ribbon in Atmospheric Mist -->
+  <polygon points="415,280 545,280 810,540 150,540" fill="#0F172A"/>
+  <line x1="422" y1="280" x2="180" y2="540" stroke="#38BDF8" stroke-width="3"/>
+  <line x1="538" y1="280" x2="780" y2="540" stroke="#38BDF8" stroke-width="3"/>
+  <line x1="460" y1="280" x2="375" y2="540" stroke="#38BDF8" stroke-width="2" stroke-dasharray="16 12"/>
+  <line x1="500" y1="280" x2="585" y2="540" stroke="#38BDF8" stroke-width="2" stroke-dasharray="16 12"/>
+  <!-- Floating Platform Modules -->
+  <rect x="120" y="210" width="120" height="18" rx="4" fill="#1E293B" stroke="#38BDF8" stroke-opacity="0.6"/>
+  <rect x="720" y="190" width="140" height="18" rx="4" fill="#1E293B" stroke="#38BDF8" stroke-opacity="0.6"/>
+  <g stroke="#38BDF8" stroke-width="2" stroke-opacity="0.45">
+    <path d="M350 315 L350 205 L610 205 L610 315"/>
+    <path d="M265 405 L265 130 L695 130 L695 405"/>
+  </g>
+</svg>
