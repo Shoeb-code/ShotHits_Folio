@@ -70,6 +70,83 @@ function formatKeyLabel(key: string): string {
   return key.toUpperCase();
 }
 
+function FeatureShowcaseCard({
+  item,
+  idx,
+  prefersReducedMotion,
+  isTouch,
+}: {
+  item: (typeof FEATURE_ITEMS)[number];
+  idx: number;
+  prefersReducedMotion: boolean;
+  isTouch: boolean;
+}) {
+  const px = useMotionValue(0);
+  const py = useMotionValue(0);
+  const rotY = useSpring(useTransform(px, [-0.5, 0.5], [-3.5, 3.5]), {
+    stiffness: 240,
+    damping: 22,
+  });
+  const rotX = useSpring(useTransform(py, [-0.5, 0.5], [3.5, -3.5]), {
+    stiffness: 240,
+    damping: 22,
+  });
+
+  const tiltEnabled = !prefersReducedMotion && !isTouch;
+
+  return (
+    <div style={tiltEnabled ? { perspective: 900 } : undefined} className="h-full">
+      <motion.article
+        initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.15 }}
+        transition={{ duration: 0.3, delay: idx * 0.05 }}
+        whileHover={prefersReducedMotion ? undefined : { y: -4 }}
+        style={
+          tiltEnabled
+            ? { rotateX: rotX, rotateY: rotY, transformStyle: 'preserve-3d' }
+            : undefined
+        }
+        onPointerMove={(e) => {
+          if (!tiltEnabled) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          px.set((e.clientX - rect.left) / rect.width - 0.5);
+          py.set((e.clientY - rect.top) / rect.height - 0.5);
+        }}
+        onPointerLeave={() => {
+          px.set(0);
+          py.set(0);
+        }}
+        className="group h-full flex flex-col rounded-2xl bg-[#070A10] border border-slate-800/90 hover:border-[#0284C7]/75 overflow-hidden shadow-[0_14px_32px_-18px_rgba(0,0,0,0.85)] hover:shadow-[0_20px_40px_-18px_rgba(2,132,199,0.28)] transition-[border-color,box-shadow] duration-300"
+      >
+        <div className="relative h-[168px] shrink-0 overflow-hidden bg-[#05080D] flex items-center justify-center">
+          <img
+            src={item.image}
+            alt={item.title}
+            loading="lazy"
+            className="w-full h-full object-cover object-center scale-[1.02] group-hover:scale-[1.06] transition-transform duration-400"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#070A10]/80 via-transparent to-transparent"
+          />
+        </div>
+        <div className="p-[18px] sm:p-5 flex-1 flex flex-col justify-center space-y-1.5">
+          <span className="text-[10.5px] font-extrabold uppercase tracking-widest text-[#38BDF8]">
+            {item.eyebrow}
+          </span>
+          <h3 className="text-[19px] font-black text-white leading-snug tracking-tight">
+            {item.title}
+          </h3>
+          <p className="text-[13.5px] text-slate-400 leading-snug line-clamp-2">
+            {item.description}
+          </p>
+        </div>
+      </motion.article>
+    </div>
+  );
+}
+
 export function ApexCircuitExperience({
   game,
   similar,
@@ -381,52 +458,30 @@ export function ApexCircuitExperience({
          ===================================================================== */}
       <section
         id="features"
-        className="py-16 sm:py-20 bg-[#0B111E] border-y border-slate-800/80 scroll-mt-24"
+        className="py-11 sm:py-14 bg-[#0B111E] border-y border-slate-800/80 scroll-mt-24"
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
-          <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center px-3 py-1 rounded-lg bg-[#0F172A] border border-slate-800 text-[11px] font-extrabold uppercase tracking-widest text-[#38BDF8]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-7">
+          <div className="space-y-1.5 max-w-2xl">
+            <div className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#0F172A] border border-slate-800 text-[10.5px] font-extrabold uppercase tracking-widest text-[#38BDF8]">
               TRACK TELEMETRY &amp; SYSTEMS
             </div>
-            <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+            <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
               Engineered for the Circuit
             </h2>
-            <p className="text-sm sm:text-base text-slate-400">
+            <p className="text-sm text-slate-400">
               Built directly on the PlayGrid Babylon.js runtime for responsive driving and crisp visual telemetry.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {FEATURE_ITEMS.map((item, idx) => (
-              <motion.article
+              <FeatureShowcaseCard
                 key={item.id}
-                initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.15 }}
-                transition={{ duration: 0.35, delay: idx * 0.06 }}
-                whileHover={prefersReducedMotion ? undefined : { y: -4 }}
-                className="group rounded-[1.75rem] bg-[#070A10] border border-slate-800 hover:border-[#0284C7]/70 overflow-hidden shadow-[0_20px_44px_-24px_rgba(0,0,0,0.8)] transition-all"
-              >
-                <div className="relative aspect-[16/9.5] overflow-hidden bg-[#05080D]">
-                  <img
-                    src={item.image}
-                    alt={item.title}
-                    loading="lazy"
-                    className="w-full h-full object-cover scale-[1.02] group-hover:scale-[1.06] transition-transform duration-500"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#070A10] via-transparent to-transparent opacity-65"
-                  />
-                </div>
-                <div className="p-6 space-y-2">
-                  <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#38BDF8]">
-                    {item.eyebrow}
-                  </span>
-                  <h3 className="text-xl font-black text-white">{item.title}</h3>
-                  <p className="text-sm text-slate-400 leading-relaxed">{item.description}</p>
-                </div>
-              </motion.article>
+                item={item}
+                idx={idx}
+                prefersReducedMotion={prefersReducedMotion}
+                isTouch={isTouch}
+              />
             ))}
           </div>
         </div>
