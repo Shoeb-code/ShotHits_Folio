@@ -221,15 +221,43 @@ export function createSportsCarMesh(
   canopy.parent = chassisPivot;
   shadowCasters.push(canopy);
 
-  // Subtle metallic roof cap over greenhouse
+  // Subtle metallic roof cap + hood aero dome + front intake grille
   const roofSpine = MeshBuilder.CreateBox(
     `${namePrefix}-roofSpine`,
-    { width: 0.96, height: 0.05, depth: 0.95 },
+    { width: 0.98, height: 0.05, depth: 0.96 },
     scene
   );
   roofSpine.parent = chassisPivot;
   roofSpine.position.set(0, modelId === 'supercar' ? 0.99 : 1.07, -0.32);
   roofSpine.material = paintMat;
+
+  const hoodScoop = MeshBuilder.CreateBox(
+    `${namePrefix}-hoodScoop`,
+    { width: modelId === 'supercar' ? 0.62 : 0.72, height: 0.045, depth: 0.92 },
+    scene
+  );
+  hoodScoop.parent = chassisPivot;
+  hoodScoop.position.set(0, modelId === 'supercar' ? 0.61 : 0.67, 1.42);
+  hoodScoop.rotation.x = 0.14;
+  hoodScoop.material = carbonMat;
+
+  const frontGrille = MeshBuilder.CreateBox(
+    `${namePrefix}-grille`,
+    { width: 1.24, height: 0.18, depth: 0.08 },
+    scene
+  );
+  frontGrille.parent = chassisPivot;
+  frontGrille.position.set(0, 0.28, 2.33);
+  frontGrille.material = carbonMat;
+
+  const grilleBar = MeshBuilder.CreateBox(
+    `${namePrefix}-grilleBar`,
+    { width: 1.18, height: 0.03, depth: 0.09 },
+    scene
+  );
+  grilleBar.parent = chassisPivot;
+  grilleBar.position.set(0, 0.28, 2.34);
+  grilleBar.material = accentMat;
 
   // Front Carbon Aero Splitter & Side Skirts
   const frontLip = MeshBuilder.CreateBox(
@@ -249,6 +277,24 @@ export function createSportsCarMesh(
   rearDiffuser.parent = chassisPivot;
   rearDiffuser.position.set(0, 0.24, -2.18);
   rearDiffuser.material = carbonMat;
+
+  // Sculpted Wheel Arch Fenders over all 4 tires
+  const archHalf = modelId === 'track-racer' ? 1.03 : 0.96;
+  for (const [axIdx, ax] of [
+    [-archHalf, 1.4],
+    [archHalf, 1.4],
+    [-archHalf - 0.02, -1.35],
+    [archHalf + 0.02, -1.35],
+  ].entries()) {
+    const arch = MeshBuilder.CreateBox(
+      `${namePrefix}-arch-${axIdx}`,
+      { width: 0.18, height: 0.1, depth: 0.86 },
+      scene
+    );
+    arch.parent = chassisPivot;
+    arch.position.set(ax[0], 0.67, ax[1]);
+    arch.material = modelId === 'track-racer' ? carbonMat : paintMat;
+  }
 
   // Dual Chrome Exhaust Tips + Side Accent Blades + Aero Mirrors
   for (const side of [-1, 1]) {
@@ -429,8 +475,16 @@ export function createSportsCarMesh(
     rotor.parent = spinNode;
     rotor.material = rotorMat;
 
-    // Outer Alloy Rim Barrel + Radial Spoke Crossbars
+    // Outer Alloy Rim Barrel + Brake Caliper + 5-Spoke Racing Wheel
     const outerSign = wc.x < 0 ? -1 : 1;
+    const caliper = MeshBuilder.CreateBox(
+      `${namePrefix}-caliper-${idx}`,
+      { width: tireWidth + 0.03, height: 0.16, depth: 0.12 },
+      scene
+    );
+    caliper.parent = steerPivot;
+    caliper.position.set(outerSign * 0.02, 0.06, -0.15);
+    caliper.material = accentMat;
     const rimRing = MeshBuilder.CreateTorus(
       `${namePrefix}-rimRing-${idx}`,
       { diameter: 0.46, thickness: 0.045, tessellation: 22 },
@@ -441,15 +495,15 @@ export function createSportsCarMesh(
     rimRing.parent = spinNode;
     rimRing.material = alloyMat;
 
-    for (let s = 0; s < 3; s++) {
+    for (let s = 0; s < 5; s++) {
       const spoke = MeshBuilder.CreateBox(
         `${namePrefix}-spoke-${idx}-${s}`,
-        { width: 0.028, height: 0.44, depth: 0.04 },
+        { width: 0.026, height: 0.44, depth: 0.036 },
         scene
       );
       spoke.parent = spinNode;
       spoke.position.x = outerSign * (tireWidth * 0.48);
-      spoke.rotation.x = (s / 3) * Math.PI;
+      spoke.rotation.x = (s / 5) * Math.PI;
       spoke.material = alloyMat;
     }
 
@@ -595,6 +649,25 @@ export class DriftEffectsPool {
       skid.mesh.rotation.y = heading;
       skid.mesh.isVisible = true;
       skid.active = true;
+    }
+  }
+
+  public emitImpactBurst(x: number, y: number, z: number, count = 4): void {
+    for (let i = 0; i < count; i++) {
+      const puff = this.puffs[this.nextPuff % this.puffs.length];
+      this.nextPuff += 1;
+      puff.mesh.position.set(
+        x + (Math.random() - 0.5) * 1.1,
+        y + 0.45,
+        z + (Math.random() - 0.5) * 1.1
+      );
+      puff.mesh.scaling.setAll(0.75);
+      puff.mesh.isVisible = true;
+      puff.age = 0;
+      puff.maxAge = 0.42;
+      puff.vx = (Math.random() - 0.5) * 5.2;
+      puff.vy = 2.0 + Math.random() * 1.6;
+      puff.vz = (Math.random() - 0.5) * 5.2;
     }
   }
 

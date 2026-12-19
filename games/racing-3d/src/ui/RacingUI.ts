@@ -39,6 +39,10 @@ export interface HudRenderData {
   collisions: number;
   objectiveSummary: string;
   isOffTrack: boolean;
+  surface?: string;
+  integrity?: number;
+  hazardWarning?: string;
+  raceAlert?: string;
   cameraMode: CameraMode;
   muted: boolean;
 }
@@ -166,6 +170,9 @@ export class RacingUI {
   private hudCountdownEl: HTMLElement | null = null;
   private hudCamBtn: HTMLElement | null = null;
   private hudMuteBtn: HTMLElement | null = null;
+  private hudWarningEl: HTMLElement | null = null;
+  private hudAlertEl: HTMLElement | null = null;
+  private hudIntegrityEl: HTMLElement | null = null;
   private nextCountdownEl: HTMLElement | null = null;
 
   constructor(container: HTMLElement, callbacks: RacingUICallbacks) {
@@ -534,11 +541,16 @@ export class RacingUI {
       </div>
 
       <div id="hud-countdown" style="margin:auto;font-size:58px;font-weight:900;color:#38BDF8;text-shadow:0 6px 28px rgba(2,132,199,0.85);display:none;"></div>
+      <div id="hud-alert" style="margin:8px auto 0;padding:6px 14px;border-radius:10px;background:rgba(7,10,16,0.86);border:1px solid rgba(56,189,248,0.55);font-size:12px;font-weight:900;letter-spacing:0.08em;color:#7DD3FC;display:none;"></div>
 
       <div class="apex-hud-bottom">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          <div id="hud-drift" class="apex-pill" style="display:none;background:rgba(2,132,199,0.88);color:#FFFFFF;"></div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <div id="hud-drift" class="apex-pill" style="display:none;background:rgba(2,132,199,0.88);color:#FFFFFF;"></div>
+            <div id="hud-warning" class="apex-pill" style="display:none;background:rgba(245,158,11,0.22);border-color:rgba(251,191,36,0.65);color:#FCD34D;"></div>
+          </div>
           <div class="apex-hud-box" style="display:inline-flex;align-items:center;gap:12px;font-size:12px;margin-left:auto;">
+            <span id="hud-integrity" style="font-weight:800;color:#38BDF8;">CHASSIS 100%</span>
             <span id="hud-cp" style="font-weight:800;color:#7DD3FC;">CP 0/${initial.totalCheckpoints}</span>
             <span id="hud-obj" style="color:#E2E8F0;font-weight:700;">${initial.objectiveSummary}</span>
           </div>
@@ -571,6 +583,9 @@ export class RacingUI {
     this.hudCountdownEl = this.root.querySelector('#hud-countdown');
     this.hudCamBtn = this.root.querySelector('#hud-cam-btn');
     this.hudMuteBtn = this.root.querySelector('#hud-mute-btn');
+    this.hudWarningEl = this.root.querySelector('#hud-warning');
+    this.hudAlertEl = this.root.querySelector('#hud-alert');
+    this.hudIntegrityEl = this.root.querySelector('#hud-integrity');
 
     this.bindClick('#hud-cam-btn', () => this.callbacks.onCycleCamera());
     this.bindClick('#hud-reset-btn', () => this.callbacks.onRecoverVehicle());
@@ -616,8 +631,30 @@ export class RacingUI {
     }
     if (this.hudObjectiveEl) {
       this.hudObjectiveEl.textContent = data.isOffTrack
-        ? 'OFF TRACK — REDUCED GRIP'
-        : data.objectiveSummary;
+        ? 'CURB / OFF-LINE — REDUCED GRIP'
+        : data.surface === 'drift_pad'
+          ? 'LOW-GRIP DRIFT ZONE · ' + data.objectiveSummary
+          : data.objectiveSummary;
+    }
+    if (this.hudIntegrityEl && data.integrity !== undefined) {
+      this.hudIntegrityEl.textContent = `CHASSIS ${data.integrity}%`;
+      this.hudIntegrityEl.style.color = data.integrity < 60 ? '#FCA5A5' : '#38BDF8';
+    }
+    if (this.hudWarningEl) {
+      if (data.hazardWarning) {
+        this.hudWarningEl.style.display = 'inline-flex';
+        this.hudWarningEl.textContent = data.hazardWarning;
+      } else {
+        this.hudWarningEl.style.display = 'none';
+      }
+    }
+    if (this.hudAlertEl) {
+      if (data.raceAlert) {
+        this.hudAlertEl.style.display = 'block';
+        this.hudAlertEl.textContent = data.raceAlert;
+      } else {
+        this.hudAlertEl.style.display = 'none';
+      }
     }
     if (this.hudCountdownEl) {
       if (data.countdownText) {
@@ -807,6 +844,9 @@ export class RacingUI {
     this.hudCountdownEl = null;
     this.hudCamBtn = null;
     this.hudMuteBtn = null;
+    this.hudWarningEl = null;
+    this.hudAlertEl = null;
+    this.hudIntegrityEl = null;
     this.nextCountdownEl = null;
   }
 

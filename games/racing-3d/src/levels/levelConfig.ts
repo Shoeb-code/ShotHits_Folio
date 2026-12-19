@@ -6,6 +6,7 @@ import type {
   RaceLevel,
   SplineProjection,
   SplineSample,
+  TrackSurfaceType,
   TrackWaypoint,
   UpgradeState,
   VehicleStats,
@@ -174,13 +175,13 @@ function scaleCircuitWaypoints(
   }));
 }
 
-// Grand Prix scale circuits engineered for 4-5+ minute races at realistic ~150-220 km/h speeds
+// Grand Prix scale circuits engineered for 4-5+ minute races AND collinear straight start grids (tx = 0, tz = 1 at spawn)
 export const RACE_LEVELS: RaceLevel[] = [
   {
     id: 'level-1-rookie',
     order: 1,
     name: 'Rookie Circuit',
-    subtitle: 'Full 4-lap daylight Grand Prix circuit with wide lanes and sweeping bends.',
+    subtitle: 'Full 4-lap daylight Grand Prix circuit with wide lanes, sweeping bends, and gentle chicanes.',
     trackId: 'rookie-gp-circuit',
     environment: 'daylight',
     difficulty: 'easy',
@@ -193,18 +194,22 @@ export const RACE_LEVELS: RaceLevel[] = [
     waypoints: scaleCircuitWaypoints(
       [
         { x: 0, y: 0, z: 0 },
-        { x: 0, y: 0, z: 110 },
-        { x: 55, y: 1.0, z: 185 },
-        { x: 155, y: 2.0, z: 175 },
-        { x: 205, y: 1.2, z: 85 },
-        { x: 175, y: 0.4, z: -20 },
-        { x: 120, y: 0, z: -95 },
-        { x: 25, y: 0, z: -85 },
+        { x: 0, y: 0, z: 62 },
+        { x: 0, y: 0, z: 124 },
+        { x: 64, y: 1.0, z: 205 },
+        { x: 165, y: 2.0, z: 185 },
+        { x: 215, y: 1.2, z: 85 },
+        { x: 175, y: 0.4, z: -30 },
+        { x: 105, y: 0, z: -135 },
+        { x: 0, y: 0, z: -125 },
       ],
       2.15,
       1.3
     ),
-    obstacles: [],
+    obstacles: [
+      { id: 'r1-bar-1', kind: 'barrier', sampleIndex: 56, lateralOffset: -6.4, radius: 1.7, warningAheadSamples: 8 },
+      { id: 'r1-bar-2', kind: 'barrier', sampleIndex: 102, lateralOffset: 6.4, radius: 1.7, warningAheadSamples: 8 },
+    ],
     objectives: [
       { type: 'position', label: 'Finish 3rd or better (4 Laps)', targetValue: 3 },
       { type: 'time', label: 'Beat target time (4:40)', targetValue: 280000 },
@@ -221,7 +226,7 @@ export const RACE_LEVELS: RaceLevel[] = [
     id: 'level-2-speed',
     order: 2,
     name: 'Speed Challenge',
-    subtitle: 'Long high-velocity sunset circuit featuring flat-out straights and fast chicanes.',
+    subtitle: 'Long high-velocity sunset circuit featuring flat-out straights, barriers, and roving track bots.',
     trackId: 'sunset-speedway-gp',
     environment: 'sunset',
     difficulty: 'normal',
@@ -234,21 +239,24 @@ export const RACE_LEVELS: RaceLevel[] = [
     waypoints: scaleCircuitWaypoints(
       [
         { x: 0, y: 0, z: 0 },
-        { x: 0, y: 0, z: 135 },
-        { x: 50, y: 2.2, z: 215 },
-        { x: 145, y: 3.0, z: 205 },
-        { x: 190, y: 1.5, z: 115 },
-        { x: 135, y: 0.5, z: 32 },
-        { x: 195, y: 1.0, z: -72 },
-        { x: 118, y: 0, z: -158 },
-        { x: 14, y: 0, z: -118 },
+        { x: 0, y: 0, z: 70 },
+        { x: 0, y: 0, z: 142 },
+        { x: 56, y: 2.0, z: 225 },
+        { x: 155, y: 3.0, z: 210 },
+        { x: 195, y: 1.5, z: 112 },
+        { x: 138, y: 0.5, z: 25 },
+        { x: 195, y: 1.0, z: -78 },
+        { x: 118, y: 0, z: -170 },
+        { x: 0, y: 0, z: -135 },
       ],
       2.15,
       1.4
     ),
     obstacles: [
-      { sampleIndex: 36, lateralOffset: -5.8 },
-      { sampleIndex: 84, lateralOffset: 5.8 },
+      { id: 's2-bar-1', kind: 'barrier', sampleIndex: 38, lateralOffset: -5.4, radius: 1.75, warningAheadSamples: 9 },
+      { id: 's2-mov-1', kind: 'moving_barrier', sampleIndex: 72, lateralOffset: 0, radius: 1.55, patrolAmplitude: 5.2, patrolSpeed: 1.35, phaseOffset: 0, warningAheadSamples: 10 },
+      { id: 's2-rock-1', kind: 'rock', sampleIndex: 108, lateralOffset: 5.2, radius: 2.05, warningAheadSamples: 9 },
+      { id: 's2-bot-1', kind: 'bot', sampleIndex: 132, lateralOffset: 0, radius: 1.45, patrolAmplitude: 5.0, patrolSpeed: 1.65, phaseOffset: 1.4, warningAheadSamples: 10 },
     ],
     objectives: [
       { type: 'position', label: 'Finish 2nd or better (4 Laps)', targetValue: 2 },
@@ -268,12 +276,12 @@ export const RACE_LEVELS: RaceLevel[] = [
     id: 'level-3-drift',
     order: 3,
     name: 'Drift Arena',
-    subtitle: '5-lap technical circuit packed with sweeping hairpins for high-angle drift combos.',
+    subtitle: '5-lap technical circuit with low-grip drift zones, hairpin apexes, and patrolling track drones.',
     trackId: 'drift-arena-circuit',
     environment: 'daylight',
     difficulty: 'normal',
     laps: 5,
-    roadWidth: 19.5,
+    roadWidth: 19,
     targetTimeMs: 300000, // 5m 00s
     proTimeMs: 265000, // 4m 25s
     requiredDriftScore: 4500,
@@ -281,19 +289,27 @@ export const RACE_LEVELS: RaceLevel[] = [
     waypoints: scaleCircuitWaypoints(
       [
         { x: 0, y: 0, z: 0 },
-        { x: 0, y: 0, z: 95 },
-        { x: 75, y: 0.6, z: 145 },
-        { x: 148, y: 1.2, z: 88 },
-        { x: 88, y: 0.4, z: 22 },
-        { x: 155, y: 0.8, z: -58 },
-        { x: 96, y: 0, z: -135 },
-        { x: -16, y: 0, z: -110 },
-        { x: -28, y: 0, z: -45 },
+        { x: 0, y: 0, z: 54 },
+        { x: 0, y: 0, z: 108 },
+        { x: 78, y: 0.6, z: 155 },
+        { x: 152, y: 1.2, z: 92 },
+        { x: 92, y: 0.4, z: 18 },
+        { x: 158, y: 0.8, z: -64 },
+        { x: 96, y: 0, z: -152 },
+        { x: 0, y: 0, z: -120 },
       ],
-      1.9,
+      1.95,
       1.2
     ),
-    obstacles: [{ sampleIndex: 52, lateralOffset: 6.2 }],
+    driftZones: [
+      { startSampleFrac: 0.24, endSampleFrac: 0.42, gripMultiplier: 0.68 },
+      { startSampleFrac: 0.62, endSampleFrac: 0.8, gripMultiplier: 0.68 },
+    ],
+    obstacles: [
+      { id: 'd3-bar-1', kind: 'barrier', sampleIndex: 28, lateralOffset: 5.4, radius: 1.7, warningAheadSamples: 8 },
+      { id: 'd3-bot-1', kind: 'bot', sampleIndex: 66, lateralOffset: 0, radius: 1.45, patrolAmplitude: 5.2, patrolSpeed: 1.75, phaseOffset: 0.6, warningAheadSamples: 10 },
+      { id: 'd3-rock-1', kind: 'rock', sampleIndex: 118, lateralOffset: -5.2, radius: 2.0, warningAheadSamples: 9 },
+    ],
     objectives: [
       { type: 'drift', label: 'Score 4,500 Drift Pts (5 Laps)', targetValue: 4500 },
       { type: 'time', label: 'Beat target time (5:00)', targetValue: 300000 },
@@ -309,7 +325,7 @@ export const RACE_LEVELS: RaceLevel[] = [
     id: 'level-4-night',
     order: 4,
     name: 'Night Rush',
-    subtitle: '5-lap floodlit night stadium race demanding clean lines and sharp braking control.',
+    subtitle: '5-lap floodlit night stadium race with illuminated barricades, boulders, and hard-charging rivals.',
     trackId: 'night-rush-arena',
     environment: 'night',
     difficulty: 'hard',
@@ -323,23 +339,25 @@ export const RACE_LEVELS: RaceLevel[] = [
     waypoints: scaleCircuitWaypoints(
       [
         { x: 0, y: 0, z: 0 },
-        { x: 0, y: 0, z: 108 },
-        { x: 56, y: 0.8, z: 168 },
-        { x: 145, y: 1.5, z: 146 },
-        { x: 166, y: 0.6, z: 58 },
-        { x: 108, y: 0, z: -14 },
-        { x: 152, y: 0.6, z: -100 },
-        { x: 75, y: 0, z: -165 },
-        { x: -20, y: 0, z: -130 },
-        { x: -16, y: 0, z: -60 },
+        { x: 0, y: 0, z: 60 },
+        { x: 0, y: 0, z: 120 },
+        { x: 60, y: 0.8, z: 185 },
+        { x: 150, y: 1.5, z: 154 },
+        { x: 170, y: 0.6, z: 58 },
+        { x: 108, y: 0, z: -18 },
+        { x: 156, y: 0.6, z: -108 },
+        { x: 82, y: 0, z: -176 },
+        { x: 0, y: 0, z: -135 },
       ],
-      1.85,
+      1.9,
       1.2
     ),
     obstacles: [
-      { sampleIndex: 32, lateralOffset: 5.0 },
-      { sampleIndex: 74, lateralOffset: -5.0 },
-      { sampleIndex: 112, lateralOffset: 5.0 },
+      { id: 'n4-bar-1', kind: 'barrier', sampleIndex: 32, lateralOffset: 4.5, radius: 1.75, warningAheadSamples: 9 },
+      { id: 'n4-mov-1', kind: 'moving_barrier', sampleIndex: 64, lateralOffset: 0, radius: 1.55, patrolAmplitude: 4.6, patrolSpeed: 1.9, phaseOffset: 0.4, warningAheadSamples: 10 },
+      { id: 'n4-rock-1', kind: 'rock', sampleIndex: 96, lateralOffset: -4.4, radius: 2.05, warningAheadSamples: 9 },
+      { id: 'n4-bot-1', kind: 'bot', sampleIndex: 122, lateralOffset: 0, radius: 1.45, patrolAmplitude: 4.8, patrolSpeed: 2.05, phaseOffset: 2.1, warningAheadSamples: 10 },
+      { id: 'n4-bar-2', kind: 'barrier', sampleIndex: 144, lateralOffset: 4.3, radius: 1.7, warningAheadSamples: 9 },
     ],
     objectives: [
       { type: 'clean', label: 'Max 10 impacts & Finish Top 2', targetValue: 10 },
@@ -357,13 +375,13 @@ export const RACE_LEVELS: RaceLevel[] = [
   {
     id: 'level-5-pro',
     order: 5,
-    name: 'Pro Circuit',
-    subtitle: 'Flagship 5-lap Alpine Grand Prix with elevation climbs, technical chicanes, and elite AI.',
+    name: 'Survival Circuit',
+    subtitle: 'Flagship 5-lap Alpine Grand Prix featuring narrow mountain lanes, boulders, crossing bots, and elite AI.',
     trackId: 'pro-alpine-gp',
     environment: 'mountain',
     difficulty: 'hard',
     laps: 5,
-    roadWidth: 17.5,
+    roadWidth: 16.5,
     targetTimeMs: 330000, // 5m 30s
     proTimeMs: 288000, // 4m 48s
     requiredPosition: 1,
@@ -371,24 +389,29 @@ export const RACE_LEVELS: RaceLevel[] = [
     waypoints: scaleCircuitWaypoints(
       [
         { x: 0, y: 0, z: 0 },
-        { x: 0, y: 1.8, z: 118 },
-        { x: 64, y: 5.0, z: 185 },
-        { x: 160, y: 6.8, z: 160 },
-        { x: 186, y: 4.2, z: 70 },
-        { x: 120, y: 2.5, z: 6 },
-        { x: 168, y: 3.4, z: -84 },
-        { x: 110, y: 1.8, z: -168 },
-        { x: 18, y: 0.4, z: -156 },
-        { x: -26, y: 0, z: -82 },
+        { x: 0, y: 0.5, z: 64 },
+        { x: 0, y: 1.2, z: 128 },
+        { x: 66, y: 4.8, z: 196 },
+        { x: 164, y: 6.8, z: 164 },
+        { x: 188, y: 4.2, z: 72 },
+        { x: 120, y: 2.5, z: 4 },
+        { x: 170, y: 3.4, z: -88 },
+        { x: 110, y: 1.8, z: -176 },
+        { x: 0, y: 0, z: -140 },
       ],
-      1.9,
+      1.95,
       1.35
     ),
+    driftZones: [
+      { startSampleFrac: 0.48, endSampleFrac: 0.64, gripMultiplier: 0.72 },
+    ],
     obstacles: [
-      { sampleIndex: 26, lateralOffset: -5.0 },
-      { sampleIndex: 66, lateralOffset: 5.0 },
-      { sampleIndex: 102, lateralOffset: -5.0 },
-      { sampleIndex: 130, lateralOffset: 4.8 },
+      { id: 'p5-rock-1', kind: 'rock', sampleIndex: 28, lateralOffset: -4.2, radius: 2.15, warningAheadSamples: 10 },
+      { id: 'p5-bot-1', kind: 'bot', sampleIndex: 56, lateralOffset: 0, radius: 1.5, patrolAmplitude: 4.4, patrolSpeed: 2.15, phaseOffset: 0, warningAheadSamples: 10 },
+      { id: 'p5-bar-1', kind: 'barrier', sampleIndex: 82, lateralOffset: 4.2, radius: 1.75, warningAheadSamples: 9 },
+      { id: 'p5-mov-1', kind: 'moving_barrier', sampleIndex: 108, lateralOffset: 0, radius: 1.6, patrolAmplitude: 4.4, patrolSpeed: 2.25, phaseOffset: 1.5, warningAheadSamples: 10 },
+      { id: 'p5-rock-2', kind: 'rock', sampleIndex: 132, lateralOffset: -4.0, radius: 2.1, warningAheadSamples: 10 },
+      { id: 'p5-bot-2', kind: 'bot', sampleIndex: 148, lateralOffset: 0, radius: 1.45, patrolAmplitude: 4.3, patrolSpeed: 2.1, phaseOffset: 3.1, warningAheadSamples: 10 },
     ],
     objectives: [
       { type: 'position', label: 'Win 1st Place (5 Laps)', targetValue: 1 },
@@ -403,6 +426,31 @@ export const RACE_LEVELS: RaceLevel[] = [
     unlockRequirement: 'level-4-night',
   },
 ];
+
+export function resolveTrackSurface(
+  level: RaceLevel,
+  segmentIndex: number,
+  totalSamples: number,
+  lateralOffset: number
+): { surface: TrackSurfaceType; gripMultiplier: number; dragRate: number } {
+  const halfRoad = level.roadWidth * 0.5;
+  const absLat = Math.abs(lateralOffset);
+  if (absLat > halfRoad + 0.55) {
+    return { surface: 'offtrack', gripMultiplier: 0.56, dragRate: 1.35 };
+  }
+  if (absLat > halfRoad - 0.15) {
+    return { surface: 'curb', gripMultiplier: 0.88, dragRate: 0.25 };
+  }
+  if (level.driftZones && totalSamples > 0) {
+    const frac = segmentIndex / totalSamples;
+    for (const dz of level.driftZones) {
+      if (frac >= dz.startSampleFrac && frac <= dz.endSampleFrac) {
+        return { surface: 'drift_pad', gripMultiplier: dz.gripMultiplier, dragRate: 0.08 };
+      }
+    }
+  }
+  return { surface: 'asphalt', gripMultiplier: 1.0, dragRate: 0 };
+}
 
 export function computeVehicleStats(
   upgrades: UpgradeState,

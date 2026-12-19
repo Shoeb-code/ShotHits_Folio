@@ -14,6 +14,11 @@ import {
   TransformNode,
   Vector3,
 } from '@babylonjs/core';
+import {
+  ObstacleManager,
+  TrackBoundaryManager,
+  type DynamicObstacleBody,
+} from '../collision/CollisionSystem.js';
 import { ENVIRONMENT_THEMES, buildClosedSplineSamples } from '../levels/levelConfig.js';
 import type { EnvironmentThemeId, RaceLevel, SplineSample } from '../types.js';
 
@@ -22,11 +27,13 @@ export interface ActiveTrackObjects {
   samples: SplineSample[];
   totalLength: number;
   checkpointGates: Array<{ sampleIndex: number; mesh: Mesh; material: StandardMaterial }>;
-  obstacles: Array<{ x: number; y: number; z: number; radius: number }>;
+  obstacleManager: ObstacleManager;
+  obstacles: DynamicObstacleBody[];
   sunLight: DirectionalLight;
   hemiLight: HemisphericLight;
   shadowGen: ShadowGenerator | null;
   highlightCheckpoint(activeCheckpointIdx: number): void;
+  syncObstacles(elapsedSec: number): void;
   dispose(): void;
 }
 
@@ -221,9 +228,11 @@ export function buildRaceTrackEnvironment(
   ground.material = groundMat;
   ground.receiveShadows = true;
 
-  // Build spline samples & smooth ribbon road + striped curbs + continuous guardrails
+  // Build spline samples & smooth ribbon road + striped curbs + continuous guardrails synced to TrackBoundaryManager
   const { samples, totalLength } = buildClosedSplineSamples(level.waypoints, 18);
-  const halfW = level.roadWidth * 0.5;
+  const boundaryMgr = new TrackBoundaryManager(level.roadWidth);
+  const halfW = boundaryMgr.halfRoad;
+  const railDist = boundaryMgr.guardrailVisualOffset;
   const leftEdge: Vector3[] = [];
   const rightEdge: Vector3[] = [];
   const leftCurbInner: Vector3[] = [];
@@ -242,17 +251,16 @@ export function buildRaceTrackEnvironment(
     leftEdge.push(new Vector3(s.x - rx * halfW, s.y + 0.03, s.z - rz * halfW));
     rightEdge.push(new Vector3(s.x + rx * halfW, s.y + 0.03, s.z + rz * halfW));
 
-    leftCurbInner.push(new Vector3(s.x - rx * (halfW + 0.04), s.y + 0.05, s.z - rz * (halfW + 0.04)));
-    leftCurbOuter.push(new Vector3(s.x - rx * (halfW + 1.45), s.y + 0.18, s.z - rz * (halfW + 1.45)));
+    leftCurbInner.push(new Vector3(s.x - rx * (halfW + 0.02), s.y + 0.04, s.z - rz * (halfW + 0.02)));
+    leftCurbOuter.push(new Vector3(s.x - rx * (railDist + 0.08), s.y + 0.14, s.z - rz * (railDist + 0.08)));
 
-    rightCurbInner.push(new Vector3(s.x + rx * (halfW + 0.04), s.y + 0.05, s.z + rz * (halfW + 0.04)));
-    rightCurbOuter.push(new Vector3(s.x + rx * (halfW + 1.45), s.y + 0.18, s.z + rz * (halfW + 1.45)));
+    rightCurbInner.push(new Vector3(s.x + rx * (halfW + 0.02), s.y + 0.04, s.z + rz * (halfW + 0.02)));
+    rightCurbOuter.push(new Vector3(s.x + rx * (railDist + 0.08), s.y + 0.14, s.z + rz * (railDist + 0.08)));
 
-    const railDist = halfW + 3.15;
-    leftRailBot.push(new Vector3(s.x - rx * railDist, s.y + 0.42, s.z - rz * railDist));
-    leftRailTop.push(new Vector3(s.x - rx * railDist, s.y + 0.96, s.z - rz * railDist));
-    rightRailBot.push(new Vector3(s.x + rx * railDist, s.y + 0.42, s.z + rz * railDist));
-    rightRailTop.push(new Vector3(s.x + rx * railDist, s.y + 0.96, s.z + rz * railDist));
+    leftRailBot.push(new Vector3(s.x - rx * railDist, s.y + 0.36, s.z - rz * railDist));
+    leftRailTop.push(new Vector3(s.x - rx * railDist, s.y + 1.02, s.z - rz * railDist));
+    rightRailBot.push(new Vector3(s.x + rx * railDist, s.y + 0.36, s.z + rz * railDist));
+    rightRailTop.push(new Vector3(s.x + rx * railDist, s.y + 1.02, s.z + rz * railDist));
   }
 
   const asphaltTex = createAsphaltTexture(scene);
@@ -348,7 +356,7 @@ export function buildRaceTrackEnvironment(
   crownMat.specularColor = Color3.Black();
   treeCrownMaster.material = crownMat;
 
-  const railOffset = halfW + 3.25;
+  const railOffset = railDist + 0.15;
   for (let i = 0; i < samples.length; i += 3) {
     const s = samples[i];
     const rx = s.tz;
@@ -513,28 +521,216 @@ export function buildRaceTrackEnvironment(
     checkpointGates.push({ sampleIndex: sIdx, mesh: gate, material: gateMat });
   }
 
-  // Track Obstacles (chicane cones/pylons)
-  const obstacles: ActiveTrackObjects['obstacles'] = [];
-  const obsMat = new PBRMaterial('obsMat', scene);
-  obsMat.albedoColor = new Color3(0.95, 0.52, 0.08);
-  obsMat.roughness = 0.32;
+  // Drift-Zone Visual Polished Overlays
+  if (level.driftZones && level.driftZones.length > 0) {
+    const dzMat = new PBRMaterial('driftZoneMat', scene);
+    dzMat.albedoColor = new Color3(0.12, 0.34, 0.56);
+    dzMat.roughness = 0.22;
+    dzMat.metallic = 0.15;
+    dzMat.alpha = 0.42;
 
-  level.obstacles.forEach((ob, idx) => {
-    const s = samples[ob.sampleIndex % samples.length];
-    const rx = s.tz;
-    const rz = -s.tx;
-    const ox = s.x + rx * ob.lateralOffset;
-    const oz = s.z + rz * ob.lateralOffset;
-    const cone = MeshBuilder.CreateCylinder(
-      `obs-${idx}`,
-      { diameterTop: 0.7, diameterBottom: 1.55, height: 1.4, tessellation: 12 },
-      scene
-    );
-    cone.parent = root;
-    cone.position.set(ox, s.y + 0.7, oz);
-    cone.material = obsMat;
-    obstacles.push({ x: ox, y: s.y, z: oz, radius: 1.15 });
-  });
+    level.driftZones.forEach((dz, dzIdx) => {
+      const startIdx = Math.max(0, Math.floor(dz.startSampleFrac * samples.length));
+      const endIdx = Math.min(samples.length - 1, Math.floor(dz.endSampleFrac * samples.length));
+      const lPts: Vector3[] = [];
+      const rPts: Vector3[] = [];
+      for (let i = startIdx; i <= endIdx; i++) {
+        const s = samples[i];
+        const rx = s.tz;
+        const rz = -s.tx;
+        lPts.push(new Vector3(s.x - rx * (halfW - 0.5), s.y + 0.055, s.z - rz * (halfW - 0.5)));
+        rPts.push(new Vector3(s.x + rx * (halfW - 0.5), s.y + 0.055, s.z + rz * (halfW - 0.5)));
+      }
+      if (lPts.length >= 2) {
+        const pad = MeshBuilder.CreateRibbon(
+          `driftZone-${dzIdx}`,
+          { pathArray: [lPts, rPts], sideOrientation: Mesh.DOUBLESIDE },
+          scene
+        );
+        pad.parent = root;
+        pad.material = dzMat;
+      }
+    });
+  }
+
+  // Environmental Obstacles via ObstacleManager (Rocks, Barriers, Moving Barricades, Animated Track Bots)
+  const obstacleManager = new ObstacleManager(level, samples);
+  const obstacleNodes = new Map<string, { root: TransformNode; baseY: number; headNode?: TransformNode }>();
+
+  const rockMat = new PBRMaterial('rockBoulderMat', scene);
+  rockMat.albedoColor = new Color3(0.32, 0.36, 0.42);
+  rockMat.roughness = 0.9;
+  rockMat.metallic = 0.08;
+
+  const barrierConcreteMat = new PBRMaterial('barrierConcreteMat', scene);
+  barrierConcreteMat.albedoColor = new Color3(0.76, 0.8, 0.86);
+  barrierConcreteMat.roughness = 0.55;
+  barrierConcreteMat.metallic = 0.1;
+
+  const hazardAmberMat = new StandardMaterial('hazardAmberMat', scene);
+  hazardAmberMat.diffuseColor = new Color3(0.96, 0.58, 0.08);
+  hazardAmberMat.emissiveColor = new Color3(0.65, 0.32, 0.04);
+
+  const botArmorMat = new PBRMaterial('botArmorMat', scene);
+  botArmorMat.albedoColor = new Color3(0.14, 0.22, 0.34);
+  botArmorMat.metallic = 0.78;
+  botArmorMat.roughness = 0.24;
+
+  const botGlowMat = new StandardMaterial('botGlowMat', scene);
+  botGlowMat.diffuseColor = new Color3(0.22, 0.84, 1.0);
+  botGlowMat.emissiveColor = new Color3(0.2, 0.75, 1.0);
+
+  const laneMarkMat = new StandardMaterial('hazardLaneMat', scene);
+  laneMarkMat.diffuseColor = new Color3(0.96, 0.58, 0.08);
+  laneMarkMat.emissiveColor = new Color3(0.25, 0.12, 0.02);
+  laneMarkMat.alpha = 0.42;
+
+  for (const ob of obstacleManager.bodies) {
+    const obNode = new TransformNode(`obsNode-${ob.id}`, scene);
+    obNode.parent = root;
+    obNode.position.set(ob.x, ob.y, ob.z);
+    obNode.rotation.y = ob.heading;
+
+    // Place advance shoulder warning beacon posts a few samples before each hazard
+    const warnIdx = (ob.sampleIndex - Math.min(8, ob.warningAheadSamples) + samples.length) % samples.length;
+    const ws = samples[warnIdx];
+    const wRx = ws.tz;
+    const wRz = -ws.tx;
+    for (const side of [-1, 1]) {
+      const warnPost = MeshBuilder.CreateBox(
+        `warn-${ob.id}-${side}`,
+        { width: 0.32, height: 1.4, depth: 0.32 },
+        scene
+      );
+      warnPost.parent = root;
+      warnPost.position.set(
+        ws.x + side * wRx * (halfW + 0.75),
+        ws.y + 0.72,
+        ws.z + side * wRz * (halfW + 0.75)
+      );
+      warnPost.material = hazardAmberMat;
+    }
+
+    if (ob.kind === 'rock') {
+      const mainBoulder = MeshBuilder.CreateIcoSphere(
+        `rockMain-${ob.id}`,
+        { radius: ob.radius * 0.92, subdivisions: 1, flat: true },
+        scene
+      );
+      mainBoulder.parent = obNode;
+      mainBoulder.position.set(0, ob.radius * 0.58, 0);
+      mainBoulder.scaling.set(1.18, 0.88, 1.05);
+      mainBoulder.rotation.set(0.3, 0.6, 0.15);
+      mainBoulder.material = rockMat;
+
+      const sideStone = MeshBuilder.CreateIcoSphere(
+        `rockSub-${ob.id}`,
+        { radius: ob.radius * 0.48, subdivisions: 1, flat: true },
+        scene
+      );
+      sideStone.parent = obNode;
+      sideStone.position.set(ob.radius * 0.52, ob.radius * 0.3, ob.radius * 0.28);
+      sideStone.material = rockMat;
+      obstacleNodes.set(ob.id, { root: obNode, baseY: ob.y });
+    } else if (ob.kind === 'barrier' || ob.kind === 'moving_barrier') {
+      if (ob.kind === 'moving_barrier' && ob.patrolAmplitude > 0) {
+        const trackStrip = MeshBuilder.CreateBox(
+          `movTrack-${ob.id}`,
+          { width: ob.patrolAmplitude * 2 + 1.8, height: 0.04, depth: 1.1 },
+          scene
+        );
+        trackStrip.parent = root;
+        trackStrip.position.set(ob.baseX, ob.baseY + 0.055, ob.baseZ);
+        trackStrip.rotation.y = ob.heading;
+        trackStrip.material = laneMarkMat;
+      }
+
+      const jersey = MeshBuilder.CreateBox(
+        `barBody-${ob.id}`,
+        { width: ob.radius * 1.9, height: 1.12, depth: 0.92 },
+        scene
+      );
+      jersey.parent = obNode;
+      jersey.position.set(0, 0.56, 0);
+      jersey.material = barrierConcreteMat;
+
+      const topStripe = MeshBuilder.CreateBox(
+        `barTop-${ob.id}`,
+        { width: ob.radius * 1.82, height: 0.22, depth: 0.96 },
+        scene
+      );
+      topStripe.parent = obNode;
+      topStripe.position.set(0, 0.98, 0);
+      topStripe.material = hazardAmberMat;
+      obstacleNodes.set(ob.id, { root: obNode, baseY: ob.y });
+    } else {
+      // Fictional Animated Robotic Track Creature / Hover Drone
+      if (ob.patrolAmplitude > 0) {
+        const crossingZone = MeshBuilder.CreateBox(
+          `botZone-${ob.id}`,
+          { width: ob.patrolAmplitude * 2 + 1.6, height: 0.04, depth: 1.5 },
+          scene
+        );
+        crossingZone.parent = root;
+        crossingZone.position.set(ob.baseX, ob.baseY + 0.055, ob.baseZ);
+        crossingZone.rotation.y = ob.heading;
+        crossingZone.material = laneMarkMat;
+      }
+
+      const hull = MeshBuilder.CreateCylinder(
+        `botHull-${ob.id}`,
+        { diameterTop: 1.65, diameterBottom: 2.15, height: 0.72, tessellation: 6 },
+        scene
+      );
+      hull.parent = obNode;
+      hull.position.set(0, 0.72, 0);
+      hull.material = botArmorMat;
+
+      const headTurret = new TransformNode(`botHead-${ob.id}`, scene);
+      headTurret.parent = obNode;
+      headTurret.position.set(0, 1.18, 0);
+
+      const dome = MeshBuilder.CreateSphere(
+        `botDome-${ob.id}`,
+        { diameter: 1.05, segments: 10 },
+        scene
+      );
+      dome.parent = headTurret;
+      dome.material = botArmorMat;
+
+      const visor = MeshBuilder.CreateBox(
+        `botVisor-${ob.id}`,
+        { width: 0.78, height: 0.2, depth: 0.35 },
+        scene
+      );
+      visor.parent = headTurret;
+      visor.position.set(0, 0.06, -0.36);
+      visor.material = botGlowMat;
+
+      for (const side of [-1, 1]) {
+        const pod = MeshBuilder.CreateCylinder(
+          `botPod-${ob.id}-${side}`,
+          { diameter: 0.44, height: 0.9, tessellation: 8 },
+          scene
+        );
+        pod.rotation.x = Math.PI / 2;
+        pod.parent = obNode;
+        pod.position.set(side * 1.15, 0.65, 0);
+        pod.material = botArmorMat;
+
+        const thruster = MeshBuilder.CreateSphere(
+          `botGlow-${ob.id}-${side}`,
+          { diameter: 0.28, segments: 6 },
+          scene
+        );
+        thruster.parent = obNode;
+        thruster.position.set(side * 1.15, 0.35, 0);
+        thruster.material = botGlowMat;
+      }
+
+      obstacleNodes.set(ob.id, { root: obNode, baseY: ob.y, headNode: headTurret });
+    }
+  }
 
   // Peripheral Mountain Peaks / Stadium Skyline (instanced far outside track loop)
   const peakMaster = MeshBuilder.CreateCylinder(
@@ -568,7 +764,8 @@ export function buildRaceTrackEnvironment(
     samples,
     totalLength,
     checkpointGates,
-    obstacles,
+    obstacleManager,
+    obstacles: obstacleManager.bodies,
     sunLight,
     hemiLight,
     shadowGen,
@@ -584,6 +781,18 @@ export function buildRaceTrackEnvironment(
           g.material.alpha = 0.12;
         }
       });
+    },
+    syncObstacles(elapsedSec: number) {
+      obstacleManager.update(elapsedSec);
+      for (const ob of obstacleManager.bodies) {
+        const visual = obstacleNodes.get(ob.id);
+        if (!visual) continue;
+        const bob = ob.kind === 'bot' ? Math.sin(elapsedSec * 4.5 + ob.phaseOffset) * 0.14 : 0;
+        visual.root.position.set(ob.x, visual.baseY + bob, ob.z);
+        if (visual.headNode) {
+          visual.headNode.rotation.y = Math.sin(elapsedSec * 2.4 + ob.phaseOffset) * 0.65;
+        }
+      }
     },
     dispose() {
       scene.environmentTexture = null;

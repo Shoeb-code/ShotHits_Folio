@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { OpponentAIController } from '../src/ai/OpponentAI.js';
 import {
+  CollisionResponseSystem,
+  ObstacleManager,
+} from '../src/collision/CollisionSystem.js';
+import {
   CAR_MODELS,
   RACE_LEVELS,
   buildClosedSplineSamples,
@@ -227,5 +231,87 @@ describe('Apex Circuit 3D Core Simulation & Progression', () => {
     const streetStats = computeVehicleStats({ engine: 0, handling: 0, brakes: 0 }, 'street-racer');
     const superStats = computeVehicleStats({ engine: 0, handling: 0, brakes: 0 }, 'supercar');
     expect(superStats.maxForwardSpeed).toBeGreaterThan(streetStats.maxForwardSpeed);
+  });
+
+  it('spawns player centered along collinear start straights and prevents driving onto grass', () => {
+    for (const lvl of RACE_LEVELS) {
+      const { samples: lvlSamples } = buildClosedSplineSamples(lvl.waypoints, 18);
+      // Spawn point must face dead-straight down +Z along centerline
+      expect(Math.abs(lvlSamples[0].tx)).toBeLessThan(0.01);
+      expect(lvlSamples[0].tz).toBeGreaterThan(0.99);
+    }
+
+    const { samples: r1Samples } = buildClosedSplineSamples(level1.waypoints, 18);
+    const physics = new VehiclePhysics(computeVehicleStats({ engine: 0, handling: 0, brakes: 0 }));
+    physics.reset(r1Samples[0].x, r1Samples[0].y, r1Samples[0].z, Math.atan2(r1Samples[0].tx, r1Samples[0].tz));
+
+    // Accelerate straight without any steering for 2 seconds -> must remain dead-center on asphalt
+    for (let i = 0; i < 120; i++) {
+      physics.step(1 / 60, { throttle: 1, brake: 0, steer: 0, handbrake: false }, r1Samples, level1);
+    }
+    const straightSnap = physics.getSnapshot();
+    const straightProj = projectOntoTrackSpline(r1Samples, straightSnap.x, straightSnap.z);
+    expect(Math.abs(straightProj.lateralOffset)).toBeLessThan(0.25);
+    expect(straightSnap.isOffTrack).toBe(false);
+
+    // Hard steer right continuously into the outer edge -> TrackBoundaryManager stops car before green grass
+    for (let i = 0; i < 120; i++) {
+      physics.step(1 / 60, { throttle: 1, brake: 0, steer: 1, handbrake: false }, r1Samples, level1);
+    }
+    const clampedSnap = physics.getSnapshot();
+    const edgeProj = projectOntoTrackSpline(r1Samples, clampedSnap.x, clampedSnap.z);
+    expect(Math.abs(edgeProj.lateralOffset)).toBeLessThanOrEqual(level1.roadWidth * 0.5 + 0.5);
+  });
+
+  it('exchanges physical momentum in car-to-car collisions and updates dynamic obstacles', () => {
+    const colSys = new CollisionResponseSystem();
+    const ai = new OpponentAIController();
+    const { samples: lvl5Samples } = buildClosedSplineSamples(level5.waypoints, 18);
+    const obsMgr = new ObstacleManager(level5, lvl5Samples);
+
+    expect(obsMgr.bodies.some((b) => b.kind === 'rock')).toBe(true);
+    expect(obsMgr.bodies.some((b) => b.kind === 'bot')).toBe(true);
+    expect(obsMgr.bodies.some((b) => b.kind === 'moving_barrier')).toBe(true);
+
+    const bot = obsMgr.bodies.find((b) => b.kind === 'bot')!;
+    const botInitX = bot.x;
+    obsMgr.update(1.2);
+    expect(bot.x).not.toBeCloseTo(botInitX, 2);
+
+    // Rear-end collision between fast player and slower AI car ahead
+    const racers = ai.spawnOpponents(2, 'hard', lvl5Samples);
+    const leadAi = racers[0];
+    const physics = new VehiclePhysics(computeVehicleStats({ engine: 2, handling: 2, brakes: 2 }, 'supercar'));
+    physics.reset(leadAi.x, leadAi.y, leadAi.z - 2.3, leadAi.heading);
+
+    // Build high player forward speed into rear bumper of lead AI car
+    let sawCarCollision = false;
+    for (let i = 0; i < 40; i++) {
+      const res = physics.step(
+        1 / 60,
+        { throttle: 1, brake: 0, steer: 0, handbrake: false },
+        lvl5Samples,
+        level5,
+        obsMgr.bodies,
+        ai.getCarBodies(),
+        colSys
+      );
+      if (res.collision.type === 'opponent' && res.opponentImpulses.length > 0) {
+        sawCarCollision = true;
+        for (const imp of res.opponentImpulses) {
+          ai.applyImpulseToRacer(imp.id, imp.sepX, imp.sepZ, imp.impulseX, imp.impulseZ, imp.yawKick);
+        }
+      }
+      ai.step(1 / 60, lvl5Samples, level5.laps, i * 16.6, res.snapshot.x, res.snapshot.z, 52, level5.roadWidth, obsMgr.bodies, colSys);
+    }
+
+    expect(sawCarCollision).toBe(true);
+    expect(leadAi.speed).toBeGreaterThan(2);
+
+    // Hard AI reaches strong competitive pace smoothly
+    for (let i = 0; i < 180; i++) {
+      ai.step(1 / 60, lvl5Samples, level5.laps, (40 + i) * 16.6, 0, 0, 52, level5.roadWidth, obsMgr.bodies, colSys);
+    }
+    expect(racers[0].speed).toBeGreaterThan(34);
   });
 });

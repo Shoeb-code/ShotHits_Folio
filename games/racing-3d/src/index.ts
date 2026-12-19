@@ -8,6 +8,7 @@ import {
 } from '@playgrid/game-sdk';
 import { OpponentAIController } from './ai/OpponentAI.js';
 import { AudioManager } from './audio/AudioManager.js';
+import { CollisionResponseSystem } from './collision/CollisionSystem.js';
 import {
   CAR_MODELS,
   CAR_SKINS,
@@ -29,6 +30,7 @@ import type { CarModelId, GameModeId, RaceLevel, UpgradeState } from './types.js
 import { RacingUI, type UIScreenState } from './ui/RacingUI.js';
 
 export * from './types.js';
+export * from './collision/CollisionSystem.js';
 export {
   RACE_LEVELS,
   CAR_MODELS,
@@ -65,6 +67,7 @@ export class Racing3DGame implements GameInstance {
   private progression = new ProgressionManager();
   private physics!: VehiclePhysics;
   private ai = new OpponentAIController();
+  private collisionSystem = new CollisionResponseSystem();
   private cameraCtrl: CameraController | null = null;
   private ui: RacingUI | null = null;
 
@@ -100,6 +103,9 @@ export class Racing3DGame implements GameInstance {
   private totalDriftScore = 0;
   private collisions = 0;
   private collisionCooldownSec = 0;
+  private lastRank = 1;
+  private raceAlertText = '';
+  private raceAlertTimerSec = 0;
   private raceFinished = false;
   private lastHudEmitMs = 0;
 
@@ -356,6 +362,11 @@ export class Racing3DGame implements GameInstance {
     this.totalDriftScore = 0;
     this.collisions = 0;
     this.collisionCooldownSec = 0;
+    const oppCount = mode === 'time_trial' ? 0 : level.opponentCount;
+    this.lastRank = oppCount + 1;
+    this.raceAlertText = '';
+    this.raceAlertTimerSec = 0;
+    this.collisionSystem.reset();
     this.physicsAccumulator = 0;
     this.countdownSecRemaining = 2.6;
     this.lastCountdownStep = 4;
@@ -375,7 +386,6 @@ export class Racing3DGame implements GameInstance {
     for (const c of this.opponentCars.values()) c.dispose();
     this.opponentCars.clear();
 
-    const oppCount = mode === 'time_trial' ? 0 : level.opponentCount;
     const racers = this.ai.spawnOpponents(oppCount, level.difficulty, this.trackObjects!.samples);
     const modelCycle: CarModelId[] = ['supercar', 'track-racer', 'street-racer'];
     if (this.scene) {
@@ -554,6 +564,10 @@ export class Racing3DGame implements GameInstance {
 
     this.raceElapsedMs += dtSec * 1000;
     if (this.collisionCooldownSec > 0) this.collisionCooldownSec -= dtSec;
+    if (this.raceAlertTimerSec > 0) {
+      this.raceAlertTimerSec = Math.max(0, this.raceAlertTimerSec - dtSec);
+      if (this.raceAlertTimerSec === 0) this.raceAlertText = '';
+    }
 
     this.physicsAccumulator += dtSec;
     let stepsThisFrame = 0;
@@ -561,15 +575,30 @@ export class Racing3DGame implements GameInstance {
       this.physicsAccumulator -= FIXED_DT;
       stepsThisFrame += 1;
 
-      const oppBodies = this.ai.racers.map((r) => ({ x: r.x, z: r.z, radius: 1.55 }));
+      this.collisionSystem.tickCooldowns(FIXED_DT);
+      this.trackObjects.syncObstacles(this.raceElapsedMs / 1000);
+
+      const oppBodies = this.ai.getCarBodies();
       const stepRes = this.physics.step(
         FIXED_DT,
         { throttle, brake, steer, handbrake },
         this.trackObjects.samples,
-        this.currentLevel.roadWidth,
+        this.currentLevel,
         this.trackObjects.obstacles,
-        oppBodies
+        oppBodies,
+        this.collisionSystem
       );
+
+      for (const imp of stepRes.opponentImpulses) {
+        this.ai.applyImpulseToRacer(
+          imp.id,
+          imp.sepX,
+          imp.sepZ,
+          imp.impulseX,
+          imp.impulseZ,
+          imp.yawKick
+        );
+      }
 
       this.totalDriftScore += stepRes.driftScoreDelta;
 
@@ -579,9 +608,30 @@ export class Racing3DGame implements GameInstance {
         this.collisionCooldownSec <= 0
       ) {
         this.collisions += 1;
-        this.collisionCooldownSec = 0.45;
+        this.collisionCooldownSec = 0.42;
         this.audio.playImpact(stepRes.collision.intensity);
         this.cameraCtrl.triggerImpactImpulse(stepRes.collision.intensity);
+        this.driftFx?.emitImpactBurst(stepRes.snapshot.x, stepRes.snapshot.y, stepRes.snapshot.z, 5);
+
+        if (stepRes.collision.type === 'opponent') {
+          const zLabel =
+            stepRes.collision.zone === 'front'
+              ? 'FRONT CAR IMPACT!'
+              : stepRes.collision.zone === 'rear'
+                ? 'REAR BUMP!'
+                : 'SIDE CONTACT!';
+          this.triggerRaceAlert(zLabel, 1.3);
+        } else if (stepRes.collision.type === 'obstacle') {
+          const kindLabel =
+            stepRes.collision.obstacleKind === 'rock'
+              ? 'BOULDER IMPACT!'
+              : stepRes.collision.obstacleKind === 'bot'
+                ? 'TRACK BOT COLLISION!'
+                : 'BARRICADE IMPACT!';
+          this.triggerRaceAlert(kindLabel, 1.4);
+        } else if (stepRes.collision.intensity > 0.35) {
+          this.triggerRaceAlert('BARRIER IMPACT!', 1.1);
+        }
       }
 
       const snap = stepRes.snapshot;
@@ -592,7 +642,10 @@ export class Racing3DGame implements GameInstance {
         this.raceElapsedMs,
         snap.x,
         snap.z,
-        this.physics.stats.maxForwardSpeed
+        this.physics.stats.maxForwardSpeed,
+        this.currentLevel.roadWidth,
+        this.trackObjects.obstacles,
+        this.collisionSystem
       );
     }
 
@@ -677,6 +730,29 @@ export class Racing3DGame implements GameInstance {
     );
     const totalRacers = this.ai.racers.length + 1;
 
+    if (this.raceElapsedMs > 1800 && totalRacers > 1) {
+      if (rank < this.lastRank) {
+        this.triggerRaceAlert(`OVERTAKE! NOW P${rank}`, 1.6);
+      } else if (rank > this.lastRank) {
+        this.triggerRaceAlert(`OVERTAKEN — P${rank}`, 1.6);
+      }
+      this.lastRank = rank;
+    }
+
+    const upcomingOb = this.trackObjects.obstacleManager.getUpcomingWarning(
+      proj.segmentIndex,
+      this.trackObjects.samples.length
+    );
+    const hazardWarning = upcomingOb
+      ? upcomingOb.kind === 'bot'
+        ? '⚠ TRACK BOT CROSSING AHEAD'
+        : upcomingOb.kind === 'rock'
+          ? '⚠ BOULDER HAZARD AHEAD'
+          : upcomingOb.kind === 'moving_barrier'
+            ? '⚠ MOVING BARRIER AHEAD'
+            : '⚠ CHICANE BARRIER AHEAD'
+      : undefined;
+
     this.ui?.updateHud({
       levelName: this.currentLevel.name,
       mode: this.currentMode,
@@ -697,6 +773,10 @@ export class Racing3DGame implements GameInstance {
       collisions: this.collisions,
       objectiveSummary: this.buildObjectiveSummary(),
       isOffTrack: interpSnap.isOffTrack,
+      surface: interpSnap.surface,
+      integrity: interpSnap.integrity,
+      hazardWarning,
+      raceAlert: this.raceAlertText || undefined,
       cameraMode: this.cameraCtrl.getMode(),
       muted: this.audio.getVolumes().muted,
     });
@@ -713,6 +793,11 @@ export class Racing3DGame implements GameInstance {
         score: this.totalDriftScore,
       });
     }
+  }
+
+  private triggerRaceAlert(msg: string, durationSec = 1.4): void {
+    this.raceAlertText = msg;
+    this.raceAlertTimerSec = durationSec;
   }
 
   private buildObjectiveSummary(): string {

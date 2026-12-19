@@ -63,6 +63,30 @@ export interface LevelRewards {
   achievementId?: string;
 }
 
+export type ObstacleKind = 'rock' | 'barrier' | 'bot' | 'moving_barrier';
+
+export type TrackSurfaceType = 'asphalt' | 'curb' | 'drift_pad' | 'offtrack';
+
+export interface LevelObstacleSpec {
+  id: string;
+  kind: ObstacleKind;
+  sampleIndex: number;
+  lateralOffset: number;
+  radius: number;
+  /** Amplitude in meters along lateral road axis for moving obstacles / bots */
+  patrolAmplitude?: number;
+  /** Oscillation speed in rad/s */
+  patrolSpeed?: number;
+  phaseOffset?: number;
+  warningAheadSamples?: number;
+}
+
+export interface DriftZoneSpec {
+  startSampleFrac: number;
+  endSampleFrac: number;
+  gripMultiplier: number;
+}
+
 export interface RaceLevel {
   id: string;
   order: number;
@@ -80,7 +104,8 @@ export interface RaceLevel {
   requiredPosition?: number;
   opponentCount: number;
   waypoints: TrackWaypoint[];
-  obstacles: Array<{ sampleIndex: number; lateralOffset: number }>;
+  obstacles: LevelObstacleSpec[];
+  driftZones?: DriftZoneSpec[];
   objectives: RaceObjective[];
   rewards: LevelRewards;
   unlockRequirement?: string;
@@ -164,6 +189,9 @@ export interface VehiclePhysicsSnapshot {
   driftAngleDeg: number;
   isBraking: boolean;
   isOffTrack: boolean;
+  surface: TrackSurfaceType;
+  integrity: number; // 0..100 chassis integrity
+  instability: number; // 0..1 temporary handling knock from heavy impacts
   grounded: boolean;
   pitchRad: number;
   rollRad: number;

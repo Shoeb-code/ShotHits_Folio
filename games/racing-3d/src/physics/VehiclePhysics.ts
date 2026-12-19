@@ -1,15 +1,24 @@
-import { projectOntoTrackSpline } from '../levels/levelConfig.js';
+import {
+  CollisionResponseSystem,
+  TrackBoundaryManager,
+  type CarBodyState,
+  type CollisionResolution,
+  type DynamicObstacleBody,
+} from '../collision/CollisionSystem.js';
+import {
+  projectOntoTrackSpline,
+  resolveTrackSurface,
+} from '../levels/levelConfig.js';
 import type {
+  RaceLevel,
   SplineSample,
+  TrackSurfaceType,
   VehicleControlInput,
   VehiclePhysicsSnapshot,
   VehicleStats,
 } from '../types.js';
 
-export interface CollisionFeedback {
-  type: 'none' | 'barrier' | 'obstacle' | 'opponent';
-  intensity: number;
-}
+export type CollisionFeedback = CollisionResolution;
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
@@ -40,9 +49,11 @@ export class VehiclePhysics {
   private isDrifting = false;
   private driftAngleDeg = 0;
   private isOffTrack = false;
+  private surface: TrackSurfaceType = 'asphalt';
   private isBraking = false;
+  private integrity = 100;
+  private instability = 0;
 
-  // Snapshot pair for smooth frame-rate-independent render interpolation
   private prevSnapshot: VehiclePhysicsSnapshot;
   private currSnapshot: VehiclePhysicsSnapshot;
 
@@ -71,23 +82,87 @@ export class VehiclePhysics {
     this.isDrifting = false;
     this.driftAngleDeg = 0;
     this.isOffTrack = false;
+    this.surface = 'asphalt';
     this.isBraking = false;
+    this.integrity = 100;
+    this.instability = 0;
     this.currSnapshot = this.buildSnapshot();
     this.prevSnapshot = this.currSnapshot;
+  }
+
+  public getBodyState(): CarBodyState {
+    return {
+      id: 'player',
+      x: this.x,
+      z: this.z,
+      vx: this.vx,
+      vz: this.vz,
+      heading: this.heading,
+      mass: 1.15,
+      radius: 1.35,
+      isPlayer: true,
+    };
+  }
+
+  public applyExternalImpulse(
+    sepX: number,
+    sepZ: number,
+    impulseX: number,
+    impulseZ: number,
+    yawKick: number,
+    damageAmount: number,
+    instabilityAdd: number
+  ): void {
+    this.x += sepX;
+    this.z += sepZ;
+    this.vx += impulseX;
+    this.vz += impulseZ;
+    this.heading += yawKick;
+    this.integrity = Math.max(25, this.integrity - damageAmount);
+    this.instability = Math.min(1, this.instability + instabilityAdd);
+
+    const fx = Math.sin(this.heading);
+    const fz = Math.cos(this.heading);
+    const rx = Math.cos(this.heading);
+    const rz = -Math.sin(this.heading);
+    this.currentForwardSpeed = this.vx * fx + this.vz * fz;
+    this.currentLateralSpeed = this.vx * rx + this.vz * rz;
+    this.currSnapshot = this.buildSnapshot();
   }
 
   public step(
     dt: number,
     input: VehicleControlInput,
     samples: SplineSample[],
-    roadWidth: number,
-    obstacles: Array<{ x: number; z: number; radius: number }> = [],
-    opponents: Array<{ x: number; z: number; radius: number }> = []
-  ): { snapshot: VehiclePhysicsSnapshot; collision: CollisionFeedback; driftScoreDelta: number } {
-    // Store previous physics tick snapshot BEFORE advancing simulation
+    roadWidthOrLevel: number | RaceLevel,
+    obstacles: Array<DynamicObstacleBody | { id?: string; x: number; z: number; radius: number }> = [],
+    opponents: CarBodyState[] = [],
+    collisionSystem?: CollisionResponseSystem
+  ): {
+    snapshot: VehiclePhysicsSnapshot;
+    collision: CollisionFeedback;
+    driftScoreDelta: number;
+    opponentImpulses: Array<{
+      id: string;
+      sepX: number;
+      sepZ: number;
+      impulseX: number;
+      impulseZ: number;
+      yawKick: number;
+      intensity: number;
+    }>;
+  } {
     this.prevSnapshot = this.currSnapshot;
 
     const clampedDt = Math.min(0.05, Math.max(0.001, dt));
+    const roadWidth = typeof roadWidthOrLevel === 'number' ? roadWidthOrLevel : roadWidthOrLevel.roadWidth;
+    const levelObj = typeof roadWidthOrLevel === 'number' ? null : roadWidthOrLevel;
+
+    // Slowly recover chassis stability after heavy impacts
+    if (this.instability > 0) {
+      this.instability = Math.max(0, this.instability - clampedDt * 1.45);
+    }
+
     const forwardX = Math.sin(this.heading);
     const forwardZ = Math.cos(this.heading);
     const rightX = Math.cos(this.heading);
@@ -101,20 +176,45 @@ export class VehiclePhysics {
     const brake = Math.max(0, Math.min(1, input.brake));
     const targetSteer = Math.max(-1, Math.min(1, input.steer));
 
-    // Exponential speed-dependent steering response with crisp return-to-center
-    const steerRate = targetSteer === 0 ? 11 : 7.8;
-    const speedSteerLimit = 1 - 0.36 * Math.min(1, Math.abs(forwardSpeed) / this.stats.maxForwardSpeed);
+    // Smooth steering angle with high-speed stability
+    const steerRate = targetSteer === 0 ? 11.5 : 8.2;
+    const speedSteerLimit = 1 - 0.38 * Math.min(1, Math.abs(forwardSpeed) / this.stats.maxForwardSpeed);
     const scaledTarget = targetSteer * speedSteerLimit;
     this.steerAngle += (scaledTarget - this.steerAngle) * (1 - Math.exp(-steerRate * clampedDt));
 
     const roadProj = projectOntoTrackSpline(samples, this.x, this.z);
-    const halfRoad = roadWidth * 0.5;
-    this.isOffTrack = Math.abs(roadProj.lateralOffset) > halfRoad + 0.6;
+    if (levelObj) {
+      const surfInfo = resolveTrackSurface(
+        levelObj,
+        roadProj.segmentIndex,
+        samples.length,
+        roadProj.lateralOffset
+      );
+      this.surface = surfInfo.surface;
+      this.isOffTrack = surfInfo.surface === 'offtrack';
+    } else {
+      const halfRoad = roadWidth * 0.5;
+      this.isOffTrack = Math.abs(roadProj.lateralOffset) > halfRoad + 0.55;
+      this.surface = this.isOffTrack
+        ? 'offtrack'
+        : Math.abs(roadProj.lateralOffset) > halfRoad - 0.15
+          ? 'curb'
+          : 'asphalt';
+    }
 
-    // Torque curve & braking
+    const surfaceInfo = levelObj
+      ? resolveTrackSurface(levelObj, roadProj.segmentIndex, samples.length, roadProj.lateralOffset)
+      : {
+          surface: this.surface,
+          gripMultiplier: this.isOffTrack ? 0.56 : this.surface === 'curb' ? 0.88 : 1.0,
+          dragRate: this.isOffTrack ? 1.35 : 0,
+        };
+
+    // Progressive engine torque & braking force
     const speedRatio = Math.max(0, forwardSpeed / this.stats.maxForwardSpeed);
-    const torqueCurve = 1.15 - 0.56 * speedRatio * speedRatio;
-    const surfaceAccelScale = this.isOffTrack ? 0.68 : 1.0;
+    const torqueCurve = 1.18 - 0.54 * speedRatio * speedRatio;
+    const integrityFactor = 0.86 + 0.14 * (this.integrity / 100);
+    const surfaceAccelScale = (this.isOffTrack ? 0.7 : 1.0) * integrityFactor;
 
     this.isBraking = brake > 0.05 || input.handbrake;
 
@@ -129,22 +229,22 @@ export class VehiclePhysics {
       }
     }
     if (input.handbrake && Math.abs(forwardSpeed) > 3) {
-      forwardSpeed *= Math.exp(-0.55 * clampedDt);
+      forwardSpeed *= Math.exp(-0.62 * clampedDt);
     }
 
     if (throttle === 0 && brake === 0) {
-      forwardSpeed *= Math.exp(-(this.isOffTrack ? 1.35 : 0.45) * clampedDt);
-    } else if (this.isOffTrack) {
-      forwardSpeed *= Math.exp(-0.7 * clampedDt);
+      forwardSpeed *= Math.exp(-(this.isOffTrack ? 1.35 : 0.44) * clampedDt);
+    } else if (surfaceInfo.dragRate > 0) {
+      forwardSpeed *= Math.exp(-surfaceInfo.dragRate * 0.55 * clampedDt);
     }
 
-    const effectiveMax = this.isOffTrack
-      ? this.stats.maxForwardSpeed * 0.66
-      : this.stats.maxForwardSpeed;
+    const effectiveMax = (this.isOffTrack
+      ? this.stats.maxForwardSpeed * 0.72
+      : this.stats.maxForwardSpeed) * integrityFactor;
     forwardSpeed = Math.max(this.stats.maxReverseSpeed, Math.min(effectiveMax, forwardSpeed));
 
-    // Yaw rate scaled by ground speed
-    const turnScale = Math.min(1, Math.abs(forwardSpeed) / 7.0);
+    // Yaw rate scaled by forward velocity & stability
+    const turnScale = Math.min(1, Math.abs(forwardSpeed) / 6.5);
     const dirSign = forwardSpeed >= -0.4 ? 1 : -1;
     const yawAuth = input.handbrake ? this.stats.driftControl : this.stats.handlingSensitivity;
     this.heading += this.steerAngle * yawAuth * turnScale * dirSign * clampedDt;
@@ -154,18 +254,18 @@ export class VehiclePhysics {
     const uRx = Math.cos(this.heading);
     const uRz = -Math.sin(this.heading);
 
-    // Re-project world velocity into rotated heading frame -> real slip angle
+    // Project world velocity into updated car frame -> authentic lateral tire slip
     const worldVx = forwardX * forwardSpeed + rightX * lateralSpeed;
     const worldVz = forwardZ * forwardSpeed + rightZ * lateralSpeed;
     forwardSpeed = worldVx * uFx + worldVz * uFz;
     lateralSpeed = worldVx * uRx + worldVz * uRz;
 
-    const lateralGrip = input.handbrake
-      ? 2.0
-      : this.isOffTrack
-        ? this.stats.tireGrip * 0.55
-        : this.stats.tireGrip;
-    lateralSpeed *= Math.exp(-lateralGrip * clampedDt);
+    const brakeGripPenalty = brake > 0.45 && Math.abs(this.steerAngle) > 0.35 ? 0.78 : 1.0;
+    const instabilityPenalty = 1 - this.instability * 0.42;
+    const baseLatGrip = input.handbrake
+      ? 1.95
+      : this.stats.tireGrip * surfaceInfo.gripMultiplier * brakeGripPenalty * instabilityPenalty;
+    lateralSpeed *= Math.exp(-baseLatGrip * clampedDt);
 
     this.vx = uFx * forwardSpeed + uRx * lateralSpeed;
     this.vz = uFz * forwardSpeed + uRz * lateralSpeed;
@@ -173,13 +273,12 @@ export class VehiclePhysics {
     this.x += this.vx * clampedDt;
     this.z += this.vz * clampedDt;
 
-    // Continuous track surface height + critically-damped vertical contact (ZERO quantized jitter!)
+    // Continuous track surface height + critically-damped vertical contact
     const groundProj = projectOntoTrackSpline(samples, this.x, this.z);
     const targetGroundY = groundProj.y + 0.08;
     const heightError = targetGroundY - this.y;
 
     if (this.y > targetGroundY + 0.14) {
-      // Airborne gravity fall
       this.vy -= 26 * clampedDt;
       this.y += this.vy * clampedDt;
       if (this.y <= targetGroundY) {
@@ -190,71 +289,154 @@ export class VehiclePhysics {
         this.grounded = false;
       }
     } else {
-      // Smooth spring-damper ground contact along spline slopes
       const verticalAlpha = 1 - Math.exp(-22 * clampedDt);
       this.y += heightError * verticalAlpha;
       this.vy = 0;
       this.grounded = true;
     }
 
-    // Proportional Collision Handling (guardrails, obstacles, opponents)
-    let collision: CollisionFeedback = { type: 'none', intensity: 0 };
-    const barrierLimit = halfRoad + 3.0;
+    // 1. Unified TrackBoundaryManager (prevents driving onto grass outside curbs!)
+    let bestCollision: CollisionFeedback = {
+      type: 'none',
+      zone: 'none',
+      intensity: 0,
+      damageAmount: 0,
+      instabilityAdd: 0,
+    };
 
-    if (Math.abs(groundProj.lateralOffset) > barrierLimit) {
-      const sign = Math.sign(groundProj.lateralOffset);
-      const rx = groundProj.tz;
-      const rz = -groundProj.tx;
-      const pen = Math.abs(groundProj.lateralOffset) - barrierLimit;
-      this.x -= sign * rx * pen;
-      this.z -= sign * rz * pen;
-
-      const impactSpeed = Math.abs(forwardSpeed);
-      this.vx *= 0.65;
-      this.vz *= 0.65;
-      forwardSpeed *= 0.65;
-      const tangentHeading = Math.atan2(groundProj.tx, groundProj.tz);
-      const angleDiff = Math.atan2(
-        Math.sin(tangentHeading - this.heading),
-        Math.cos(tangentHeading - this.heading)
-      );
-      this.heading += angleDiff * 0.3;
-      collision = { type: 'barrier', intensity: Math.min(1, impactSpeed / 32) };
+    const boundaryMgr = new TrackBoundaryManager(roadWidth);
+    const clampRes = boundaryMgr.resolveBoundary(this.x, this.z, this.vx, this.vz, this.heading, samples);
+    if (clampRes.collided) {
+      this.x = clampRes.x;
+      this.z = clampRes.z;
+      this.vx = clampRes.vx;
+      this.vz = clampRes.vz;
+      this.heading = clampRes.heading;
+      forwardSpeed = this.vx * Math.sin(this.heading) + this.vz * Math.cos(this.heading);
+      lateralSpeed = this.vx * Math.cos(this.heading) + this.vz * -Math.sin(this.heading);
+      bestCollision = {
+        type: 'barrier',
+        zone: 'side',
+        intensity: clampRes.intensity,
+        damageAmount: clampRes.intensity * 4.5,
+        instabilityAdd: clampRes.intensity * 0.25,
+      };
     }
 
-    for (const obs of obstacles) {
-      const dx = this.x - obs.x;
-      const dz = this.z - obs.z;
-      const dist = Math.hypot(dx, dz);
-      const minDist = obs.radius + 1.45;
-      if (dist < minDist && dist > 0.001) {
-        const nx = dx / dist;
-        const nz = dz / dist;
-        this.x += nx * (minDist - dist);
-        this.z += nz * (minDist - dist);
-        const speedBefore = Math.hypot(this.vx, this.vz);
-        this.vx *= 0.55;
-        this.vz *= 0.55;
-        forwardSpeed *= 0.55;
-        collision = { type: 'obstacle', intensity: Math.min(1, speedBefore / 26) };
+    // 2. CollisionResponseSystem: Obstacles (rocks, barriers, crossing bots) + Opponents
+    const colSys = collisionSystem ?? new CollisionResponseSystem();
+    const opponentImpulses: Array<{
+      id: string;
+      sepX: number;
+      sepZ: number;
+      impulseX: number;
+      impulseZ: number;
+      yawKick: number;
+      intensity: number;
+    }> = [];
+
+    for (let i = 0; i < obstacles.length; i++) {
+      const raw = obstacles[i];
+      const obBody: DynamicObstacleBody =
+        'kind' in raw
+          ? raw
+          : {
+              id: raw.id ?? `obs-${i}`,
+              kind: 'barrier',
+              sampleIndex: 0,
+              baseX: raw.x,
+              baseY: 0,
+              baseZ: raw.z,
+              rightX: 1,
+              rightZ: 0,
+              heading: 0,
+              baseLateral: 0,
+              patrolAmplitude: 0,
+              patrolSpeed: 0,
+              phaseOffset: 0,
+              warningAheadSamples: 8,
+              x: raw.x,
+              y: 0,
+              z: raw.z,
+              vx: 0,
+              vz: 0,
+              radius: raw.radius,
+              phase: 0,
+            };
+
+      const obRes = colSys.resolveCarVsObstacle(this.getBodyState(), obBody);
+      if (obRes.collided) {
+        this.x += obRes.sepX;
+        this.z += obRes.sepZ;
+        this.vx += obRes.impulseX;
+        this.vz += obRes.impulseZ;
+        this.heading += obRes.yawKick;
+        forwardSpeed = this.vx * Math.sin(this.heading) + this.vz * Math.cos(this.heading);
+        lateralSpeed = this.vx * Math.cos(this.heading) + this.vz * -Math.sin(this.heading);
+        if (obRes.intensity > bestCollision.intensity) {
+          const dmg = obRes.intensity * (obBody.kind === 'rock' ? 9 : 6);
+          const instab = obRes.intensity * 0.45;
+          this.integrity = Math.max(25, this.integrity - dmg);
+          this.instability = Math.min(1, this.instability + instab);
+          bestCollision = {
+            type: 'obstacle',
+            zone: obRes.zone,
+            obstacleKind: obBody.kind,
+            intensity: obRes.intensity,
+            damageAmount: dmg,
+            instabilityAdd: instab,
+          };
+        }
       }
     }
 
     for (const opp of opponents) {
-      const dx = this.x - opp.x;
-      const dz = this.z - opp.z;
-      const dist = Math.hypot(dx, dz);
-      const minDist = opp.radius + 1.65;
-      if (dist < minDist && dist > 0.001) {
-        const nx = dx / dist;
-        const nz = dz / dist;
-        this.x += nx * (minDist - dist);
-        this.z += nz * (minDist - dist);
-        const speedBefore = Math.hypot(this.vx, this.vz);
-        this.vx = this.vx * 0.78 + nx * 4.5;
-        this.vz = this.vz * 0.78 + nz * 4.5;
-        collision = { type: 'opponent', intensity: Math.min(1, speedBefore / 34) };
+      const pairRes = colSys.resolveCarPair(this.getBodyState(), opp);
+      if (pairRes.collided) {
+        this.x += pairRes.sepAx;
+        this.z += pairRes.sepAz;
+        this.vx += pairRes.impulseAx;
+        this.vz += pairRes.impulseAz;
+        this.heading += pairRes.yawKickA;
+        forwardSpeed = this.vx * Math.sin(this.heading) + this.vz * Math.cos(this.heading);
+        lateralSpeed = this.vx * Math.cos(this.heading) + this.vz * -Math.sin(this.heading);
+
+        opponentImpulses.push({
+          id: opp.id,
+          sepX: pairRes.sepBx,
+          sepZ: pairRes.sepBz,
+          impulseX: pairRes.impulseBx,
+          impulseZ: pairRes.impulseBz,
+          yawKick: pairRes.yawKickB,
+          intensity: pairRes.intensity,
+        });
+
+        if (pairRes.intensity > bestCollision.intensity) {
+          const dmg = pairRes.intensity * (pairRes.zoneA === 'front' ? 6.5 : 3.5);
+          const instab = pairRes.intensity * (pairRes.zoneA === 'side' ? 0.52 : 0.32);
+          this.integrity = Math.max(25, this.integrity - dmg);
+          this.instability = Math.min(1, this.instability + instab);
+          bestCollision = {
+            type: 'opponent',
+            zone: pairRes.zoneA,
+            intensity: pairRes.intensity,
+            damageAmount: dmg,
+            instabilityAdd: instab,
+            opponentId: opp.id,
+          };
+        }
       }
+    }
+
+    // Re-clamp against track boundary AFTER collisions so heavy side-hits cannot shove car onto grass!
+    const postClamp = boundaryMgr.resolveBoundary(this.x, this.z, this.vx, this.vz, this.heading, samples);
+    if (postClamp.collided) {
+      this.x = postClamp.x;
+      this.z = postClamp.z;
+      this.vx = postClamp.vx;
+      this.vz = postClamp.vz;
+      forwardSpeed = this.vx * Math.sin(this.heading) + this.vz * Math.cos(this.heading);
+      lateralSpeed = this.vx * Math.cos(this.heading) + this.vz * -Math.sin(this.heading);
     }
 
     // Controlled drift state
@@ -271,8 +453,7 @@ export class VehiclePhysics {
       ? Math.round(Math.abs(forwardSpeed) * (this.driftAngleDeg / 18) * clampedDt * 18)
       : 0;
 
-    // Heavily damped weight-transfer pitch & roll (zero jitter spikes!)
-    const instantAccel = collision.type === 'none' ? (forwardSpeed - prevSpeed) / clampedDt : 0;
+    const instantAccel = bestCollision.type === 'none' ? (forwardSpeed - prevSpeed) / clampedDt : 0;
     this.smoothedAccelG +=
       (Math.max(-30, Math.min(30, instantAccel)) - this.smoothedAccelG) *
       (1 - Math.exp(-8 * clampedDt));
@@ -290,15 +471,18 @@ export class VehiclePhysics {
 
     return {
       snapshot: this.currSnapshot,
-      collision,
+      collision: bestCollision,
       driftScoreDelta,
+      opponentImpulses,
     };
   }
 
   public recoverToTrack(samples: SplineSample[]): void {
     const proj = projectOntoTrackSpline(samples, this.x, this.z);
     const heading = Math.atan2(proj.tx, proj.tz);
+    const savedIntegrity = this.integrity;
     this.reset(proj.x, proj.y, proj.z, heading);
+    this.integrity = savedIntegrity;
   }
 
   public getInterpolatedSnapshot(alpha: number): VehiclePhysicsSnapshot {
@@ -353,6 +537,9 @@ export class VehiclePhysics {
       driftAngleDeg: this.driftAngleDeg,
       isBraking: this.isBraking,
       isOffTrack: this.isOffTrack,
+      surface: this.surface,
+      integrity: Math.round(this.integrity),
+      instability: this.instability,
       grounded: this.grounded,
       pitchRad: this.pitchRad,
       rollRad: this.rollRad,
