@@ -391,8 +391,8 @@ export function GamePlayerClient({
       >
         <div ref={stageRef} className="w-full h-full" />
 
-        {/* Live Telemetry Overlay (skip generic overlay for Apex Circuit 3D which renders its own AAA HUD) */}
-        {!loading && !errorMsg && game.slug !== 'apex-circuit-3d' && (
+        {/* Live Telemetry Overlay (skip generic overlay for games that render their own custom HUD) */}
+        {!loading && !errorMsg && game.slug !== 'apex-circuit-3d' && game.slug !== 'stratos-runner-3d' && (
           <div className="pointer-events-none absolute top-3 left-3 right-3 flex items-start justify-between gap-4">
             <div className="flex flex-wrap items-center gap-2">
               {typeof hud.score === 'number' && (
@@ -470,8 +470,12 @@ export function GamePlayerClient({
           </div>
         )}
 
-        {/* Pause / Game Over Overlay */}
-        {(paused || hud.isGameOver) && !loading && !errorMsg && (
+        {/* Pause / Game Over Overlay (skip generic modal for Apex Circuit 3D & Stratos Runner 3D) */}
+        {(paused || hud.isGameOver) &&
+          !loading &&
+          !errorMsg &&
+          game.slug !== 'apex-circuit-3d' &&
+          game.slug !== 'stratos-runner-3d' && (
           <div className="absolute inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-6">
             <SurfaceCard className="p-6 max-w-sm w-full text-center space-y-4">
               <h2 className="text-2xl font-extrabold text-[#1E1B4B]">
@@ -497,8 +501,13 @@ export function GamePlayerClient({
           </div>
         )}
 
-        {/* Mobile Touch Controls Overlay (Apex Circuit 3D manages its own touch cockpit) */}
-        {isTouchDevice && !loading && !paused && !errorMsg && game.slug !== 'apex-circuit-3d' && (
+        {/* Mobile Touch Controls Overlay (custom-UI 3D games manage their own touch controls) */}
+        {isTouchDevice &&
+          !loading &&
+          !paused &&
+          !errorMsg &&
+          game.slug !== 'apex-circuit-3d' &&
+          game.slug !== 'stratos-runner-3d' && (
           <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between pointer-events-auto">
             {game.slug === 'apex-circuit-3d' ? (
               <>
