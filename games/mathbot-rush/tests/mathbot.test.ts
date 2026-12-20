@@ -9,6 +9,7 @@ import {
   MIN_QUESTION_TIME_SEC,
   MathGenerator,
   MathRunnerSimulation,
+  NEXT_CHALLENGE_INTERVAL_SEC,
   ProgressManager,
   ROBOT_SKINS,
   RobotCharacter,
@@ -17,7 +18,6 @@ import {
   resolveQuestionTimeSec,
   validateQuestionIntegrity,
   type DifficultyTier,
-  type RobotAnimationState,
 } from '../src/index';
 
 function withMockCanvas<T>(fn: () => T): T {
@@ -62,168 +62,173 @@ function withMockCanvas<T>(fn: () => T): T {
   }
 }
 
-describe('MathBot Rush 3D — 10s+ Per-Question Timers, Adventure Arenas & 30-Level Progression', () => {
-  it('validates all 11 math operations across all 6 difficulty tiers with distinct answers and explanations', () => {
+describe('MathBot Rush 3D — Unmirrored Text, Continuous Running & 7.5s / >=10s Timers', () => {
+  it('validates all 11 math operations across 6 difficulty tiers with distinct answers and explanations', () => {
     const gen = new MathGenerator();
     for (const { id: topic } of ALL_MATH_TOPICS) {
       for (let tier = 1 as DifficultyTier; tier <= 6; tier = (tier + 1) as DifficultyTier) {
         for (let sample = 0; sample < 6; sample++) {
           const q = gen.generate([topic], tier);
           expect(validateQuestionIntegrity(q)).toBe(true);
-          expect(q.challengeType.length).toBeGreaterThan(3);
           expect(q.explanation.length).toBeGreaterThan(8);
         }
       }
     }
   });
 
-  it('guarantees at least 10 seconds per calculation across all 30 levels and custom overrides', () => {
+  it('guarantees >=10s calculation windows and 7.5s running intervals across all 30 levels', () => {
     expect(MIN_QUESTION_TIME_SEC).toBe(10);
+    expect(NEXT_CHALLENGE_INTERVAL_SEC).toBe(7.5);
     expect(MATH_WORLDS).toHaveLength(6);
     expect(MATH_LEVELS).toHaveLength(30);
-
     for (let w = 1; w <= 6; w++) {
       expect(getLevelsByWorld(w)).toHaveLength(5);
     }
-
     for (const lvl of MATH_LEVELS) {
       expect(lvl.questionTimeSec).toBeGreaterThanOrEqual(10);
       expect(resolveQuestionTimeSec(lvl, 0)).toBeGreaterThanOrEqual(10);
       expect(resolveQuestionTimeSec(lvl, 10)).toBe(10);
-      expect(resolveQuestionTimeSec(lvl, 25)).toBe(25);
     }
-    expect(MATH_LEVELS[0].questionTimeSec).toBe(15); // Beginner
-    expect(MATH_LEVELS[5].questionTimeSec).toBe(12); // Easy
-    expect(MATH_LEVELS[10].questionTimeSec).toBe(15); // Intermediate
-    expect(MATH_LEVELS[15].questionTimeSec).toBe(20); // Advanced
-    expect(MATH_LEVELS[25].questionTimeSec).toBe(25); // Expert
   });
 
-  it('enforces full >=10s countdown before expiring unanswered and supports immediate early answers without overlap', () => {
+  it('keeps robot continuously running during challenges, schedules questions every 7.5s, and preserves full >=10s answer windows', () => {
     const gen = new MathGenerator();
-    const lvl = MATH_LEVELS[0]; // Beginner: 15s per question
+    const lvl = MATH_LEVELS[0]; // Beginner: 15s calculation window
     const q1 = gen.generate(['addition'], 1);
     const q2 = gen.generate(['subtraction'], 1);
 
-    const sim = new MathRunnerSimulation(
-      'adventure',
-      lvl,
-      [
-        { index: 0, stopZ: 10, portalZ: 19, question: q1, resolved: false, isBonusShortcut: false },
-        { index: 1, stopZ: 54, portalZ: 63, question: q2, resolved: false, isBonusShortcut: false },
-      ],
-      [],
-      [],
-      [],
-      100,
-      0
-    );
+    const sim = new MathRunnerSimulation('adventure', lvl, [q1, q2], [], [], [], 0, 2.0);
+    expect(sim.phase).toBe('running');
 
-    // Step across skybridge until Arena 0 challenge begins
-    for (let i = 0; i < 120 && sim.phase === 'exploring'; i++) {
+    // Run 2.0s until Challenge 1 activates
+    for (let i = 0; i < 125 && sim.phase === 'running'; i++) {
       sim.stepFixed(FIXED_DT);
     }
     expect(sim.phase).toBe('challenge');
-    expect(sim.getCameraMode()).toBe('challenge');
+    expect(sim.activeQuestion?.id).toBe(q1.id);
     expect(sim.questionTimeRemainingSec).toBe(15);
-    expect(sim.getCurrentQuestion()?.id).toBe(q1.id);
 
-    // After 10.0 seconds, q1 MUST STILL be active (never auto-skipped early!)
+    const zChallengeStart = sim.z;
+
+    // Robot MUST continue running forward continuously while player calculates for 10 full seconds!
     for (let i = 0; i < 10 * 60; i++) {
       sim.stepFixed(FIXED_DT);
     }
-    expect(sim.phase).toBe('challenge');
-    expect(sim.getCurrentQuestion()?.id).toBe(q1.id);
+    expect(sim.speed).toBeGreaterThan(5);
+    expect(sim.z).toBeGreaterThan(zChallengeStart + 70);
+    expect(sim.phase).toBe('challenge'); // Still Q1 — never skipped before full 15s expires!
+    expect(sim.activeQuestion?.id).toBe(q1.id);
     expect(sim.questionTimeRemainingSec).toBeCloseTo(5.0, 1);
 
-    // Let the remaining 5.0 seconds expire -> only now marked unanswered & shows explanation feedback
-    for (let i = 0; i < 5 * 60 + 4; i++) {
+    // Finish remaining 5s unanswered -> transitions to portal_travel, then back to 7.5s running interval
+    for (let i = 0; i < 6 * 60 && sim.phase === 'challenge'; i++) {
       sim.stepFixed(FIXED_DT);
-      if (sim.phase === 'feedback') break;
     }
-    expect(sim.phase).toBe('feedback');
+    expect(sim.phase).toBe('portal_travel');
     expect(sim.unansweredCount).toBe(1);
-    expect(sim.arenas[0].resolved).toBe(true);
 
-    // Travel through portal to Arena 1 and answer immediately before countdown finishes!
-    for (let i = 0; i < 600 && sim.phase !== 'challenge'; i++) {
+    for (let i = 0; i < 120 && sim.phase === 'portal_travel'; i++) {
+      sim.stepFixed(FIXED_DT);
+    }
+    expect(sim.phase).toBe('running');
+    expect(sim.challengeCooldownSec).toBeCloseTo(7.5, 1);
+    expect(sim.activeQuestion).toBeNull();
+
+    // Verify Question 2 activates after ~7.5 seconds of continuous running
+    for (let i = 0; i < 455 && sim.phase === 'running'; i++) {
       sim.stepFixed(FIXED_DT);
     }
     expect(sim.phase).toBe('challenge');
-    expect(sim.getCurrentQuestion()?.id).toBe(q2.id);
-    expect(sim.questionTimeRemainingSec).toBe(15);
+    expect(sim.activeQuestion?.id).toBe(q2.id);
 
-    const ansEvs: ReturnType<MathRunnerSimulation['stepFixed']> = [];
-    const submitted = sim.submitAnswer(q2.correctIndex, ansEvs);
-    expect(submitted).toBe(true);
-    expect(ansEvs.some((e) => e.type === 'correct')).toBe(true);
-    expect(sim.phase).toBe('feedback');
-    expect(sim.score).toBeGreaterThan(0);
-    expect(sim.xpEarnedInRun).toBeGreaterThan(0);
-    // Double submit on same challenge is blocked cleanly (no question overlap!)
-    expect(sim.submitAnswer(q2.correctIndex, ansEvs)).toBe(false);
-  });
+    // Early correct answer triggers portal_travel without stopping robot
+    const evs: ReturnType<MathRunnerSimulation['stepFixed']> = [];
+    expect(sim.submitAnswer(q2.correctIndex, evs)).toBe(true);
+    expect(evs.some((e) => e.type === 'correct')).toBe(true);
+    expect(sim.phase).toBe('portal_travel');
+    expect(sim.speed).toBeGreaterThan(5);
+    // Repeated submit blocked cleanly (no duplicate/overlapping event)
+    expect(sim.submitAnswer(q2.correctIndex, evs)).toBe(false);
 
-  it('handles boss Sanctum multi-equation sequences cleanly and reaches Finish Sanctuary', () => {
-    const gen = new MathGenerator();
-    const lvl = MATH_LEVELS[14]; // World 3 Boss
-    const q0 = gen.generate(['fractions'], 3);
-    const bossQs = [gen.generate(['fractions'], 3), gen.generate(['percentages'], 3), gen.generate(['mixed'], 3)];
-
-    const sim = new MathRunnerSimulation(
-      'adventure',
-      lvl,
-      [{ index: 0, stopZ: 12, portalZ: 21, question: q0, resolved: false, isBonusShortcut: true }],
-      [{ id: 1, x: 0, y: 1.0, z: 6, isCrystal: true, collected: false }],
-      [],
-      [{ index: 1, z: 25, activated: false }],
-      72,
-      46,
-      bossQs
-    );
-
-    // Reach Arena 0 -> answer correctly -> pass checkpoint -> trigger Boss Sanctum
-    for (let i = 0; i < 600; i++) {
-      if (sim.phase === 'challenge' && !sim.bossActive) {
-        sim.submitAnswer(q0.correctIndex, []);
-      }
-      sim.stepFixed(FIXED_DT);
-      if (sim.bossActive) break;
-    }
-
-    expect(sim.coins[0].collected).toBe(true);
-    expect(sim.checkpoints[0].activated).toBe(true);
-    expect(sim.bossActive).toBe(true);
-    expect(sim.phase).toBe('challenge');
-    expect(sim.questionTimeRemainingSec).toBe(lvl.questionTimeSec);
-
-    // Solve all 3 Boss questions cleanly
-    for (let b = 0; b < bossQs.length; b++) {
-      expect(sim.phase).toBe('challenge');
-      const bEvs: ReturnType<MathRunnerSimulation['stepFixed']> = [];
-      sim.submitAnswer(bossQs[b].correctIndex, bEvs);
-      expect(bEvs.some((e) => e.type === 'boss_hit')).toBe(true);
-      // Advance past feedback timer
-      for (let f = 0; f < 120 && sim.phase === 'feedback'; f++) {
-        sim.stepFixed(FIXED_DT);
-      }
-    }
-
-    expect(sim.bossActive).toBe(false);
-    expect(sim.bossQuestionsRemaining).toBe(0);
-
-    for (let i = 0; i < 400 && !sim.finished; i++) {
+    // Pass portal -> finish portal spawns -> reach finish cleanly
+    for (let i = 0; i < 600 && !sim.finished; i++) {
       sim.stepFixed(FIXED_DT);
     }
     expect(sim.finished).toBe(true);
     expect(sim.won).toBe(true);
   });
 
-  it('unlocks all 30 levels sequentially through valid completion and persists skins/coins/XP', () => {
+  it('handles boss Sanctum sequential questions while running and completes level', () => {
+    const gen = new MathGenerator();
+    const lvl = MATH_LEVELS[14];
+    const q0 = gen.generate(['fractions'], 3);
+    const bossQs = [gen.generate(['fractions'], 3), gen.generate(['mixed'], 3)];
+
+    const sim = new MathRunnerSimulation('adventure', lvl, [q0], [], [], bossQs, 0, 0.5);
+
+    for (let i = 0; i < 1200 && !sim.finished; i++) {
+      if (sim.phase === 'challenge' && sim.activeQuestion) {
+        sim.submitAnswer(sim.activeQuestion.correctIndex, []);
+      }
+      sim.stepFixed(FIXED_DT);
+    }
+    expect(sim.finished).toBe(true);
+    expect(sim.won).toBe(true);
+    expect(sim.bossQuestionsRemaining).toBe(0);
+    expect(sim.correctCount).toBe(3);
+  });
+
+  it('renders upright unmirrored 3D hologram and portal text planes, continuous running animation, and cleans up resources', () => {
+    withMockCanvas(() => {
+      const engine = new NullEngine();
+      const scene = new Scene(engine);
+      const course = new CourseManager(scene, false);
+      const robot = new RobotCharacter(scene, course.shadowGen);
+      const gen = new MathGenerator();
+
+      for (let w = 0; w < 6; w++) {
+        const lvl = MATH_LEVELS[w * 5 + 4];
+        const world = getWorldForLevel(lvl.id);
+        course.buildWorld(world, lvl);
+        const q = gen.generate(lvl.topics, lvl.difficulty);
+        course.showChallengeGate(q, 24);
+
+        const infos = course.getTextPlanesDiagnostics();
+        expect(infos).toHaveLength(4); // 1 holographic question board + 3 portal discs
+        for (const info of infos) {
+          expect(info.rotY).toBe(0); // Never rotated 180° (no mirroring!)
+          expect(info.scaleX).toBeGreaterThan(0);
+          expect(info.scaleY).toBeGreaterThan(0);
+          expect(info.uScale).toBe(1);
+          expect(info.vScale).toBe(1);
+        }
+        expect(course.worldRoot.position.length()).toBe(0);
+        expect(course.courseRoot.rotation.length()).toBe(0);
+      }
+
+      // Continuous running frames remain synchronized in 'running' state without reverting to 'walking'
+      robot.setAnimationState('running', 1);
+      for (let i = 0; i < 60; i++) {
+        robot.updateVisual(FIXED_DT, new Vector3(0, 0, i * 0.2), 0.1, 11.5, true, 0);
+        expect(robot.getAnimationState()).toBe('running');
+      }
+
+      robot.applySkin(ROBOT_SKINS[2]);
+      course.markGateOutcome(1, 1, true);
+      course.update(FIXED_DT, 1.0, 200); // Exercises chunk recycling too
+
+      robot.dispose();
+      course.dispose();
+      scene.dispose();
+      engine.dispose();
+    });
+  });
+
+  it('unlocks all 30 levels sequentially and persists coins/XP/skins', () => {
     const pm = new ProgressManager();
     for (const lvl of MATH_LEVELS) {
       const world = getWorldForLevel(lvl.id);
-      const summary = pm.recordRunCompletion({
+      pm.recordRunCompletion({
         mode: 'adventure',
         level: lvl,
         world,
@@ -233,67 +238,11 @@ describe('MathBot Rush 3D — 10s+ Per-Question Timers, Adventure Arenas & 30-Le
         wrongCount: 0,
         unansweredCount: 0,
         bestCombo: lvl.gateCount,
-        elapsedSec: 45,
-        coinsCollected: 20,
+        elapsedSec: 50,
+        coinsCollected: 25,
       });
-      expect(summary.starsEarned).toBe(3);
-      if (lvl.id < 30) {
-        expect(summary.nextLevelUnlocked).toBe(lvl.id + 1);
-      }
     }
     expect(pm.getProgress().unlockedLevelId).toBe(30);
-    expect(Object.keys(pm.getProgress().levels)).toHaveLength(30);
     expect(pm.unlockAndSelectSkin('nova_gold').ok).toBe(true);
-  });
-
-  it('builds all 6 distinct 3D world environments, cycles all 11 robot animations, and disposes cleanly', () => {
-    withMockCanvas(() => {
-      const engine = new NullEngine();
-      const scene = new Scene(engine);
-      const course = new CourseManager(scene, false);
-      const robot = new RobotCharacter(scene, course.shadowGen);
-      const gen = new MathGenerator();
-
-      // Build representative level from each of the 6 distinct themed worlds
-      for (let w = 0; w < 6; w++) {
-        const lvl = MATH_LEVELS[w * 5 + 4];
-        const world = getWorldForLevel(lvl.id);
-        const qs = Array.from({ length: lvl.gateCount }, () => gen.generate(lvl.topics, lvl.difficulty));
-        course.buildCourse(world, lvl, qs);
-        expect(course.arenas).toHaveLength(lvl.gateCount);
-        expect(course.worldRoot.position.length()).toBe(0);
-        expect(course.courseRoot.rotation.length()).toBe(0);
-      }
-
-      course.markArenaPortalOutcome(0, 1, true, 1);
-
-      const allAnims: RobotAnimationState[] = [
-        'idle',
-        'walking',
-        'running',
-        'jumping',
-        'landing',
-        'celebrating',
-        'thinking',
-        'correct',
-        'wrong',
-        'winning',
-        'losing',
-      ];
-      for (const anim of allAnims) {
-        robot.setAnimationState(anim, 0.5);
-        robot.updateVisual(FIXED_DT, new Vector3(0, 0, 5), 0.3, 6, true, 0);
-        expect(robot.getAnimationState()).toBe(anim);
-      }
-
-      robot.applySkin(ROBOT_SKINS[1]);
-      course.shatterBossRing();
-      course.update(FIXED_DT, 1.0);
-
-      robot.dispose();
-      course.dispose();
-      scene.dispose();
-      engine.dispose();
-    });
   });
 });

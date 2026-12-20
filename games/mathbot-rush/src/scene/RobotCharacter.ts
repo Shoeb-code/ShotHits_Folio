@@ -41,6 +41,7 @@ export class RobotCharacter {
 
   private meshes: Mesh[] = [];
   private animTime = 0;
+  private runPhase = 0;
   private state: RobotAnimationState = 'idle';
   private stateTimer = 0;
   private lastVisorMode = '';
@@ -171,7 +172,7 @@ export class RobotCharacter {
       ear.position.set(side * 0.44, 0.08, 0);
     }
 
-    // Rounded Expressive Face Screen
+    // Rounded Expressive Face Screen (faces +Z forward)
     const visor = addMesh(
       MeshBuilder.CreatePlane('mb-visor', { width: 0.62, height: 0.34 }, scene),
       this.headPivot,
@@ -179,7 +180,7 @@ export class RobotCharacter {
       false
     );
     visor.position.set(0, 0.08, 0.355);
-    visor.rotation.y = Math.PI; // face forward (+Z from camera behind)
+    visor.rotation.y = Math.PI;
 
     // Spring Antenna
     this.antennaPivot = new TransformNode('mb-antenna-pivot', scene);
@@ -406,20 +407,18 @@ export class RobotCharacter {
     if (this.stateTimer > 0) {
       this.stateTimer = Math.max(0, this.stateTimer - safeDt);
       if (this.stateTimer === 0 && (this.state === 'correct' || this.state === 'wrong' || this.state === 'landing' || this.state === 'celebrating')) {
-        this.state = forwardSpeed > 6 ? 'running' : forwardSpeed > 1 ? 'walking' : 'idle';
+        this.state = forwardSpeed > 0.5 ? 'running' : 'idle';
         this.drawVisor(this.state);
       }
     }
 
-    // Determine automatic locomotion state if no reaction state active
-    if (this.stateTimer <= 0 && this.state !== 'winning' && this.state !== 'losing' && this.state !== 'thinking') {
+    // Continuous running state transitions — NEVER revert to walking during gameplay movement
+    if (this.stateTimer <= 0 && this.state !== 'winning' && this.state !== 'losing') {
       const targetAuto: RobotAnimationState = !grounded
         ? 'jumping'
-        : forwardSpeed > 7.5
+        : forwardSpeed > 0.5
           ? 'running'
-          : forwardSpeed > 0.8
-            ? 'walking'
-            : 'idle';
+          : 'idle';
       if (this.state !== targetAuto) {
         this.state = targetAuto;
         this.drawVisor(targetAuto);
@@ -428,7 +427,7 @@ export class RobotCharacter {
 
     this.root.position.copyFrom(worldPos);
     const bankRoll = Math.max(-0.28, Math.min(0.28, -lateralVel * 0.032));
-    const speedPitch = this.state === 'running' || this.state === 'correct' ? 0.14 : 0;
+    const speedPitch = this.state === 'running' || this.state === 'correct' ? 0.16 : 0;
 
     if (!this.root.rotationQuaternion) {
       this.root.rotationQuaternion = Quaternion.Identity();
@@ -437,15 +436,43 @@ export class RobotCharacter {
     Quaternion.SlerpToRef(this.root.rotationQuaternion, targetRot, Math.min(1, safeDt * 12), this.root.rotationQuaternion);
 
     const t = this.animTime;
-    const strideFreq = Math.max(4, forwardSpeed * 0.85);
+    // Integrate continuous running stride phase synchronized smoothly to ground velocity (approx 1.65m per footstrike)
+    if (forwardSpeed > 0.4) {
+      this.runPhase = (this.runPhase + (Math.PI * Math.max(2, forwardSpeed) / 1.65) * safeDt) % (Math.PI * 2);
+    }
 
     // Thruster flame scaling
-    const boostScale = this.state === 'correct' || this.state === 'jumping' || this.state === 'winning' ? 1.55 : 0.9;
-    const flicker = 0.85 + Math.sin(t * 28) * 0.18;
+    const boostScale = this.state === 'correct' || this.state === 'jumping' || this.state === 'winning' ? 1.55 : 1.05;
+    const flicker = 0.88 + Math.sin(t * 28) * 0.15;
     this.thrusterLeft.scaling.set(1, boostScale * flicker, 1);
     this.thrusterRight.scaling.set(1, boostScale * flicker, 1);
 
-    if (this.state === 'walking') {
+    if (this.state === 'running' || this.state === 'thinking' || this.state === 'correct') {
+      const phase = this.runPhase;
+      const swing = Math.sin(phase) * 0.88;
+      // Foot contact occurs near cos(phase) == 0 peaks -> subtle vertical bounce without ground clipping
+      const bounce = Math.abs(Math.sin(phase)) * 0.14;
+      this.bodyPivot.position.y = 0.89 + bounce;
+
+      this.leftHip.rotation.x = swing;
+      this.rightHip.rotation.x = -swing;
+      // Bend knee deeper on swing-forward recovery, extend cleanly on stance push-off
+      this.leftKnee.rotation.x = Math.max(0.08, -swing * 0.82 + 0.18);
+      this.rightKnee.rotation.x = Math.max(0.08, swing * 0.82 + 0.18);
+
+      if (this.state === 'correct') {
+        this.leftShoulder.rotation.set(-2.3, 0, -0.3);
+        this.rightShoulder.rotation.set(-2.3, 0, 0.3);
+        this.bodyPivot.rotation.y = Math.sin(t * 14) * 0.18;
+      } else {
+        this.leftShoulder.rotation.set(-swing * 0.95, 0, -0.16);
+        this.rightShoulder.rotation.set(swing * 0.95, 0, 0.16);
+        this.bodyPivot.rotation.y = Math.sin(phase) * 0.09;
+      }
+      this.leftElbow.rotation.x = -0.82;
+      this.rightElbow.rotation.x = -0.82;
+      this.headPivot.rotation.set(-0.08, Math.sin(phase) * 0.05, 0);
+    } else if (this.state === 'walking') {
       const walkFreq = Math.max(4.5, forwardSpeed * 0.72);
       const swing = Math.sin(t * walkFreq) * 0.48;
       this.bodyPivot.position.y = 0.92 + Math.abs(Math.cos(t * walkFreq)) * 0.05;
@@ -458,35 +485,15 @@ export class RobotCharacter {
       this.leftElbow.rotation.x = -0.35;
       this.rightElbow.rotation.x = -0.35;
       this.headPivot.rotation.set(0, Math.sin(t * walkFreq) * 0.06, 0);
-    } else if (this.state === 'running' || this.state === 'correct') {
-      const swing = Math.sin(t * strideFreq) * 0.68;
-      this.bodyPivot.position.y = 0.92 + Math.abs(Math.cos(t * strideFreq)) * 0.09;
-      this.leftHip.rotation.x = swing;
-      this.rightHip.rotation.x = -swing;
-      this.leftKnee.rotation.x = Math.max(0, -swing * 0.75);
-      this.rightKnee.rotation.x = Math.max(0, swing * 0.75);
-
-      if (this.state === 'correct') {
-        this.leftShoulder.rotation.set(-2.3, 0, -0.3);
-        this.rightShoulder.rotation.set(-2.3, 0, 0.3);
-        this.bodyPivot.rotation.y = Math.sin(t * 14) * 0.2;
-      } else {
-        this.leftShoulder.rotation.set(-swing * 0.85, 0, -0.14);
-        this.rightShoulder.rotation.set(swing * 0.85, 0, 0.14);
-        this.bodyPivot.rotation.y = Math.sin(t * strideFreq) * 0.07;
-      }
-      this.leftElbow.rotation.x = -0.55;
-      this.rightElbow.rotation.x = -0.55;
-      this.headPivot.rotation.set(-0.08, Math.sin(t * strideFreq) * 0.06, 0);
     } else if (this.state === 'jumping') {
       this.bodyPivot.position.y = 0.96;
-      this.leftHip.rotation.x = -0.55;
+      this.leftHip.rotation.x = -0.58;
       this.rightHip.rotation.x = -0.25;
-      this.leftKnee.rotation.x = 0.75;
+      this.leftKnee.rotation.x = 0.78;
       this.rightKnee.rotation.x = 0.55;
       this.leftShoulder.rotation.set(-2.1, 0, -0.45);
       this.rightShoulder.rotation.set(-2.1, 0, 0.45);
-      this.headPivot.rotation.set(-0.18, 0, 0);
+      this.headPivot.rotation.set(-0.16, 0, 0);
     } else if (this.state === 'landing') {
       this.bodyPivot.position.y = 0.8;
       this.leftHip.rotation.x = -0.35;
@@ -496,11 +503,14 @@ export class RobotCharacter {
       this.leftShoulder.rotation.set(0.3, 0, -0.4);
       this.rightShoulder.rotation.set(0.3, 0, 0.4);
     } else if (this.state === 'wrong') {
-      this.bodyPivot.position.y = 0.86;
-      this.bodyPivot.rotation.y = Math.sin(t * 22) * 0.35;
+      const phase = this.runPhase;
+      this.bodyPivot.position.y = 0.87 + Math.abs(Math.sin(phase)) * 0.06;
+      this.bodyPivot.rotation.y = Math.sin(t * 20) * 0.28;
+      this.leftHip.rotation.x = Math.sin(phase) * 0.65;
+      this.rightHip.rotation.x = -Math.sin(phase) * 0.65;
       this.leftShoulder.rotation.set(-0.5, 0, -0.65);
       this.rightShoulder.rotation.set(-0.5, 0, 0.65);
-      this.headPivot.rotation.z = Math.sin(t * 18) * 0.28;
+      this.headPivot.rotation.z = Math.sin(t * 18) * 0.24;
     } else if (this.state === 'celebrating' || this.state === 'winning') {
       this.bodyPivot.position.y = 0.96 + Math.abs(Math.sin(t * 7)) * 0.28;
       this.bodyPivot.rotation.y = (t * 3.8) % (Math.PI * 2);
@@ -509,14 +519,6 @@ export class RobotCharacter {
       this.leftHip.rotation.x = Math.sin(t * 10) * 0.25;
       this.rightHip.rotation.x = -Math.sin(t * 10) * 0.25;
       this.headPivot.rotation.set(-0.1, 0, Math.sin(t * 8) * 0.14);
-    } else if (this.state === 'thinking') {
-      this.bodyPivot.position.y = 0.91 + Math.sin(t * 2.5) * 0.03;
-      this.bodyPivot.rotation.y = 0;
-      this.rightShoulder.rotation.set(-1.35, -0.4, 0.25);
-      this.rightElbow.rotation.x = -1.25;
-      this.leftShoulder.rotation.set(0.15, 0, -0.2);
-      this.leftElbow.rotation.x = -0.3;
-      this.headPivot.rotation.set(0.06, Math.sin(t * 1.8) * 0.18, 0.16);
     } else if (this.state === 'losing') {
       this.bodyPivot.position.y = 0.72;
       this.leftShoulder.rotation.set(0.45, 0, -0.15);

@@ -514,7 +514,7 @@ export class MathBotUI {
     // Update Circular Countdown Ring
     const circ = 2 * Math.PI * 22;
     if (this.ringCircleEl && this.ringTextEl) {
-      if (snap.mode === 'practice') {
+      if (snap.mode === 'practice' && snap.phase === 'challenge') {
         this.ringTextEl.textContent = '∞';
         this.ringCircleEl.style.strokeDashoffset = '0';
         this.ringCircleEl.style.stroke = '#34D399';
@@ -525,6 +525,12 @@ export class MathBotUI {
         this.ringCircleEl.style.strokeDashoffset = String(circ * (1 - frac));
         this.ringCircleEl.style.stroke = rem <= 4 ? '#F97316' : rem <= 7 ? '#FBBF24' : '#22D3EE';
         this.ringTextEl.textContent = `${Math.ceil(rem)}s`;
+      } else if (snap.phase === 'running') {
+        const rem = Math.max(0, snap.nextChallengeInSec);
+        const frac = Math.min(1, rem / 7.5);
+        this.ringCircleEl.style.strokeDashoffset = String(circ * (1 - frac));
+        this.ringCircleEl.style.stroke = '#818CF8';
+        this.ringTextEl.textContent = `${Math.ceil(rem)}s`;
       } else {
         this.ringCircleEl.style.strokeDashoffset = '0';
         this.ringCircleEl.style.stroke = '#38BDF8';
@@ -532,8 +538,8 @@ export class MathBotUI {
       }
     }
 
-    // Phase-aware contextual controls (accessibility quick-select chips during Challenge vs Move/Jump while Exploring)
-    const showChoices = (snap.phase === 'challenge' || snap.phase === 'feedback') && Boolean(snap.question);
+    // Phase-aware contextual controls (accessibility quick-select chips during Challenge vs Move/Jump while Running)
+    const showChoices = (snap.phase === 'challenge' || snap.phase === 'portal_travel') && Boolean(snap.question);
     const key = snap.question?.id ?? 'none';
     if (snap.phase !== this.lastPhase || key !== this.lastQuestionKey) {
       this.lastPhase = snap.phase;
@@ -543,15 +549,15 @@ export class MathBotUI {
         this.quickChoiceWrapEl.style.display = showChoices ? 'flex' : 'none';
       }
       if (this.exploreCtrlWrapEl) {
-        this.exploreCtrlWrapEl.style.display = snap.phase === 'exploring' ? 'flex' : 'none';
+        this.exploreCtrlWrapEl.style.display = snap.phase === 'running' ? 'flex' : 'none';
       }
       if (this.hintTextEl) {
         this.hintTextEl.textContent =
           snap.phase === 'challenge'
             ? `${snap.question?.challengeType ?? 'Challenge'} — Click a 3D Portal directly or press [1] [2] [3]`
             : snap.phase === 'portal_travel'
-              ? 'Portal Activated! Traveling to next chamber...'
-              : 'Collect coins across the energy bridge (A/D steer · Space jump)';
+              ? 'Portal Activated! Running through portal...'
+              : 'Running continuously — next math challenge approaching ahead (A/D steer · Space jump)';
       }
       if (snap.question) {
         this.choiceBtns.forEach((btn, idx) => {

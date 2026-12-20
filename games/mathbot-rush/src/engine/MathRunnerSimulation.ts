@@ -1,8 +1,9 @@
 import { resolveQuestionTimeSec } from '../config/levels.js';
-import { LANE_X } from '../scene/CourseManager.js';
 import type { AdventurePhase, CameraMode, GameMode, MathLevelConfig, MathQuestion } from '../types.js';
 
 export const FIXED_DT = 1 / 60;
+export const NEXT_CHALLENGE_INTERVAL_SEC = 7.5;
+export const PORTAL_X: readonly [number, number, number] = [-4.0, 0, 4.0];
 
 export interface SimInput {
   targetLane?: 0 | 1 | 2;
@@ -15,7 +16,7 @@ export interface SimEvent {
     | 'correct'
     | 'wrong'
     | 'unanswered_timeout'
-    | 'portal_enter'
+    | 'portal_passed'
     | 'coin'
     | 'jump'
     | 'land'
@@ -25,7 +26,6 @@ export interface SimEvent {
     | 'boss_clear'
     | 'finish'
     | 'mode_timeout';
-  arenaIndex?: number;
   isCrystal?: boolean;
   isBonus?: boolean;
   question?: MathQuestion;
@@ -33,15 +33,6 @@ export interface SimEvent {
   pointsAwarded?: number;
   coinsAwarded?: number;
   xpAwarded?: number;
-}
-
-export interface SimQuestionArena {
-  index: number;
-  stopZ: number;
-  portalZ: number;
-  question: MathQuestion;
-  resolved: boolean;
-  isBonusShortcut: boolean;
 }
 
 export interface SimCoin {
@@ -59,14 +50,8 @@ export interface SimBarrier {
   hit: boolean;
 }
 
-export interface SimCheckpoint {
-  index: number;
-  z: number;
-  activated: boolean;
-}
-
 export class MathRunnerSimulation {
-  public phase: AdventurePhase = 'exploring';
+  public phase: AdventurePhase = 'running';
   public lane: 0 | 1 | 2 = 1;
   public x = 0;
   public y = 0;
@@ -86,26 +71,29 @@ export class MathRunnerSimulation {
   public unansweredCount = 0;
   public elapsedSec = 0;
 
-  // Per-question timer (guaranteed >= 10s!)
+  // Timing controls
   public readonly questionTimeLimitSec: number;
   public questionTimeRemainingSec: number;
-
-  // Optional arcade mode sprint timer (null in Adventure & Practice modes)
+  public challengeCooldownSec = 2.4; // Initial run-in before Q1, then NEXT_CHALLENGE_INTERVAL_SEC (7.5s)
   public modeTimerRemainingSec: number | null = null;
 
-  public activeArenaIdx = 0;
+  // Question / Boss queue
+  public questionIndex = 0;
   public bossActive = false;
   public bossIndex = 0;
   public bossQuestionsRemaining = 0;
   public bossQuestionsTotal = 0;
-  public activeBossQuestion: MathQuestion | null = null;
+  public activeQuestion: MathQuestion | null = null;
 
+  // Portal approach & pacing in 3D space (never teleports!)
+  public gateWorldZ = 32;
   public selectedPortal: 0 | 1 | 2 | null = null;
-  public feedbackTimer = 0;
-  public portalTravelTargetZ = 0;
+  public pendingOutcome: 'correct' | 'wrong' | 'timeout' | null = null;
+  public portalPassedHandled = false;
+  public boostTimer = 0;
   public stumbleTimer = 0;
-  public checkpointZ = 0;
 
+  public finishPortalZ: number | null = null;
   public finished = false;
   public won = false;
   public finishReason = '';
@@ -113,16 +101,15 @@ export class MathRunnerSimulation {
   constructor(
     public readonly mode: GameMode,
     public readonly level: MathLevelConfig,
-    public readonly arenas: SimQuestionArena[],
-    public readonly coins: SimCoin[],
-    public readonly barriers: SimBarrier[],
-    public readonly checkpoints: SimCheckpoint[],
-    public readonly finishZ: number,
-    public readonly bossZ: number,
+    public readonly questionQueue: MathQuestion[],
+    public readonly coins: SimCoin[] = [],
+    public readonly barriers: SimBarrier[] = [],
     public readonly bossQueue: MathQuestion[] = [],
-    answerTimerOverrideSec: 0 | 10 | 12 | 15 | 20 | 25 = 0
+    answerTimerOverrideSec: 0 | 10 | 12 | 15 | 20 | 25 = 0,
+    initialCooldownSec = 2.4
   ) {
     this.speed = level.baseSpeed;
+    this.challengeCooldownSec = Math.max(0.2, initialCooldownSec);
     this.questionTimeLimitSec = Math.max(10, resolveQuestionTimeSec(level, answerTimerOverrideSec));
     this.questionTimeRemainingSec = this.questionTimeLimitSec;
     this.bossQuestionsTotal = bossQueue.length;
@@ -140,8 +127,8 @@ export class MathRunnerSimulation {
   public getCameraMode(): CameraMode {
     if (this.finished) return 'victory';
     if (this.phase === 'portal_travel') return 'portal';
-    if (this.phase === 'challenge' || this.phase === 'feedback') return 'challenge';
-    return 'explore';
+    if (this.phase === 'challenge') return 'challenge';
+    return 'run';
   }
 
   public getMultiplier(): number {
@@ -158,14 +145,7 @@ export class MathRunnerSimulation {
   }
 
   public getCurrentQuestion(): MathQuestion | null {
-    if (this.bossActive && this.activeBossQuestion) {
-      return this.activeBossQuestion;
-    }
-    const arena = this.arenas[this.activeArenaIdx];
-    if (arena && (this.phase === 'challenge' || this.phase === 'feedback')) {
-      return arena.question;
-    }
-    return null;
+    return this.phase === 'challenge' || this.phase === 'portal_travel' ? this.activeQuestion : null;
   }
 
   public setTargetLane(lane: 0 | 1 | 2): void {
@@ -177,46 +157,76 @@ export class MathRunnerSimulation {
   }
 
   public triggerJump(events: SimEvent[]): void {
-    if (this.grounded && !this.finished && this.phase === 'exploring') {
+    if (this.grounded && !this.finished) {
       this.vy = 11.4;
       this.grounded = false;
       events.push({ type: 'jump' });
     }
   }
 
+  private activateNextChallenge(events: SimEvent[]): void {
+    if (this.activeQuestion) return; // Never overlap questions!
+
+    let nextQ: MathQuestion | null = null;
+    if (this.questionIndex < this.questionQueue.length) {
+      nextQ = this.questionQueue[this.questionIndex];
+    } else if (this.bossQuestionsRemaining > 0 && this.bossIndex < this.bossQueue.length) {
+      this.bossActive = true;
+      nextQ = this.bossQueue[this.bossIndex];
+    }
+
+    if (!nextQ) {
+      // Loop questions cleanly for arcade Quick Math / Time Attack
+      if (this.mode === 'quick_math' || this.mode === 'time_attack' || this.mode === 'practice') {
+        this.questionIndex = 0;
+        nextQ = this.questionQueue[0] ?? null;
+      }
+      if (!nextQ) return;
+    }
+
+    this.activeQuestion = nextQ;
+    this.questionTimeRemainingSec = this.questionTimeLimitSec;
+    this.selectedPortal = null;
+    this.pendingOutcome = null;
+    this.portalPassedHandled = false;
+    this.gateWorldZ = this.z + 18.5;
+    this.phase = 'challenge';
+
+    events.push({
+      type: 'enter_challenge',
+      question: nextQ,
+    });
+  }
+
   /**
-   * Immediately submits a portal selection for the active challenge (keyboard 1/2/3, 3D portal click, or tap).
-   * Ignored cleanly if no challenge is currently open (never skips questions early!).
+   * Selects a portal answer while MathBot runs continuously forward.
+   * Steers MathBot into that lane and anchors the 3D portal ahead so MathBot dashes physically through it.
    */
   public submitAnswer(chosenLane: 0 | 1 | 2, events: SimEvent[]): boolean {
-    if (this.finished || this.phase !== 'challenge') return false;
+    if (this.finished || this.phase !== 'challenge' || !this.activeQuestion || this.pendingOutcome) {
+      return false;
+    }
 
-    const q = this.getCurrentQuestion();
-    if (!q) return false;
-
+    const q = this.activeQuestion;
     this.lane = chosenLane;
     this.selectedPortal = chosenLane;
     const isCorrect = chosenLane === q.correctIndex;
+    this.pendingOutcome = isCorrect ? 'correct' : 'wrong';
 
-    if (this.bossActive) {
-      this.resolveBossAnswer(chosenLane, isCorrect, q, events);
-      return true;
-    }
-
-    const arena = this.arenas[this.activeArenaIdx];
-    if (!arena || arena.resolved) return false;
-    arena.resolved = true;
+    // Anchor gate cleanly ahead so MathBot physically passes through the selected portal over ~0.65s
+    this.gateWorldZ = this.z + 9.2;
+    this.phase = 'portal_travel';
 
     if (isCorrect) {
       this.combo += 1;
       this.bestCombo = Math.max(this.bestCombo, this.combo);
       this.correctCount += 1;
+      this.boostTimer = 1.45;
       const mult = this.getMultiplier();
-      // Reward accuracy + mild consistency bonus without punishing slower thinkers
-      const basePts = arena.isBonusShortcut ? 200 : 140;
+      const basePts = q.isBoss ? 220 : q.isBonus ? 200 : 140;
       const pts = basePts * mult;
-      const coinsEarned = arena.isBonusShortcut ? 12 : 5;
-      const xpEarned = 20 + mult * 5;
+      const coinsEarned = q.isBoss ? 8 : q.isBonus ? 12 : 5;
+      const xpEarned = q.isBoss ? 35 : 20 + mult * 5;
       this.score += pts;
       this.coinsCollected += coinsEarned;
       this.xpEarnedInRun += xpEarned;
@@ -225,31 +235,38 @@ export class MathRunnerSimulation {
         this.modeTimerRemainingSec = Math.min(120, this.modeTimerRemainingSec + 3.0);
       }
 
-      this.phase = 'feedback';
-      this.feedbackTimer = 0.85;
-      this.portalTravelTargetZ = arena.portalZ + 8.5;
-
-      events.push({
-        type: 'correct',
-        arenaIndex: arena.index,
-        isBonus: arena.isBonusShortcut,
-        question: q,
-        chosenLane,
-        pointsAwarded: pts,
-        coinsAwarded: coinsEarned,
-        xpAwarded: xpEarned,
-      });
+      if (this.bossActive) {
+        this.bossQuestionsRemaining = Math.max(0, this.bossQuestionsRemaining - 1);
+        this.bossIndex += 1;
+        events.push({
+          type: 'boss_hit',
+          question: q,
+          chosenLane,
+          pointsAwarded: pts,
+          coinsAwarded: coinsEarned,
+          xpAwarded: xpEarned,
+        });
+        if (this.bossQuestionsRemaining <= 0) {
+          this.bossActive = false;
+          events.push({ type: 'boss_clear' });
+        }
+      } else {
+        events.push({
+          type: 'correct',
+          isBonus: q.isBonus,
+          question: q,
+          chosenLane,
+          pointsAwarded: pts,
+          coinsAwarded: coinsEarned,
+          xpAwarded: xpEarned,
+        });
+      }
     } else {
       this.combo = 0;
       this.wrongCount += 1;
-      this.stumbleTimer = 0.9;
-      this.phase = 'feedback';
-      this.feedbackTimer = 2.0; // Comfortable time to read the explanation
-      this.portalTravelTargetZ = arena.portalZ + 8.5;
-
+      this.stumbleTimer = 0.85;
       events.push({
         type: 'wrong',
-        arenaIndex: arena.index,
         question: q,
         chosenLane,
       });
@@ -258,89 +275,29 @@ export class MathRunnerSimulation {
     return true;
   }
 
-  private resolveTimeoutUnanswered(events: SimEvent[]): void {
-    const q = this.getCurrentQuestion();
-    if (!q) return;
+  private expireChallengeUnanswered(events: SimEvent[]): void {
+    const q = this.activeQuestion;
+    if (!q || this.pendingOutcome) return;
 
     this.combo = 0;
     this.unansweredCount += 1;
+    this.pendingOutcome = 'timeout';
     this.selectedPortal = null;
-    this.phase = 'feedback';
-    this.feedbackTimer = 2.1;
+    this.gateWorldZ = this.z + 6.5;
+    this.phase = 'portal_travel';
 
-    if (this.bossActive) {
-      events.push({
-        type: 'unanswered_timeout',
-        question: q,
-        chosenLane: null,
-      });
-      return;
-    }
-
-    const arena = this.arenas[this.activeArenaIdx];
-    if (arena) {
-      arena.resolved = true;
-      this.portalTravelTargetZ = arena.portalZ + 8.5;
-      events.push({
-        type: 'unanswered_timeout',
-        arenaIndex: arena.index,
-        question: q,
-        chosenLane: null,
-      });
-    }
-  }
-
-  private resolveBossAnswer(chosenLane: 0 | 1 | 2, isCorrect: boolean, q: MathQuestion, events: SimEvent[]): void {
-    if (isCorrect) {
-      this.combo += 1;
-      this.bestCombo = Math.max(this.bestCombo, this.combo);
-      this.correctCount += 1;
-      const pts = 220 * this.getMultiplier();
-      const coinsEarned = 8;
-      const xpEarned = 35;
-      this.score += pts;
-      this.coinsCollected += coinsEarned;
-      this.xpEarnedInRun += xpEarned;
-      this.bossQuestionsRemaining = Math.max(0, this.bossQuestionsRemaining - 1);
-      this.bossIndex += 1;
-      this.phase = 'feedback';
-      this.feedbackTimer = 0.95;
-
-      events.push({
-        type: 'boss_hit',
-        question: q,
-        chosenLane,
-        pointsAwarded: pts,
-        coinsAwarded: coinsEarned,
-        xpAwarded: xpEarned,
-      });
-
-      if (this.bossQuestionsRemaining <= 0) {
-        this.bossActive = false;
-        this.activeBossQuestion = null;
-        this.portalTravelTargetZ = this.finishZ;
-        events.push({ type: 'boss_clear' });
-      }
-    } else {
-      this.combo = 0;
-      this.wrongCount += 1;
-      this.stumbleTimer = 0.9;
-      this.phase = 'feedback';
-      this.feedbackTimer = 2.0;
-
-      events.push({
-        type: 'wrong',
-        question: q,
-        chosenLane,
-      });
-    }
+    events.push({
+      type: 'unanswered_timeout',
+      question: q,
+      chosenLane: null,
+    });
   }
 
   public stepFixed(dt: number, input?: SimInput): SimEvent[] {
     const events: SimEvent[] = [];
     if (this.finished) return events;
 
-    if (typeof input?.targetLane === 'number' && this.phase === 'exploring') {
+    if (typeof input?.targetLane === 'number') {
       this.lane = input.targetLane;
     }
     if (input?.jumpRequested) {
@@ -349,7 +306,7 @@ export class MathRunnerSimulation {
 
     this.elapsedSec += dt;
 
-    // Optional arcade sprint clock (Quick Math / Time Attack)
+    // Optional arcade mode clock (Quick Math 60s / Time Attack)
     if (this.modeTimerRemainingSec !== null && this.phase !== 'hub' && this.phase !== 'results') {
       this.modeTimerRemainingSec = Math.max(0, this.modeTimerRemainingSec - dt);
       if (this.modeTimerRemainingSec === 0) {
@@ -363,13 +320,13 @@ export class MathRunnerSimulation {
       }
     }
 
-    // Smooth lateral steering to lane target
-    const targetX = LANE_X[this.lane];
+    // Smooth lateral lane steering
+    const targetX = PORTAL_X[this.lane];
     const diffX = targetX - this.x;
-    this.lateralVel = diffX * 10.5;
+    this.lateralVel = diffX * 11;
     this.x += this.lateralVel * dt;
 
-    // Vertical jump physics
+    // Vertical jump & gravity physics
     if (!this.grounded) {
       this.vy -= 28 * dt;
       this.y += this.vy * dt;
@@ -381,120 +338,99 @@ export class MathRunnerSimulation {
       }
     }
 
+    if (this.boostTimer > 0) this.boostTimer = Math.max(0, this.boostTimer - dt);
     if (this.stumbleTimer > 0) this.stumbleTimer = Math.max(0, this.stumbleTimer - dt);
 
-    // PHASE: CHALLENGE — MathBot stands in arena thinking while full >= 10s timer runs
-    if (this.phase === 'challenge') {
-      this.speed = 0;
-      if (this.mode !== 'practice') {
-        this.questionTimeRemainingSec = Math.max(0, this.questionTimeRemainingSec - dt);
-        if (this.questionTimeRemainingSec === 0) {
-          this.resolveTimeoutUnanswered(events);
-        }
-      }
-      return events;
-    }
+    // CONTINUOUS FORWARD RUNNING VELOCITY — never freezes when questions appear!
+    const escalate = this.mode === 'time_attack' ? Math.min(5, this.correctCount * 0.25) : 0;
+    const baseTarget = this.level.baseSpeed + escalate;
+    const desiredSpeed =
+      this.boostTimer > 0
+        ? baseTarget * 1.45
+        : this.stumbleTimer > 0
+          ? baseTarget * 0.72
+          : baseTarget;
 
-    // PHASE: FEEDBACK — Show answer celebration / explanation before moving through portal
-    if (this.phase === 'feedback') {
-      this.speed = 0;
-      this.feedbackTimer = Math.max(0, this.feedbackTimer - dt);
-      if (this.feedbackTimer === 0) {
-        if (this.bossActive) {
-          // Load next Boss Seal equation with fresh >= 10s timer
-          this.activeBossQuestion = this.bossQueue[this.bossIndex] ?? null;
-          this.questionTimeRemainingSec = this.questionTimeLimitSec;
-          this.selectedPortal = null;
-          this.lane = 1;
-          this.phase = 'challenge';
-          events.push({ type: 'enter_challenge', question: this.activeBossQuestion ?? undefined });
-        } else {
-          this.phase = 'portal_travel';
-          events.push({ type: 'portal_enter' });
-        }
-      }
-      return events;
-    }
-
-    // PHASE: PORTAL_TRAVEL — Robot dashes cleanly through the activated 3D portal onto next bridge
-    if (this.phase === 'portal_travel') {
-      const dashSpeed = this.level.baseSpeed * 1.45;
-      this.speed += (dashSpeed - this.speed) * Math.min(1, dt * 10);
-      this.z += this.speed * dt;
-      this.collectAlongPath(events);
-
-      if (this.z >= this.portalTravelTargetZ) {
-        this.lane = 1;
-        this.selectedPortal = null;
-        this.activeArenaIdx += 1;
-        this.phase = 'exploring';
-      }
-      return events;
-    }
-
-    // PHASE: EXPLORING — Travel smoothly along the bridge toward next Arena Pad or Boss Sanctum
-    const exploreSpeed = this.stumbleTimer > 0 ? this.level.baseSpeed * 0.55 : this.level.baseSpeed;
-    this.speed += (exploreSpeed - this.speed) * Math.min(1, dt * 9);
+    this.speed += (desiredSpeed - this.speed) * Math.min(1, dt * 8);
     this.z += this.speed * dt;
     this.collectAlongPath(events);
 
-    // Trigger next Challenge Arena when reaching its stop pad
-    const nextArena = this.arenas[this.activeArenaIdx];
-    if (nextArena && !nextArena.resolved && this.z >= nextArena.stopZ) {
-      this.z = nextArena.stopZ;
-      this.speed = 0;
-      this.lane = 1;
-      this.selectedPortal = null;
-      this.questionTimeRemainingSec = this.questionTimeLimitSec;
-      this.phase = 'challenge';
-      events.push({
-        type: 'enter_challenge',
-        arenaIndex: nextArena.index,
-        question: nextArena.question,
-      });
-      return events;
-    }
-
-    // Trigger Boss Sanctum Challenge if boss seals remain
-    if (
-      this.mode === 'adventure' &&
-      !this.bossActive &&
-      this.bossQuestionsRemaining > 0 &&
-      this.bossZ > 0 &&
-      this.z >= this.bossZ - 9.5
-    ) {
-      this.bossActive = true;
-      this.z = this.bossZ - 9.5;
-      this.speed = 0;
-      this.lane = 1;
-      this.selectedPortal = null;
-      this.activeBossQuestion = this.bossQueue[this.bossIndex] ?? null;
-      this.questionTimeRemainingSec = this.questionTimeLimitSec;
-      this.phase = 'challenge';
-      events.push({
-        type: 'enter_challenge',
-        question: this.activeBossQuestion ?? undefined,
-      });
-      return events;
-    }
-
-    // Reached Victory Finish Portal!
-    if (this.z >= this.finishZ && this.bossQuestionsRemaining <= 0 && !this.bossActive) {
-      // In Quick Math / Time Attack if course ends early, loop track cleanly back to start pad
-      if (this.mode === 'quick_math' || this.mode === 'time_attack') {
-        this.z = 2;
-        this.activeArenaIdx = 0;
-        this.arenas.forEach((a) => {
-          a.resolved = false;
-        });
+    // PHASE: RUNNING (7.5s continuous run interval between mathematical challenges)
+    if (this.phase === 'running') {
+      if (this.finishPortalZ !== null) {
+        if (this.z >= this.finishPortalZ) {
+          this.finished = true;
+          this.won = true;
+          this.phase = 'results';
+          this.finishReason = 'Sanctuary Portal Reached!';
+          events.push({ type: 'finish' });
+        }
         return events;
       }
 
-      this.finished = true;
-      this.won = true;
-      this.phase = 'results';
-      this.finishReason = 'Sanctuary Portal Reached!';
-      events.push({ type: 'finish' });
+      const moreQuestions =
+        this.questionIndex < this.questionQueue.length || this.bossQuestionsRemaining > 0;
+      if (!moreQuestions && this.mode === 'adventure') {
+        this.finishPortalZ = this.z + 26;
+        return events;
+      }
+
+      this.challengeCooldownSec = Math.max(0, this.challengeCooldownSec - dt);
+      if (this.challengeCooldownSec === 0) {
+        this.activateNextChallenge(events);
+      }
+      return events;
+    }
+
+    // PHASE: CHALLENGE (Active question with >=10s countdown while MathBot keeps running!)
+    if (this.phase === 'challenge') {
+      if (this.mode !== 'practice') {
+        this.questionTimeRemainingSec = Math.max(0, this.questionTimeRemainingSec - dt);
+        if (this.questionTimeRemainingSec === 0) {
+          this.expireChallengeUnanswered(events);
+          return events;
+        }
+      }
+
+      // Pace 3D holographic board & 3 portals smoothly in front of running MathBot
+      const desiredLead =
+        this.mode === 'practice'
+          ? 17.5
+          : Math.max(10.5, Math.min(19.5, 11.5 + (this.questionTimeRemainingSec / this.questionTimeLimitSec) * 8));
+      this.gateWorldZ = this.z + desiredLead;
+      return events;
+    }
+
+    // PHASE: PORTAL_TRAVEL (MathBot runs straight through the anchored 3D portal ahead!)
+    if (this.phase === 'portal_travel') {
+      if (!this.portalPassedHandled && this.z >= this.gateWorldZ) {
+        this.portalPassedHandled = true;
+        events.push({
+          type: 'portal_passed',
+          chosenLane: this.selectedPortal,
+          question: this.activeQuestion ?? undefined,
+        });
+
+        // Advance queue pointer once portal passage completes
+        if (!this.bossActive && this.questionIndex < this.questionQueue.length) {
+          this.questionIndex += 1;
+        }
+        this.activeQuestion = null;
+        this.selectedPortal = null;
+        this.pendingOutcome = null;
+        this.phase = 'running';
+        this.challengeCooldownSec = NEXT_CHALLENGE_INTERVAL_SEC;
+
+        // Trigger finish portal after final Adventure question + Boss clears
+        if (
+          this.mode === 'adventure' &&
+          this.questionIndex >= this.questionQueue.length &&
+          this.bossQuestionsRemaining <= 0
+        ) {
+          this.finishPortalZ = this.z + 26;
+        }
+      }
+      return events;
     }
 
     return events;
@@ -514,7 +450,7 @@ export class MathRunnerSimulation {
 
     for (const b of this.barriers) {
       if (b.hit) continue;
-      const bx = b.lane === 0 ? -2.2 : b.lane === 2 ? 2.2 : 0;
+      const bx = b.lane === 0 ? -2.4 : b.lane === 2 ? 2.4 : 0;
       if (Math.abs(b.z - this.z) < 0.85 && Math.abs(bx - this.x) < 1.45 && this.y < 0.8) {
         b.hit = true;
         this.stumbleTimer = 0.65;
@@ -522,20 +458,11 @@ export class MathRunnerSimulation {
         events.push({ type: 'barrier' });
       }
     }
-
-    for (const cp of this.checkpoints) {
-      if (!cp.activated && this.z >= cp.z) {
-        cp.activated = true;
-        this.checkpointZ = cp.z;
-        events.push({ type: 'checkpoint' });
-      }
-    }
   }
 
   public getProgressPct(): number {
-    const total = this.arenas.length + this.bossQuestionsTotal;
-    if (total <= 0) return 0;
-    const done = this.arenas.filter((a) => a.resolved).length + this.bossIndex;
+    const total = Math.max(1, this.questionQueue.length + this.bossQuestionsTotal);
+    const done = Math.min(total, this.questionIndex + this.bossIndex);
     return Math.max(0, Math.min(100, Math.round((done / total) * 100)));
   }
 }

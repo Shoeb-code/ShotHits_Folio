@@ -19,14 +19,13 @@ export type DifficultyLabel = 'Beginner' | 'Easy' | 'Intermediate' | 'Advanced' 
 
 export type AdventurePhase =
   | 'hub'
-  | 'exploring'
+  | 'running'
   | 'challenge'
-  | 'feedback'
   | 'portal_travel'
   | 'paused'
   | 'results';
 
-export type CameraMode = 'explore' | 'challenge' | 'portal' | 'victory';
+export type CameraMode = 'run' | 'challenge' | 'portal' | 'victory';
 
 export type RobotAnimationState =
   | 'idle'
@@ -189,6 +188,7 @@ export interface HudSnapshot {
   questionTotal: number;
   questionTimeRemainingSec: number;
   questionTimeLimitSec: number;
+  nextChallengeInSec: number;
   modeTimerRemainingSec: number | null;
   question: MathQuestion | null;
   bossStep?: { current: number; total: number } | null;
