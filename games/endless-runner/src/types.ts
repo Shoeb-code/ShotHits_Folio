@@ -1,26 +1,38 @@
-export type WorldId =
-  | 'sky-city'
-  | 'candy-valley'
-  | 'jungle-adventure'
-  | 'lava-rush'
-  | 'cloud-kingdom';
+export type WorldSlug =
+  | 'cyber-city'
+  | 'abyssal-factory'
+  | 'quantum-frontier'
+  | 'lava-core'
+  | 'frozen-nexus'
+  | 'omega-dimension';
 
-export type RunnerSkinId =
-  | 'sky-runner'
-  | 'turbo-flare'
-  | 'jungle-explorer'
-  | 'robo-dash';
+export type LevelDifficulty =
+  | 'beginner'
+  | 'easy'
+  | 'normal'
+  | 'hard'
+  | 'very-hard'
+  | 'extreme';
+
+export type RobotSkinId =
+  | 'classic-blue'
+  | 'cyber-silver'
+  | 'shadow-bot'
+  | 'neon-purple'
+  | 'lava-core-bot'
+  | 'golden-elite';
 
 export type ObstacleKind =
   | 'low'
   | 'tall'
   | 'overhead'
   | 'moving_gate'
+  | 'gear'
   | 'boulder';
 
 export type PowerUpKind = 'magnet' | 'shield' | 'boost' | 'double_coins';
 
-export type RunnerAnimState =
+export type RobotAnimState =
   | 'idle'
   | 'run'
   | 'jump'
@@ -29,27 +41,27 @@ export type RunnerAnimState =
   | 'crash'
   | 'celebrate';
 
-export interface WorldMission {
+export interface RunnerMission {
   id: string;
-  type: 'distance' | 'coins' | 'jumps' | 'slides' | 'score' | 'clean_distance';
+  type: 'distance' | 'coins' | 'jumps' | 'slides' | 'score';
   label: string;
   target: number;
 }
 
-export interface WorldRewards {
+export interface LevelRewards {
   xp: number;
   bonusCoins: number;
-  unlocksWorldId?: WorldId;
   achievementId?: string;
 }
 
 export interface WorldDefinition {
-  id: WorldId;
-  order: number;
+  id: number; // 1..6
+  slug: WorldSlug;
   name: string;
-  tagline: string;
-  difficulty: 'Easy' | 'Normal' | 'Tricky' | 'Hard' | 'Heroic';
+  themeLabel: string;
+  difficultyLabel: string;
   accentHex: string;
+  secondaryHex: string;
   skyTop: [number, number, number];
   skyHorizon: [number, number, number];
   fogColor: [number, number, number];
@@ -62,32 +74,45 @@ export interface WorldDefinition {
   overheadColor: [number, number, number];
   coinColor: [number, number, number];
   coinLabel: string;
-  cloudColor: [number, number, number];
+}
+
+export interface RunnerLevel {
+  id: number; // 1..30
+  name: string;
+  worldId: number; // 1..6
+  worldSlug: WorldSlug;
+  orderInWorld: number; // 1..5
+  summary: string;
+  difficulty: LevelDifficulty;
+  environmentId: WorldSlug;
+  obstaclePool: ObstacleKind[];
+  obstacleDensity: number; // 0.35..1.0
   baseSpeed: number;
   maxSpeed: number;
   speedRamp: number;
+  collectibleDensity: number;
   targetDistance: number;
   starThresholds: [number, number, number]; // score thresholds for 1, 2, 3 stars
-  unlockStarsRequired: number;
-  unlockPreviousWorldId?: WorldId;
-  missions: WorldMission[];
-  rewards: WorldRewards;
-  mapPos: { xPct: number; yPct: number };
+  missions: RunnerMission[];
+  rewards: LevelRewards;
 }
 
-export interface RunnerSkinSpec {
-  id: RunnerSkinId;
+export interface RobotSkinSpec {
+  id: RobotSkinId;
   name: string;
   tagline: string;
   costCoins: number;
-  outfitHex: string;
+  bodyHex: string;
+  armorHex: string;
   accentHex: string;
-  shoeHex: string;
-  skinToneHex: string;
-  accessory: 'cap' | 'visor' | 'explorer' | 'antenna';
+  eyeHex: string;
+  metalness: number;
+  roughness: number;
+  unlockRequirementLabel: string;
+  unlockMinLevel?: number;
 }
 
-export interface WorldProgressRecord {
+export interface LevelProgressRecord {
   completed: boolean;
   stars: number; // 0..3
   bestScore: number;
@@ -107,14 +132,15 @@ export interface RunnerProgressState {
   xp: number;
   playerLevel: number;
   walletCoins: number;
-  selectedSkinId: RunnerSkinId;
-  unlockedSkinIds: RunnerSkinId[];
-  worlds: Record<WorldId, WorldProgressRecord>;
+  highestUnlockedLevel: number; // 1..30
+  selectedSkinId: RobotSkinId;
+  unlockedSkinIds: RobotSkinId[];
+  levels: Record<number, LevelProgressRecord>;
   achievements: RunnerAchievement[];
 }
 
 export interface RunStatsInput {
-  world: WorldDefinition;
+  level: RunnerLevel;
   distance: number;
   coins: number;
   score: number;
@@ -132,7 +158,7 @@ export interface RunEvaluationResult {
   xpAwarded: number;
   coinsEarnedTotal: number;
   bonusCoinsAwarded: number;
-  newlyCompletedMissions: WorldMission[];
-  unlockedWorld?: WorldDefinition;
+  newlyCompletedMissions: RunnerMission[];
+  unlockedNextLevel?: RunnerLevel;
   unlockedAchievement?: RunnerAchievement;
 }
