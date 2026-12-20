@@ -12,6 +12,7 @@ import { StratosRunnerExperience } from '@/components/runner/StratosRunnerExperi
 import { HexGridVaultExperience } from '@/components/vault/HexGridVaultExperience';
 import { RobotBalanceExperience } from '@/components/balance/RobotBalanceExperience';
 import { MathBotRushExperience } from '@/components/mathbot/MathBotRushExperience';
+import { MarbleRushExperience } from '@/components/marble/MarbleRushExperience';
 import { apiFetch } from '@/lib/api-client';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -43,6 +44,9 @@ export function GameDetailsClient({
   }
   if (game.slug === 'mathbot-rush-3d') {
     return <MathBotRushExperience game={game} similar={similar} />;
+  }
+  if (game.slug === 'marble-rush-3d') {
+    return <MarbleRushExperience game={game} similar={similar} />;
   }
 
   const isMultiplayer = game.playerMode === 'multiplayer' || game.playerMode === 'both';

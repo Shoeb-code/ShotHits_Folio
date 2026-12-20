@@ -241,6 +241,34 @@ async function main() {
       playCount: 1450,
       cats: ['puzzle', 'arcade', 'adventure', '3d-games', 'casual-games'],
     },
+    {
+      title: 'Marble Rush 3D',
+      slug: 'marble-rush-3d',
+      shortDescription: 'Real-physics 3D marble roller across 6 worlds, 30 courses & 8 PBR skins.',
+      description:
+        'Roll a glossy physically simulated marble across 6 worlds and 30 unique courses featuring slopes, half-pipes, spirals, moving bridges, breakable tiles, pendulums, and unlockable skins.',
+      instructions: 'Roll with WASD or Arrow Keys, jump with Space, orbit camera with mouse/trackpad, R to retry checkpoint.',
+      thumbnail: '/thumbnails/marble-rush-3d.svg',
+      bannerImage: '/thumbnails/marble-rush-3d.svg',
+      engine: GameEngine.babylonjs,
+      gameType: GameDimension.dim_3d,
+      playerMode: PlayerMode.singleplayer,
+      assetLocation: '/games/marble-rush-3d',
+      launchConfig: { entryModule: '@playgrid/game-marble-rush', allowFullscreen: true, supportsWebGPU: true, recommendedBackend: 'webgl2' },
+      controls: [
+        { action: 'Roll & Steer', keys: ['W', 'A', 'S', 'D'], touchLabel: 'JOYSTICK' },
+        { action: 'Jump', keys: ['Space'], touchLabel: 'JUMP' },
+        { action: 'Checkpoint / Cam', keys: ['R', 'C'], touchLabel: 'RETRY / CAM' },
+      ],
+      supportedDevices: ['desktop', 'mobile', 'tablet'],
+      version: '1.0.0',
+      status: GameStatus.published,
+      featured: true,
+      trending: true,
+      rating: 4.9,
+      playCount: 980,
+      cats: ['arcade', 'adventure', '3d-games', 'casual-games', 'action'],
+    },
   ];
 
   for (const g of seededGames) {

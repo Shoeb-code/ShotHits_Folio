@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@playgrid/game-endless-runner": "workspace:*",
+    "@playgrid/game-marble-rush": "workspace:*",
     "@playgrid/game-mathbot-rush": "workspace:*",
     "@playgrid/game-multiplayer-arena": "workspace:*",
     "@playgrid/game-racing-3d": "workspace:*",

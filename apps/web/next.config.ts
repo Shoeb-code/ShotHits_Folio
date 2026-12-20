@@ -12,6 +12,7 @@ const nextConfig: NextConfig = {
     '@playgrid/game-multiplayer-arena',
     '@playgrid/game-robot-balance',
     '@playgrid/game-mathbot-rush',
+    '@playgrid/game-marble-rush',
   ],
   images: {
     unoptimized: true,
