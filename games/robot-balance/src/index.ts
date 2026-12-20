@@ -513,14 +513,15 @@ export class RobotBalance3DGame implements GameInstance {
       this.physics.creatures
     );
 
-    // Smooth multi-directional follow camera (blends path tangent & robot heading calmly)
-    const camGuideYaw = route.courseYawRad * 0.72 + this.physics.state.facingYaw * 0.28;
+    // Heading-based follow camera: smoothly orbits behind robot's actual facingYaw
     this.cameraCtrl?.updateFollow(
       dt,
       this.physics.state,
-      camGuideYaw,
+      this.physics.state.facingYaw,
       this.settings.cameraSensitivity,
-      !this.physics.state.grounded && this.physics.state.vy < -5
+      !this.physics.state.grounded && this.physics.state.vy < -5,
+      this.physics.platforms,
+      this.physics.obstacles
     );
 
     const now = performance.now();

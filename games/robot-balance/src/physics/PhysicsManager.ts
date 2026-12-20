@@ -305,10 +305,10 @@ export class PhysicsManager {
   }
 
   /**
-   * Single shared movement-direction controller used by keyboard, joystick & touch inputs:
-   * - Forward (moveZ > 0) follows the path tangent (courseYawRad) so turns guide naturally along connected platforms.
-   * - Left/Right (moveX) follows camera-right perpendicular vector so pressing D/Right ALWAYS turns & moves visibly right,
-   *   and pressing A/Left ALWAYS turns & moves visibly left.
+   * Single shared camera-relative movement-direction controller used by keyboard, joystick & touch:
+   * - After camera orbits behind robot's new heading, W (Forward) ALWAYS moves straight ahead in the view
+   *   and smoothly curves along connected platform turns when walking forward!
+   * - Left/Right (A/D) always moves perpendicular to camera view and turns the robot left/right cleanly.
    */
   public computeMovementDirection(
     moveX: number,
@@ -321,8 +321,16 @@ export class PhysicsManager {
       return { worldDirX: 0, worldDirZ: 0, desiredYawRad: null, backingStraight: false };
     }
 
-    const fwdX = Math.sin(courseYawRad);
-    const fwdZ = Math.cos(courseYawRad);
+    // Use camera forward as primary frame; when pressing pure forward (W) near a path curve,
+    // gently assist forward direction toward the upcoming platform tangent (within ±35°).
+    const pathDelta = wrapAngle(courseYawRad - cameraYawRad);
+    const forwardYaw =
+      moveZ > 0.1 && Math.abs(moveX) < 0.2 && Math.abs(pathDelta) < 0.65
+        ? wrapAngle(cameraYawRad + pathDelta * 0.45)
+        : cameraYawRad;
+
+    const fwdX = Math.sin(forwardYaw);
+    const fwdZ = Math.cos(forwardYaw);
     const rightX = Math.cos(cameraYawRad);
     const rightZ = -Math.sin(cameraYawRad);
 

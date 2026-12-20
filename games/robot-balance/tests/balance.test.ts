@@ -230,19 +230,19 @@ describe('Robot Balance 3D — Long Multi-Directional 30-Level Courses, Hazards 
     }
     expect(Math.abs(phys.state.facingYaw)).toBeLessThan(0.15);
 
-    // Turn right (+90° course heading -> facingYaw ≈ +PI/2)
+    // Turn right (+90° aligned camera & course heading -> facingYaw ≈ +PI/2)
     for (let i = 0; i < 70; i++) {
-      phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 1, balanceInput: 0, jumpRequested: false, courseYawRad: Math.PI / 2 });
+      phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 1, balanceInput: 0, jumpRequested: false, courseYawRad: Math.PI / 2, cameraYawRad: Math.PI / 2 });
     }
-    expect(phys.state.facingYaw).toBeGreaterThan(1.0);
+    expect(phys.state.facingYaw).toBeGreaterThan(1.2);
     expect(phys.state.facingYaw).toBeLessThan(2.1);
 
-    // Reset on deck and turn left (-90° course heading -> facingYaw ≈ -PI/2)
+    // Reset on deck and turn left (-90° aligned camera & course heading -> facingYaw ≈ -PI/2)
     phys.respawnAt(0, 0.48, 0);
     for (let i = 0; i < 65; i++) {
-      phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 1, balanceInput: 0, jumpRequested: false, courseYawRad: -Math.PI / 2 });
+      phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 1, balanceInput: 0, jumpRequested: false, courseYawRad: -Math.PI / 2, cameraYawRad: -Math.PI / 2 });
     }
-    expect(phys.state.facingYaw).toBeLessThan(-0.8);
+    expect(phys.state.facingYaw).toBeLessThan(-1.2);
 
     // Slope alignment check on Level 3 gentle slope
     const lvl3 = BALANCE_LEVELS[2];
@@ -307,37 +307,44 @@ describe('Robot Balance 3D — Long Multi-Directional 30-Level Courses, Hazards 
     expect(Math.abs(phys.state.facingYaw)).toBeGreaterThan(0.3);
     expect(robot.root.rotationQuaternion).toBeTruthy();
 
-    // Camera stays independent (does NOT rotate 1:1 with robot or parent world)
-    expect(cam.parent).toBeNull();
-    expect(Math.abs(camCtrl.getSmoothedYaw())).toBeLessThanOrEqual(0.7);
-
-    // Explicitly verify RIGHT / LEFT turning from standstill & retaining direction on release
+    // Explicitly verify RIGHT / LEFT turning from standstill, direction retention, and 1.0x camera orbit behind new heading
     phys.respawnAt(0, 0.48, 0);
+    camCtrl.resetHeading(0);
     for (let i = 0; i < 40; i++) {
       const ev = phys.stepFixed(FIXED_DT, { moveX: 1, moveZ: 0, balanceInput: 0, jumpRequested: false, courseYawRad: 0, cameraYawRad: 0 });
       robot.updateVisual(FIXED_DT, phys.state, ev.telemetry, 'walk');
     }
     const rightYaw = phys.state.facingYaw;
     expect(rightYaw).toBeGreaterThan(1.3); // ~ +PI/2 (Right)
-    // Release D -> robot MUST retain rightward facing instead of snapping back to 0!
-    for (let i = 0; i < 30; i++) {
-      const ev = phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false, courseYawRad: 0, cameraYawRad: 0 });
+    // Release D -> robot retains rightward facing AND camera smoothly rotates behind the robot's new +90° heading!
+    for (let i = 0; i < 120; i++) {
+      const ev = phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false, courseYawRad: 0, cameraYawRad: camCtrl.getSmoothedYaw() });
       robot.updateVisual(FIXED_DT, phys.state, ev.telemetry, 'idle');
+      camCtrl.updateFollow(1 / 60, phys.state, phys.state.facingYaw, 1.0, false, phys.platforms, phys.obstacles);
     }
     expect(phys.state.facingYaw).toBeGreaterThan(1.2);
+    expect(Math.abs(camCtrl.getSmoothedYaw() - phys.state.facingYaw)).toBeLessThan(0.22);
+    // And worldRoot / levelRoot STILL stay at zero rotation!
+    expect(platMgr.worldRoot.rotation.length()).toBe(0);
+    expect(platMgr.levelRoot.rotation.length()).toBe(0);
     // Verify Babylon world forward vector of robot visual root points +X (Right)
     const mRight = new Matrix();
     robot.root.rotationQuaternion!.toRotationMatrix(mRight);
     const visualFwdRight = Vector3.TransformNormal(new Vector3(0, 0, 1), mRight);
     expect(visualFwdRight.x).toBeGreaterThan(0.85);
 
-    // Stand still & press LEFT -> robot faces -X (Left) and retains facing on release
+    // Stand still & press LEFT -> robot faces -X (Left) and camera orbits to -PI/2 behind it
     phys.respawnAt(0, 0.48, 0);
+    camCtrl.resetHeading(0);
     for (let i = 0; i < 40; i++) {
       const ev = phys.stepFixed(FIXED_DT, { moveX: -1, moveZ: 0, balanceInput: 0, jumpRequested: false, courseYawRad: 0, cameraYawRad: 0 });
       robot.updateVisual(FIXED_DT, phys.state, ev.telemetry, 'walk');
     }
     expect(phys.state.facingYaw).toBeLessThan(-1.3);
+    for (let i = 0; i < 120; i++) {
+      camCtrl.updateFollow(1 / 60, phys.state, phys.state.facingYaw, 1.0, false, phys.platforms, phys.obstacles);
+    }
+    expect(Math.abs(camCtrl.getSmoothedYaw() - phys.state.facingYaw)).toBeLessThan(0.22);
     const mLeft = new Matrix();
     robot.root.rotationQuaternion!.toRotationMatrix(mLeft);
     const visualFwdLeft = Vector3.TransformNormal(new Vector3(0, 0, 1), mLeft);
