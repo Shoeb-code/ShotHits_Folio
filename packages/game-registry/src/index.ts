@@ -267,6 +267,42 @@ export const CORE_GAME_REGISTRY: GameRegistryEntry[] = [
     playCount: 1450,
     createdAt: '2026-12-20T23:45:00.000Z',
   },
+  {
+    id: 'game-marble-rush-3d',
+    title: 'Marble Rush 3D',
+    slug: 'marble-rush-3d',
+    shortDescription: 'Real-physics 3D marble roller across 6 worlds, 30 courses & 8 PBR skins.',
+    description:
+      'Roll a glossy physically simulated marble across floating Sky Islands, Neon City skylines, Lava Caverns, Crystal Valley, Jungle Ruins & Arctic Peaks. Master real slope gravity, half-pipes, spirals, moving bridges & rotating obstacles.',
+    instructions:
+      'Roll and steer with WASD or Arrow Keys, jump with Space, orbit camera with mouse/trackpad drag, reset camera with C, and retry checkpoint with R.',
+    thumbnail: '/thumbnails/marble-rush-3d.svg',
+    bannerImage: '/thumbnails/marble-rush-3d.svg',
+    engine: 'babylonjs',
+    gameType: '3d',
+    playerMode: 'singleplayer',
+    launchConfig: {
+      entryModule: '@playgrid/game-marble-rush',
+      allowFullscreen: true,
+    },
+    assetLocation: '/games/marble-rush-3d',
+    controls: [
+      { action: 'Roll & Steer', keys: ['W', 'A', 'S', 'D'], touchLabel: 'JOYSTICK' },
+      { action: 'Jump', keys: ['Space'], touchLabel: 'JUMP' },
+      { action: 'Orbit Camera', keys: ['Drag', 'Swipe'], touchLabel: 'DRAG' },
+      { action: 'Checkpoint / Cam', keys: ['R', 'C'], touchLabel: 'RETRY / CAM' },
+    ],
+    categories: ['arcade', 'adventure', '3d-games', 'casual-games', 'action'],
+    primaryCategory: 'arcade',
+    supportedDevices: ['desktop', 'mobile', 'tablet'],
+    version: '1.0.0',
+    status: 'published',
+    featured: true,
+    trending: true,
+    rating: 4.9,
+    playCount: 980,
+    createdAt: '2026-12-21T01:05:00.000Z',
+  },
 ];
 
 export const LEGACY_GAME_SLUG_REDIRECTS: Record<string, string> = {
