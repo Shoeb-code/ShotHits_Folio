@@ -406,7 +406,7 @@ export class RobotCharacter {
     if (this.stateTimer > 0) {
       this.stateTimer = Math.max(0, this.stateTimer - safeDt);
       if (this.stateTimer === 0 && (this.state === 'correct' || this.state === 'wrong' || this.state === 'landing' || this.state === 'celebrating')) {
-        this.state = forwardSpeed > 1 ? 'running' : 'idle';
+        this.state = forwardSpeed > 6 ? 'running' : forwardSpeed > 1 ? 'walking' : 'idle';
         this.drawVisor(this.state);
       }
     }
@@ -414,12 +414,12 @@ export class RobotCharacter {
     // Determine automatic locomotion state if no reaction state active
     if (this.stateTimer <= 0 && this.state !== 'winning' && this.state !== 'losing' && this.state !== 'thinking') {
       const targetAuto: RobotAnimationState = !grounded
-        ? vy > -1.5
-          ? 'jumping'
-          : 'jumping'
-        : forwardSpeed > 1.2
+        ? 'jumping'
+        : forwardSpeed > 7.5
           ? 'running'
-          : 'idle';
+          : forwardSpeed > 0.8
+            ? 'walking'
+            : 'idle';
       if (this.state !== targetAuto) {
         this.state = targetAuto;
         this.drawVisor(targetAuto);
@@ -445,7 +445,20 @@ export class RobotCharacter {
     this.thrusterLeft.scaling.set(1, boostScale * flicker, 1);
     this.thrusterRight.scaling.set(1, boostScale * flicker, 1);
 
-    if (this.state === 'running' || this.state === 'correct') {
+    if (this.state === 'walking') {
+      const walkFreq = Math.max(4.5, forwardSpeed * 0.72);
+      const swing = Math.sin(t * walkFreq) * 0.48;
+      this.bodyPivot.position.y = 0.92 + Math.abs(Math.cos(t * walkFreq)) * 0.05;
+      this.leftHip.rotation.x = swing;
+      this.rightHip.rotation.x = -swing;
+      this.leftKnee.rotation.x = Math.max(0, -swing * 0.55);
+      this.rightKnee.rotation.x = Math.max(0, swing * 0.55);
+      this.leftShoulder.rotation.set(-swing * 0.65, 0, -0.15);
+      this.rightShoulder.rotation.set(swing * 0.65, 0, 0.15);
+      this.leftElbow.rotation.x = -0.35;
+      this.rightElbow.rotation.x = -0.35;
+      this.headPivot.rotation.set(0, Math.sin(t * walkFreq) * 0.06, 0);
+    } else if (this.state === 'running' || this.state === 'correct') {
       const swing = Math.sin(t * strideFreq) * 0.68;
       this.bodyPivot.position.y = 0.92 + Math.abs(Math.cos(t * strideFreq)) * 0.09;
       this.leftHip.rotation.x = swing;

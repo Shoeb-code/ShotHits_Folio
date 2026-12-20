@@ -13,7 +13,7 @@ import { MathGenerator } from './math/MathGenerator.js';
 import { ProgressManager } from './managers/ProgressManager.js';
 import { CourseManager } from './scene/CourseManager.js';
 import { RobotCharacter } from './scene/RobotCharacter.js';
-import type { GameMode, HudSnapshot, MathLevelConfig, MathTopic, RunSummary } from './types.js';
+import type { GameMode, HudSnapshot, MathLevelConfig, MathTopic, RewardPopup, RunSummary } from './types.js';
 import { MathBotUI } from './ui/MathBotUI.js';
 
 export * from './types.js';
@@ -46,20 +46,29 @@ export class MathBotRush3DGame implements GameInstance {
   private activeLevel: MathLevelConfig = MATH_LEVELS[0];
   private practiceTopic: MathTopic | 'all' = 'all';
   private screen: 'hub' | 'playing' | 'paused' | 'results' = 'hub';
+  private pausedByVisibility = false;
   private disposed = false;
 
   private accumulator = 0;
+  private feedbackBanner: { text: string; kind: 'good' | 'bad' | 'bonus' | 'timeout' } | null = null;
   private bannerTimer = 0;
-  private bannerText = '';
-  private bannerKind: 'good' | 'bad' | 'info' | 'bonus' = 'info';
   private explanationTimer = 0;
   private explanationText: string | null = null;
+  private rewardPopup: RewardPopup | null = null;
+  private rewardTimer = 0;
+  private rewardSeq = 0;
+  private hoveredPortal: 0 | 1 | 2 | null = null;
   private lastHudEmit = 0;
   private touchSwipeStartX: number | null = null;
 
+  private camPos = new Vector3(0, 4.8, -8.5);
+  private camLook = new Vector3(0, 2.0, 8);
+
   private keyDownHandler: ((e: KeyboardEvent) => void) | null = null;
   private resizeHandler: (() => void) | null = null;
+  private visibilityHandler: (() => void) | null = null;
   private pointerDownHandler: ((e: PointerEvent) => void) | null = null;
+  private pointerMoveHandler: ((e: PointerEvent) => void) | null = null;
   private pointerUpHandler: ((e: PointerEvent) => void) | null = null;
 
   private graphicsSettings: GraphicsSettings = {
@@ -101,10 +110,10 @@ export class MathBotRush3DGame implements GameInstance {
     this.engine.setHardwareScalingLevel(this.graphicsSettings.hardwareScalingLevel || 1);
 
     this.scene = new Scene(this.engine);
-    this.camera = new FreeCamera('mb-cam', new Vector3(0, 4.8, -8.5), this.scene);
-    this.camera.setTarget(new Vector3(0, 2.0, 8));
+    this.camera = new FreeCamera('mb-cam', this.camPos.clone(), this.scene);
+    this.camera.setTarget(this.camLook);
     this.camera.minZ = 0.2;
-    this.camera.maxZ = 320;
+    this.camera.maxZ = 340;
 
     this.courseMgr = new CourseManager(this.scene, this.graphicsSettings.shadowsEnabled);
     this.robot = new RobotCharacter(this.scene, this.courseMgr.shadowGen);
@@ -187,6 +196,24 @@ export class MathBotRush3DGame implements GameInstance {
     this.robot?.applySkin(spec);
   }
 
+  private pickPortalAtPointer(clientX: number, clientY: number): { arenaIndex: number; portalLane: 0 | 1 | 2 } | null {
+    if (!this.scene || !this.canvas || !this.sim || this.sim.phase !== 'challenge') return null;
+    const rect = this.canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    const pick = this.scene.pick(x, y);
+    const meta = pick?.pickedMesh?.metadata as { arenaIndex?: number; portalLane?: 0 | 1 | 2 } | undefined;
+    if (
+      meta &&
+      typeof meta.arenaIndex === 'number' &&
+      typeof meta.portalLane === 'number' &&
+      meta.arenaIndex === this.sim.activeArenaIdx
+    ) {
+      return { arenaIndex: meta.arenaIndex, portalLane: meta.portalLane };
+    }
+    return null;
+  }
+
   private bindInputs(): void {
     this.keyDownHandler = (e: KeyboardEvent) => {
       if (this.disposed) return;
@@ -224,19 +251,48 @@ export class MathBotRush3DGame implements GameInstance {
     };
     window.addEventListener('resize', this.resizeHandler);
 
+    this.visibilityHandler = () => {
+      if (typeof document === 'undefined') return;
+      if (document.hidden && this.screen === 'playing') {
+        this.pausedByVisibility = true;
+        this.pause();
+      } else if (!document.hidden && this.pausedByVisibility && this.screen === 'paused') {
+        this.pausedByVisibility = false;
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.visibilityHandler);
+    }
+
     if (this.canvas) {
       this.pointerDownHandler = (e: PointerEvent) => {
         this.touchSwipeStartX = e.clientX;
+        const picked = this.pickPortalAtPointer(e.clientX, e.clientY);
+        if (picked) {
+          this.audio.unlock();
+          this.handleAnswerInput(picked.portalLane);
+          this.touchSwipeStartX = null;
+        }
+      };
+      this.pointerMoveHandler = (e: PointerEvent) => {
+        const picked = this.pickPortalAtPointer(e.clientX, e.clientY);
+        const nextHover = picked ? picked.portalLane : null;
+        if (nextHover !== this.hoveredPortal && this.sim && this.courseMgr) {
+          this.hoveredPortal = nextHover;
+          this.courseMgr.setPortalHover(this.sim.activeArenaIdx, nextHover);
+          if (this.canvas) this.canvas.style.cursor = nextHover !== null ? 'pointer' : 'default';
+        }
       };
       this.pointerUpHandler = (e: PointerEvent) => {
         if (this.touchSwipeStartX === null || this.screen !== 'playing' || !this.sim) return;
         const dx = e.clientX - this.touchSwipeStartX;
         this.touchSwipeStartX = null;
-        if (Math.abs(dx) > 42) {
+        if (this.sim.phase === 'exploring' && Math.abs(dx) > 42) {
           this.sim.shiftLane(dx > 0 ? 1 : -1);
         }
       };
       this.canvas.addEventListener('pointerdown', this.pointerDownHandler);
+      this.canvas.addEventListener('pointermove', this.pointerMoveHandler);
       window.addEventListener('pointerup', this.pointerUpHandler);
     }
   }
@@ -245,7 +301,7 @@ export class MathBotRush3DGame implements GameInstance {
     const lvl = MATH_LEVELS[0];
     const world = getWorldForLevel(lvl.id);
     this.generator.resetHistory();
-    const questions = Array.from({ length: 4 }, () => this.generator.generate(lvl.topics, lvl.difficulty));
+    const questions = Array.from({ length: 3 }, () => this.generator.generate(lvl.topics, lvl.difficulty));
     this.courseMgr?.buildCourse(world, lvl, questions);
     this.robot?.setAnimationState('idle', 1);
   }
@@ -254,13 +310,14 @@ export class MathBotRush3DGame implements GameInstance {
     this.activeMode = mode;
     this.activeLevel = MATH_LEVELS.find((l) => l.id === levelId) ?? MATH_LEVELS[0];
     const world = getWorldForLevel(this.activeLevel.id);
+    const settings = this.progress.getSettings();
 
     this.generator.resetHistory();
-    const gateTotal =
+    const arenaCount =
       mode === 'quick_math' || mode === 'time_attack'
-        ? 45
+        ? 25
         : mode === 'practice'
-          ? 12
+          ? 10
           : this.activeLevel.gateCount;
 
     const topics: MathTopic[] =
@@ -270,14 +327,14 @@ export class MathBotRush3DGame implements GameInstance {
           ? ['addition', 'subtraction', 'multiplication', 'division', 'tables', 'patterns', 'mixed']
           : this.activeLevel.topics;
 
-    const questions = Array.from({ length: gateTotal }, (_, i) => {
+    const questions = Array.from({ length: arenaCount }, (_, i) => {
       const diff =
         mode === 'time_attack'
-          ? (Math.min(6, 1 + Math.floor(i / 5)) as 1 | 2 | 3 | 4 | 5 | 6)
+          ? (Math.min(6, 1 + Math.floor(i / 4)) as 1 | 2 | 3 | 4 | 5 | 6)
           : mode === 'quick_math'
-            ? (Math.min(4, 1 + Math.floor(i / 6)) as 1 | 2 | 3 | 4)
+            ? (Math.min(4, 1 + Math.floor(i / 5)) as 1 | 2 | 3 | 4)
             : this.activeLevel.difficulty;
-      const isBonus = this.activeLevel.hasBonusShortcuts && i > 0 && i % 4 === 2 && mode === 'adventure';
+      const isBonus = this.activeLevel.hasBonusShortcuts && i > 0 && i % 3 === 2 && mode === 'adventure';
       return this.generator.generate(topics, diff, { isBonus });
     });
 
@@ -294,11 +351,13 @@ export class MathBotRush3DGame implements GameInstance {
     this.sim = new MathRunnerSimulation(
       mode,
       this.activeLevel,
-      this.courseMgr.gates.map((g) => ({
-        z: g.z,
-        question: g.question,
+      this.courseMgr.arenas.map((a) => ({
+        index: a.index,
+        stopZ: a.stopZ,
+        portalZ: a.portalZ,
+        question: a.question,
         resolved: false,
-        isBonusShortcut: g.isBonusShortcut,
+        isBonusShortcut: a.isBonusShortcut,
       })),
       this.courseMgr.coins.map((c) => ({
         id: c.id,
@@ -320,16 +379,23 @@ export class MathBotRush3DGame implements GameInstance {
       })),
       this.courseMgr.finishZ,
       this.courseMgr.bossZ,
-      bossQueue
+      bossQueue,
+      settings.answerTimerOverrideSec
     );
 
     this.accumulator = 0;
+    this.feedbackBanner = null;
     this.bannerTimer = 0;
     this.explanationTimer = 0;
     this.explanationText = null;
+    this.rewardPopup = null;
+    this.rewardTimer = 0;
+    this.hoveredPortal = null;
+    this.camPos.set(0, 4.5, -8.5);
+    this.camLook.set(0, 2.0, 8);
     this.screen = 'playing';
     this.syncActiveSkin();
-    this.robot?.setAnimationState('running', 0.4);
+    this.robot?.setAnimationState('walking', 0.4);
     this.ui?.mountHud(this.buildHudSnapshot());
     this.canvas?.focus();
   }
@@ -337,75 +403,103 @@ export class MathBotRush3DGame implements GameInstance {
   private handleAnswerInput(lane: 0 | 1 | 2): void {
     if (!this.sim || this.screen !== 'playing') return;
     const evs: SimEvent[] = [];
-    this.sim.submitLaneChoice(lane, evs);
-    this.processSimEvents(evs);
+    const accepted = this.sim.submitAnswer(lane, evs);
+    if (accepted) {
+      this.processSimEvents(evs);
+    }
   }
 
   private processSimEvents(events: SimEvent[]): void {
     if (!this.sim || !this.courseMgr) return;
+    const world = getWorldForLevel(this.activeLevel.id);
 
     for (const ev of events) {
-      if (ev.type === 'correct') {
+      if (ev.type === 'enter_challenge') {
+        this.robot?.setAnimationState('thinking', this.sim.questionTimeLimitSec);
+        if (this.sim.bossActive && ev.question) {
+          this.courseMgr.showBossChallenge(ev.question, world.accentHex);
+        }
+      } else if (ev.type === 'correct') {
         this.audio.playCorrect(this.sim.combo);
-        this.robot?.setAnimationState(ev.isBonus ? 'celebrating' : 'correct', 0.75);
+        this.robot?.setAnimationState(ev.isBonus ? 'celebrating' : 'correct', 0.85);
         this.courseMgr.spawnBurst(
-          new Vector3(this.sim.x, this.sim.y, this.sim.z),
-          ev.isBonus ? new Color3(1, 0.8, 0.15) : new Color3(0.18, 0.96, 0.55),
-          20
+          new Vector3(this.sim.x, this.sim.y + 1, this.sim.z + 2),
+          ev.isBonus ? new Color3(1, 0.82, 0.16) : new Color3(0.18, 0.96, 0.56),
+          28
         );
-        const matchingGate = this.courseMgr.gates.find((g) => g.question.id === ev.question?.id);
-        if (matchingGate && typeof ev.chosenLane === 'number') {
-          this.courseMgr.markGateResult(matchingGate, ev.chosenLane, true);
+        if (typeof ev.arenaIndex === 'number' && ev.question) {
+          this.courseMgr.markArenaPortalOutcome(
+            ev.arenaIndex,
+            ev.chosenLane ?? null,
+            true,
+            ev.question.correctIndex
+          );
         }
         this.showBanner(
-          ev.isBonus ? `SHORTCUT UNLOCKED! +${180 * this.sim.getMultiplier()}` : `CORRECT! x${this.sim.getMultiplier()}`,
+          ev.isBonus ? 'BONUS CRYSTAL UNLOCKED!' : `CORRECT! COMBO x${this.sim.getMultiplier()}`,
           ev.isBonus ? 'bonus' : 'good'
         );
-      } else if (ev.type === 'wrong') {
+        this.showReward(`+${ev.pointsAwarded ?? 140} PTS  •  +${ev.xpAwarded ?? 25} XP  •  +${ev.coinsAwarded ?? 5} C`);
+      } else if (ev.type === 'wrong' || ev.type === 'unanswered_timeout') {
         this.audio.playWrong();
-        this.robot?.setAnimationState('wrong', 0.75);
-        this.courseMgr.spawnBurst(new Vector3(this.sim.x, this.sim.y, this.sim.z), new Color3(0.98, 0.42, 0.16), 12);
-        const matchingGate = this.courseMgr.gates.find((g) => g.question.id === ev.question?.id);
-        if (matchingGate && typeof ev.chosenLane === 'number') {
-          this.courseMgr.markGateResult(matchingGate, ev.chosenLane, false);
+        this.robot?.setAnimationState('wrong', 0.9);
+        this.courseMgr.spawnBurst(
+          new Vector3(this.sim.x, this.sim.y + 1, this.sim.z + 2),
+          new Color3(0.98, 0.42, 0.14),
+          14
+        );
+        if (typeof ev.arenaIndex === 'number' && ev.question) {
+          this.courseMgr.markArenaPortalOutcome(
+            ev.arenaIndex,
+            ev.chosenLane ?? null,
+            false,
+            ev.question.correctIndex
+          );
         }
-        this.showBanner(`Oops! Answer was ${ev.question?.answer ?? ''}`, 'bad');
-        if (
-          ev.question?.explanation &&
-          (this.activeMode === 'practice' || this.progress.getSettings().showHintsInPractice)
-        ) {
+        const isTimeout = ev.type === 'unanswered_timeout';
+        this.showBanner(
+          isTimeout
+            ? `Time Expired — Correct Answer: ${ev.question?.answer ?? ''}`
+            : `Not Quite — Correct Answer: ${ev.question?.answer ?? ''}`,
+          isTimeout ? 'timeout' : 'bad'
+        );
+        if (ev.question?.explanation) {
           this.explanationText = ev.question.explanation;
-          this.explanationTimer = this.activeMode === 'practice' ? 5.0 : 3.2;
+          this.explanationTimer = 2.4;
         }
       } else if (ev.type === 'boss_hit') {
         this.audio.playBossCrack();
         this.courseMgr.shatterBossRing();
-        this.robot?.setAnimationState('correct', 0.65);
-        this.courseMgr.spawnBurst(new Vector3(0, 2.5, this.sim.z + 4), new Color3(0.2, 0.9, 1), 22);
-        this.showBanner('BOSS SEAL CRACKED!', 'bonus');
+        this.robot?.setAnimationState('correct', 0.85);
+        this.courseMgr.spawnBurst(new Vector3(0, 3.2, this.sim.z + 5), new Color3(0.2, 0.92, 1), 30);
+        this.showBanner('BOSS SEAL SHATTERED!', 'bonus');
+        this.showReward(`+${ev.pointsAwarded ?? 220} PTS  •  +${ev.xpAwarded ?? 35} XP`);
       } else if (ev.type === 'boss_clear') {
+        this.courseMgr.showBossChallenge(null, world.accentHex);
         this.audio.playVictory();
-        this.robot?.setAnimationState('celebrating', 1.1);
-        this.showBanner('BOSS CORE SHATTERED!', 'good');
+        this.robot?.setAnimationState('celebrating', 1.2);
+        this.showBanner('BOSS SANCTUM DEFEATED!', 'good');
+      } else if (ev.type === 'portal_enter') {
+        this.robot?.setAnimationState('celebrating', 0.55);
       } else if (ev.type === 'coin') {
         this.audio.playCoin(Boolean(ev.isCrystal));
       } else if (ev.type === 'jump') {
         this.audio.playJump();
       } else if (ev.type === 'land') {
-        this.robot?.setAnimationState('landing', 0.18);
+        this.robot?.setAnimationState('landing', 0.16);
       } else if (ev.type === 'checkpoint') {
         this.audio.playCoin(true);
-        this.showBanner('CHECKPOINT REACHED!', 'info');
+        this.showReward('CHECKPOINT ACTIVATED');
       } else if (ev.type === 'barrier') {
         this.audio.playWrong();
         this.robot?.setAnimationState('wrong', 0.55);
         this.showBanner('Energy Barrier Hit! Jump with Space', 'bad');
-      } else if (ev.type === 'finish' || ev.type === 'timeout' || ev.type === 'out_of_energy') {
+      } else if (ev.type === 'finish' || ev.type === 'mode_timeout') {
         this.finishRun();
       }
     }
 
-    // Sync coin & checkpoint visuals cleanly
+    // Sync coin & checkpoint visuals
     for (let i = 0; i < this.sim.coins.length; i++) {
       if (this.sim.coins[i].collected && this.courseMgr.coins[i]) {
         this.courseMgr.coins[i].collected = true;
@@ -420,10 +514,15 @@ export class MathBotRush3DGame implements GameInstance {
     }
   }
 
-  private showBanner(text: string, kind: 'good' | 'bad' | 'info' | 'bonus'): void {
-    this.bannerText = text;
-    this.bannerKind = kind;
-    this.bannerTimer = 1.6;
+  private showBanner(text: string, kind: 'good' | 'bad' | 'bonus' | 'timeout'): void {
+    this.feedbackBanner = { text, kind };
+    this.bannerTimer = 1.9;
+  }
+
+  private showReward(text: string): void {
+    this.rewardSeq += 1;
+    this.rewardPopup = { id: this.rewardSeq, text, kind: 'xp' };
+    this.rewardTimer = 1.65;
   }
 
   private finishRun(): void {
@@ -433,9 +532,9 @@ export class MathBotRush3DGame implements GameInstance {
 
     if (this.sim.won) {
       this.audio.playVictory();
-      this.robot?.setAnimationState('winning', 3);
+      this.robot?.setAnimationState('winning', 3.5);
     } else {
-      this.robot?.setAnimationState('losing', 3);
+      this.robot?.setAnimationState('losing', 3.5);
     }
 
     const summary: RunSummary = this.progress.recordRunCompletion({
@@ -446,6 +545,7 @@ export class MathBotRush3DGame implements GameInstance {
       score: this.sim.score,
       correctCount: this.sim.correctCount,
       wrongCount: this.sim.wrongCount,
+      unansweredCount: this.sim.unansweredCount,
       bestCombo: this.sim.bestCombo,
       elapsedSec: this.sim.elapsedSec,
       coinsCollected: this.sim.coinsCollected,
@@ -466,42 +566,52 @@ export class MathBotRush3DGame implements GameInstance {
   private buildHudSnapshot(): HudSnapshot {
     const world = getWorldForLevel(this.activeLevel.id);
     const sim = this.sim;
+    const totalQ = sim ? Math.max(1, sim.arenas.length + sim.bossQuestionsTotal) : 1;
+    const currentQNum = sim
+      ? Math.min(totalQ, sim.arenas.filter((a) => a.resolved).length + sim.bossIndex + 1)
+      : 1;
+
     return {
+      phase: sim?.phase ?? 'hub',
       mode: this.activeMode,
       levelId: this.activeLevel.id,
       levelTitle: this.activeLevel.title,
+      objectiveText: this.activeLevel.objectiveText,
       worldName: world.name,
       worldAccent: world.accentHex,
+      difficultyLabel: this.activeLevel.difficultyLabel,
       score: sim?.score ?? 0,
       targetScore: this.activeLevel.targetScore,
       combo: sim?.combo ?? 0,
       multiplier: sim?.getMultiplier() ?? 1,
       coins: sim?.coinsCollected ?? 0,
-      energyPct: sim?.energy ?? 100,
-      progressPct: sim?.getProgressPct() ?? 0,
-      timeRemainingSec: sim?.timeRemainingSec ?? null,
+      xp: this.progress.getProgress().xp + (sim?.xpEarnedInRun ?? 0),
+      accuracyPct: sim?.getAccuracyPct() ?? 100,
+      questionIndex: currentQNum,
+      questionTotal: totalQ,
+      questionTimeRemainingSec: sim?.questionTimeRemainingSec ?? this.activeLevel.questionTimeSec,
+      questionTimeLimitSec: sim?.questionTimeLimitSec ?? this.activeLevel.questionTimeSec,
+      modeTimerRemainingSec: sim?.modeTimerRemainingSec ?? null,
       question: sim?.getCurrentQuestion() ?? null,
       bossStep:
         sim && sim.bossActive
-          ? {
-              current: sim.bossQuestionsTotal - sim.bossQuestionsRemaining + 1,
-              total: sim.bossQuestionsTotal,
-            }
+          ? { current: sim.bossIndex + 1, total: sim.bossQuestionsTotal }
           : null,
-      lane: sim?.lane ?? 1,
-      bannerText: this.bannerTimer > 0 ? this.bannerText : undefined,
-      bannerKind: this.bannerKind,
+      selectedPortal: sim?.selectedPortal ?? null,
+      hoveredPortal: this.hoveredPortal,
+      feedbackBanner: this.bannerTimer > 0 ? this.feedbackBanner : null,
       explanationText: this.explanationTimer > 0 ? this.explanationText : null,
-      xp: this.progress.getProgress().xp,
+      rewardPopup: this.rewardTimer > 0 ? this.rewardPopup : null,
     };
   }
 
   private stepFrame(dt: number): void {
     if (this.screen === 'hub') {
-      this.courseMgr?.update(dt, performance.now() / 1000);
+      const t = performance.now() / 1000;
+      this.courseMgr?.update(dt, t);
       this.robot?.updateVisual(dt, new Vector3(0, 0, 2), 0, 0, true, 0);
-      this.camera?.position.set(Math.sin(performance.now() * 0.0004) * 2.2, 4.4, -7.2);
-      this.camera?.setTarget(new Vector3(0, 2.0, 12));
+      this.camera?.position.set(Math.sin(t * 0.45) * 3.0, 4.6, -7.8);
+      this.camera?.setTarget(new Vector3(0, 2.5, 16));
       return;
     }
 
@@ -519,6 +629,7 @@ export class MathBotRush3DGame implements GameInstance {
 
     if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
     if (this.explanationTimer > 0) this.explanationTimer = Math.max(0, this.explanationTimer - dt);
+    if (this.rewardTimer > 0) this.rewardTimer = Math.max(0, this.rewardTimer - dt);
 
     const elapsed = this.sim.elapsedSec;
     this.courseMgr?.update(dt, elapsed);
@@ -526,33 +637,48 @@ export class MathBotRush3DGame implements GameInstance {
       dt,
       new Vector3(this.sim.x, this.sim.y, this.sim.z),
       this.sim.lateralVel,
-      this.sim.bossActive ? 0 : this.sim.speed,
+      this.sim.speed,
       this.sim.grounded,
       this.sim.vy
     );
 
+    // Smooth Multi-Angle Cinematic Adventure Camera
     if (this.camera) {
-      const targetCamX = this.sim.x * 0.42;
-      const targetCamY = 4.6 + this.sim.y * 0.45;
-      const targetCamZ = this.sim.z - 8.6;
-      const lerp = Math.min(1, dt * 8);
-      this.camera.position.x += (targetCamX - this.camera.position.x) * lerp;
-      this.camera.position.y += (targetCamY - this.camera.position.y) * lerp;
-      this.camera.position.z = targetCamZ;
-      this.camera.setTarget(new Vector3(this.sim.x * 0.55, 2.0 + this.sim.y * 0.3, this.sim.z + 11));
+      const camMode = this.sim.getCameraMode();
+      let desiredPos: Vector3;
+      let desiredLook: Vector3;
+
+      if (camMode === 'challenge') {
+        // Slightly offset scenic framing so MathBot stands cleanly bottom-left/center looking at 3 portals + hologram!
+        desiredPos = new Vector3(this.sim.x * 0.25 - 1.4, 3.85, this.sim.z - 6.6);
+        desiredLook = new Vector3(0, 3.65, this.sim.z + 9.2);
+      } else if (camMode === 'portal') {
+        // Exciting close-up follow right behind MathBot dashing into the portal
+        desiredPos = new Vector3(this.sim.x * 0.75, 2.75 + this.sim.y * 0.4, this.sim.z - 4.8);
+        desiredLook = new Vector3(this.sim.x * 0.85, 2.2, this.sim.z + 6.5);
+      } else {
+        // Third-person adventure bridge exploration
+        desiredPos = new Vector3(this.sim.x * 0.4, 4.9 + this.sim.y * 0.45, this.sim.z - 8.4);
+        desiredLook = new Vector3(this.sim.x * 0.5, 2.2 + this.sim.y * 0.3, this.sim.z + 11.5);
+      }
+
+      const blend = Math.min(1, dt * 5.2);
+      Vector3.LerpToRef(this.camPos, desiredPos, blend, this.camPos);
+      Vector3.LerpToRef(this.camLook, desiredLook, blend, this.camLook);
+      this.camera.position.copyFrom(this.camPos);
+      this.camera.setTarget(this.camLook);
     }
 
     const now = performance.now();
-    if (now - this.lastHudEmit > 55) {
+    if (now - this.lastHudEmit > 60) {
       this.lastHudEmit = now;
       const snap = this.buildHudSnapshot();
       this.ui?.updateHud(snap);
       this.context?.onHudUpdate?.({
         score: snap.score,
         coins: snap.coins,
-        health: Math.round(snap.energyPct),
-        maxHealth: 100,
-        timeRemainingSec: snap.timeRemainingSec !== null ? Math.ceil(snap.timeRemainingSec) : undefined,
+        timeRemainingSec:
+          snap.mode === 'practice' ? undefined : Math.ceil(snap.questionTimeRemainingSec),
         statusText: snap.question?.prompt,
       });
     }
@@ -577,6 +703,7 @@ export class MathBotRush3DGame implements GameInstance {
 
   public resume(): void {
     if (this.screen !== 'paused' || !this.sim) return;
+    this.pausedByVisibility = false;
     this.screen = 'playing';
     this.ui?.mountHud(this.buildHudSnapshot());
     this.canvas?.focus();
@@ -621,7 +748,11 @@ export class MathBotRush3DGame implements GameInstance {
     this.screen = 'hub';
     if (this.keyDownHandler) window.removeEventListener('keydown', this.keyDownHandler);
     if (this.resizeHandler) window.removeEventListener('resize', this.resizeHandler);
+    if (this.visibilityHandler && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.visibilityHandler);
+    }
     if (this.pointerDownHandler && this.canvas) this.canvas.removeEventListener('pointerdown', this.pointerDownHandler);
+    if (this.pointerMoveHandler && this.canvas) this.canvas.removeEventListener('pointermove', this.pointerMoveHandler);
     if (this.pointerUpHandler) window.removeEventListener('pointerup', this.pointerUpHandler);
     this.ui?.dispose();
     this.ui = null;

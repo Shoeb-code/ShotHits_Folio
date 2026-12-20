@@ -1,4 +1,22 @@
-import type { MathLevelConfig, MathTopic, MathWorldTheme, RobotSkinSpec } from '../types.js';
+import type { DifficultyLabel, MathLevelConfig, MathTopic, MathWorldTheme, RobotSkinSpec } from '../types.js';
+
+export const MIN_QUESTION_TIME_SEC = 10;
+
+export const DIFFICULTY_QUESTION_SECONDS: Record<DifficultyLabel, number> = {
+  Beginner: 15,
+  Easy: 12,
+  Intermediate: 15,
+  Advanced: 20,
+  Expert: 25,
+};
+
+export function resolveQuestionTimeSec(
+  level: MathLevelConfig,
+  overrideSec: 0 | 10 | 12 | 15 | 20 | 25 = 0
+): number {
+  const raw = overrideSec > 0 ? overrideSec : level.questionTimeSec;
+  return Math.max(MIN_QUESTION_TIME_SEC, raw);
+}
 
 export const ROBOT_SKINS: RobotSkinSpec[] = [
   {
@@ -114,7 +132,7 @@ export const MATH_WORLDS: MathWorldTheme[] = [
     slug: 'space-station',
     name: 'Space Station',
     subtitle: 'Zero-G orbital docks, algebra locks & timed portals.',
-    difficultyLabel: 'Hard',
+    difficultyLabel: 'Advanced',
     accentHex: '#F97316',
     secondaryHex: '#38BDF8',
     skyTop: [0.02, 0.02, 0.07],
@@ -127,8 +145,8 @@ export const MATH_WORLDS: MathWorldTheme[] = [
   {
     id: 6,
     slug: 'final-math-dimension',
-    name: 'Final Math Dimension',
-    subtitle: 'Hyper-speed mixed trials & supreme guardian challenges.',
+    name: 'Math Dimension',
+    subtitle: 'Massive geometric sanctuaries & multi-seal dimension trials.',
     difficultyLabel: 'Expert',
     accentHex: '#EC4899',
     secondaryHex: '#F59E0B',
@@ -201,7 +219,9 @@ export const MATH_LEVELS: MathLevelConfig[] = BLUEPRINTS.map((bp, idx) => {
   const worldId = Math.floor(idx / 5) + 1;
   const worldLevel = (idx % 5) + 1;
   const difficulty = worldId as 1 | 2 | 3 | 4 | 5 | 6;
-  const gateCount = 6 + Math.floor(idx / 4) + (bp.bossQuestions ? 1 : 0);
+  const difficultyLabel = MATH_WORLDS[worldId - 1].difficultyLabel;
+  const questionTimeSec = Math.max(MIN_QUESTION_TIME_SEC, DIFFICULTY_QUESTION_SECONDS[difficultyLabel]);
+  const gateCount = 5 + Math.floor(idx / 6);
   const targetScore = 550 + idx * 140;
   return {
     id,
@@ -211,19 +231,20 @@ export const MATH_LEVELS: MathLevelConfig[] = BLUEPRINTS.map((bp, idx) => {
     objectiveText: bp.objectiveText,
     topics: bp.topics,
     difficulty,
+    difficultyLabel,
+    questionTimeSec,
     gateCount,
     bossQuestions: bp.bossQuestions ?? 0,
     hasBonusShortcuts: Boolean(bp.hasBonusShortcuts),
     hasMovingPlatforms: Boolean(bp.hasMovingPlatforms),
     hasBarriers: Boolean(bp.hasBarriers),
     hasTimedGates: Boolean(bp.hasTimedGates),
-    baseSpeed: Number((10.5 + idx * 0.28).toFixed(2)),
-    gateSpacing: Number((34 + Math.min(8, idx * 0.25)).toFixed(1)),
-    timeLimitSec: bp.hasTimedGates ? 95 + Math.floor(idx / 3) * 5 : 0,
+    baseSpeed: Number((9.5 + idx * 0.18).toFixed(2)),
+    gateSpacing: 44,
     targetScore,
     starThresholds: [Math.round(targetScore * 0.7), targetScore, Math.round(targetScore * 1.4)],
-    rewardCoins: 30 + idx * 8 + (bp.bossQuestions ? 25 : 0),
-    rewardXp: 50 + idx * 12 + (bp.bossQuestions ? 40 : 0),
+    rewardCoins: 35 + idx * 8 + (bp.bossQuestions ? 30 : 0),
+    rewardXp: 60 + idx * 12 + (bp.bossQuestions ? 45 : 0),
     checkpoints: id >= 4 ? (id >= 16 ? 2 : 1) : 0,
   };
 });

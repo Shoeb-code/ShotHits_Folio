@@ -15,8 +15,22 @@ export type GameMode = 'adventure' | 'quick_math' | 'time_attack' | 'practice';
 
 export type DifficultyTier = 1 | 2 | 3 | 4 | 5 | 6;
 
+export type DifficultyLabel = 'Beginner' | 'Easy' | 'Intermediate' | 'Advanced' | 'Expert';
+
+export type AdventurePhase =
+  | 'hub'
+  | 'exploring'
+  | 'challenge'
+  | 'feedback'
+  | 'portal_travel'
+  | 'paused'
+  | 'results';
+
+export type CameraMode = 'explore' | 'challenge' | 'portal' | 'victory';
+
 export type RobotAnimationState =
   | 'idle'
+  | 'walking'
   | 'running'
   | 'jumping'
   | 'landing'
@@ -43,7 +57,9 @@ export interface MathQuestion {
   id: string;
   key: string;
   topic: MathTopic;
+  challengeType: string;
   difficulty: DifficultyTier;
+  difficultyLabel: DifficultyLabel;
   prompt: string;
   answer: string;
   choices: [string, string, string];
@@ -58,7 +74,7 @@ export interface MathWorldTheme {
   slug: string;
   name: string;
   subtitle: string;
-  difficultyLabel: string;
+  difficultyLabel: DifficultyLabel;
   accentHex: string;
   secondaryHex: string;
   skyTop: [number, number, number];
@@ -77,6 +93,8 @@ export interface MathLevelConfig {
   objectiveText: string;
   topics: MathTopic[];
   difficulty: DifficultyTier;
+  difficultyLabel: DifficultyLabel;
+  questionTimeSec: number; // Always >= 10 seconds
   gateCount: number;
   bossQuestions: number; // 0 if no boss finale on this level
   hasBonusShortcuts: boolean;
@@ -85,7 +103,6 @@ export interface MathLevelConfig {
   hasTimedGates: boolean;
   baseSpeed: number;
   gateSpacing: number;
-  timeLimitSec: number; // 0 = untimed objective race, >0 countdown limit
   targetScore: number;
   starThresholds: [number, number, number];
   rewardCoins: number;
@@ -100,6 +117,7 @@ export interface MathSettings {
   musicVolume: number;
   graphicsQuality: 'low' | 'medium' | 'high';
   showHintsInPractice: boolean;
+  answerTimerOverrideSec: 0 | 10 | 12 | 15 | 20 | 25; // 0 = Auto per world difficulty (>=10s guaranteed)
 }
 
 export interface LevelProgressRecord {
@@ -133,6 +151,7 @@ export interface RunSummary {
   score: number;
   correctCount: number;
   wrongCount: number;
+  unansweredCount: number;
   accuracyPct: number;
   bestCombo: number;
   elapsedSec: number;
@@ -144,25 +163,38 @@ export interface RunSummary {
   reason?: string;
 }
 
+export interface RewardPopup {
+  id: number;
+  text: string;
+  kind: 'xp' | 'coins' | 'combo' | 'warn';
+}
+
 export interface HudSnapshot {
+  phase: AdventurePhase;
   mode: GameMode;
   levelId: number;
   levelTitle: string;
+  objectiveText: string;
   worldName: string;
   worldAccent: string;
+  difficultyLabel: DifficultyLabel;
   score: number;
   targetScore: number;
   combo: number;
   multiplier: number;
   coins: number;
-  energyPct: number;
-  progressPct: number;
-  timeRemainingSec: number | null;
+  xp: number;
+  accuracyPct: number;
+  questionIndex: number;
+  questionTotal: number;
+  questionTimeRemainingSec: number;
+  questionTimeLimitSec: number;
+  modeTimerRemainingSec: number | null;
   question: MathQuestion | null;
   bossStep?: { current: number; total: number } | null;
-  lane: 0 | 1 | 2;
-  bannerText?: string;
-  bannerKind?: 'good' | 'bad' | 'info' | 'bonus';
+  selectedPortal: 0 | 1 | 2 | null;
+  hoveredPortal: 0 | 1 | 2 | null;
+  feedbackBanner?: { text: string; kind: 'good' | 'bad' | 'bonus' | 'timeout' } | null;
   explanationText?: string | null;
-  xp: number;
+  rewardPopup?: RewardPopup | null;
 }

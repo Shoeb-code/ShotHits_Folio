@@ -7,6 +7,7 @@ import {
   Mesh,
   MeshBuilder,
   PBRMaterial,
+  PointLight,
   Scene,
   ShadowGenerator,
   StandardMaterial,
@@ -15,22 +16,24 @@ import {
 } from '@babylonjs/core';
 import type { MathLevelConfig, MathQuestion, MathWorldTheme } from '../types.js';
 
-export const LANE_X: readonly [number, number, number] = [-3.2, 0, 3.2];
+export const LANE_X: readonly [number, number, number] = [-4.2, 0, 4.2];
 
-export interface GateInstance {
+export interface ArenaNode {
   index: number;
-  z: number;
+  stopZ: number;
+  portalZ: number;
   question: MathQuestion;
   resolved: boolean;
   isBonusShortcut: boolean;
-  isTimed: boolean;
   root: TransformNode;
   portalMats: [StandardMaterial, StandardMaterial, StandardMaterial];
+  portalRingMats: [StandardMaterial, StandardMaterial, StandardMaterial];
   portalMeshes: [Mesh, Mesh, Mesh];
+  portalRings: [Mesh, Mesh, Mesh];
+  portalCrystals: [Mesh, Mesh, Mesh];
   portalLabels: [DynamicTexture, DynamicTexture, DynamicTexture];
   promptTex: DynamicTexture;
-  archMat: StandardMaterial;
-  shutterMesh?: Mesh;
+  holoSignBoard: Mesh;
 }
 
 export interface CoinItem {
@@ -81,7 +84,7 @@ export class CourseManager {
   public readonly courseRoot: TransformNode;
   public readonly shadowGen: ShadowGenerator;
 
-  public gates: GateInstance[] = [];
+  public arenas: ArenaNode[] = [];
   public coins: CoinItem[] = [];
   public barriers: BarrierObstacle[] = [];
   public movingDecks: MovingDeck[] = [];
@@ -91,10 +94,16 @@ export class CourseManager {
 
   private bossCoreRoot: TransformNode | null = null;
   private bossRings: Mesh[] = [];
+  private bossHoloBoard: Mesh | null = null;
+  private bossPromptTex: DynamicTexture | null = null;
   private finishPortalMesh: Mesh | null = null;
+
+  private animatedSpinners: Array<{ node: Mesh | TransformNode; rx: number; ry: number; rz: number }> = [];
+  private floaters: Array<{ node: Mesh | TransformNode; baseY: number; amp: number; speed: number; phase: number }> = [];
 
   private hemiLight: HemisphericLight;
   private sunLight: DirectionalLight;
+  private accentPointLight: PointLight;
   private disposableMeshes: Mesh[] = [];
   private disposableMats: Array<StandardMaterial | PBRMaterial> = [];
   private disposableTex: DynamicTexture[] = [];
@@ -106,11 +115,15 @@ export class CourseManager {
     this.courseRoot.parent = this.worldRoot;
 
     this.hemiLight = new HemisphericLight('mb-hemi', new Vector3(0.15, 1, 0.25), scene);
-    this.hemiLight.intensity = 0.88;
+    this.hemiLight.intensity = 0.92;
 
     this.sunLight = new DirectionalLight('mb-sun', new Vector3(-0.35, -0.82, 0.45), scene);
-    this.sunLight.position = new Vector3(16, 36, -12);
-    this.sunLight.intensity = 1.65;
+    this.sunLight.position = new Vector3(18, 42, -16);
+    this.sunLight.intensity = 1.7;
+
+    this.accentPointLight = new PointLight('mb-holo-glow', new Vector3(0, 6, 10), scene);
+    this.accentPointLight.intensity = 1.25;
+    this.accentPointLight.range = 36;
 
     this.shadowGen = new ShadowGenerator(shadowsEnabled ? 1024 : 512, this.sunLight);
     this.shadowGen.useBlurExponentialShadowMap = shadowsEnabled;
@@ -120,36 +133,36 @@ export class CourseManager {
   }
 
   private initParticlePool(): void {
-    for (let i = 0; i < 42; i++) {
+    for (let i = 0; i < 64; i++) {
       const mat = new StandardMaterial(`mb-part-mat-${i}`, this.scene);
       mat.emissiveColor = new Color3(0.15, 0.9, 1);
       mat.disableLighting = true;
-      const mesh = MeshBuilder.CreatePolyhedron(`mb-part-${i}`, { type: 1, size: 0.18 }, this.scene);
+      const mesh = MeshBuilder.CreatePolyhedron(`mb-part-${i}`, { type: 1, size: 0.2 }, this.scene);
       mesh.material = mat;
       mesh.isVisible = false;
       this.particlePool.push({
         mesh,
         vel: Vector3.Zero(),
         life: 0,
-        maxLife: 0.6,
+        maxLife: 0.7,
         mat,
       });
     }
   }
 
-  public spawnBurst(pos: Vector3, color: Color3, count = 18): void {
+  public spawnBurst(pos: Vector3, color: Color3, count = 24): void {
     let spawned = 0;
     for (const p of this.particlePool) {
       if (p.life > 0) continue;
       p.mesh.position.copyFrom(pos);
-      p.mesh.position.y += 1.0;
+      p.mesh.position.y += 1.2;
       p.vel.set(
-        (Math.random() - 0.5) * 9.5,
-        3.2 + Math.random() * 5.8,
-        (Math.random() - 0.5) * 9.5
+        (Math.random() - 0.5) * 11.5,
+        3.5 + Math.random() * 6.5,
+        (Math.random() - 0.5) * 11.5
       );
       p.mat.emissiveColor.copyFrom(color);
-      p.maxLife = 0.55 + Math.random() * 0.35;
+      p.maxLife = 0.65 + Math.random() * 0.4;
       p.life = p.maxLife;
       p.mesh.isVisible = true;
       spawned += 1;
@@ -158,19 +171,26 @@ export class CourseManager {
   }
 
   public clearCourse(): void {
-    for (const g of this.gates) {
-      g.portalLabels.forEach((t) => t.dispose());
-      g.portalMats.forEach((m) => m.dispose());
-      g.promptTex.dispose();
-      g.archMat.dispose();
-      g.root.dispose();
+    for (const a of this.arenas) {
+      a.portalLabels.forEach((t) => t.dispose());
+      a.portalMats.forEach((m) => m.dispose());
+      a.portalRingMats.forEach((m) => m.dispose());
+      a.promptTex.dispose();
+      a.root.dispose();
     }
-    this.gates = [];
+    this.arenas = [];
     this.coins = [];
     this.barriers = [];
     this.movingDecks = [];
     this.checkpoints = [];
     this.bossRings = [];
+    this.animatedSpinners = [];
+    this.floaters = [];
+    if (this.bossPromptTex) {
+      this.bossPromptTex.dispose();
+      this.bossPromptTex = null;
+    }
+    this.bossHoloBoard = null;
     if (this.bossCoreRoot) {
       this.bossCoreRoot.dispose();
       this.bossCoreRoot = null;
@@ -197,497 +217,725 @@ export class CourseManager {
   ): void {
     this.clearCourse();
 
-    this.scene.clearColor = new Color4(world.skyHorizon[0], world.skyHorizon[1], world.skyHorizon[2], 1);
+    this.scene.clearColor = new Color4(world.skyTop[0], world.skyTop[1], world.skyTop[2], 1);
     this.scene.fogMode = Scene.FOGMODE_EXP2;
     this.scene.fogColor = new Color3(...world.fogColor);
-    this.scene.fogDensity = 0.0085;
+    this.scene.fogDensity = 0.0072;
 
     const accent = Color3.FromHexString(world.accentHex);
     const secondary = Color3.FromHexString(world.secondaryHex);
+    this.accentPointLight.diffuse = accent;
 
-    const trackMat = new PBRMaterial('mb-track-mat', this.scene);
-    trackMat.albedoColor = new Color3(...world.trackColor);
-    trackMat.metallic = 0.45;
-    trackMat.roughness = 0.42;
-    this.disposableMats.push(trackMat);
+    const platformMat = new PBRMaterial('mb-plat-mat', this.scene);
+    platformMat.albedoColor = new Color3(...world.trackColor);
+    platformMat.metallic = 0.56;
+    platformMat.roughness = 0.34;
+    this.disposableMats.push(platformMat);
 
     const railMat = new StandardMaterial('mb-rail-mat', this.scene);
     railMat.diffuseColor = new Color3(...world.railColor);
-    railMat.emissiveColor = new Color3(world.railColor[0] * 0.7, world.railColor[1] * 0.7, world.railColor[2] * 0.7);
+    railMat.emissiveColor = accent.scale(0.75);
     this.disposableMats.push(railMat);
 
-    const dividerMat = new StandardMaterial('mb-div-mat', this.scene);
-    dividerMat.emissiveColor = accent.scale(0.38);
-    dividerMat.diffuseColor = accent.scale(0.45);
-    this.disposableMats.push(dividerMat);
+    const bridgeMat = new PBRMaterial('mb-bridge-mat', this.scene);
+    bridgeMat.albedoColor = new Color3(world.trackColor[0] * 1.15, world.trackColor[1] * 1.15, world.trackColor[2] * 1.25);
+    bridgeMat.metallic = 0.62;
+    bridgeMat.roughness = 0.28;
+    this.disposableMats.push(bridgeMat);
 
-    const gateSpanCount = Math.max(1, questions.length);
-    const bossExtraSpace = level.bossQuestions > 0 ? 40 : 18;
-    const totalLen = gateSpanCount * level.gateSpacing + bossExtraSpace + 26;
-    this.finishZ = totalLen - 14;
-    this.bossZ = level.bossQuestions > 0 ? this.finishZ - 20 : 0;
-
-    // Main futuristic highway deck
-    const deck = MeshBuilder.CreateBox('mb-main-deck', { width: 12.2, height: 1.1, depth: totalLen }, this.scene);
-    deck.position.set(0, -0.55, totalLen / 2 - 12);
-    deck.parent = this.courseRoot;
-    deck.material = trackMat;
-    deck.receiveShadows = true;
-    this.disposableMeshes.push(deck);
-
-    // Side glowing energy rails
-    for (const sideX of [-6.05, 6.05]) {
-      const rail = MeshBuilder.CreateBox(`mb-rail-${sideX}`, { width: 0.28, height: 0.34, depth: totalLen }, this.scene);
-      rail.position.set(sideX, 0.16, totalLen / 2 - 12);
-      rail.parent = this.courseRoot;
-      rail.material = railMat;
-      this.disposableMeshes.push(rail);
-    }
-
-    // Lane strips between the 3 lanes
-    for (const divX of [-1.6, 1.6]) {
-      const strip = MeshBuilder.CreateBox(`mb-strip-${divX}`, { width: 0.09, height: 0.02, depth: totalLen }, this.scene);
-      strip.position.set(divX, 0.015, totalLen / 2 - 12);
-      strip.parent = this.courseRoot;
-      strip.material = dividerMat;
-      this.disposableMeshes.push(strip);
-    }
-
-    // Decorative 3D world-themed scenery along left & right flanks
-    this.buildSceneryProps(world, totalLen, accent, secondary);
-
-    // Coin & Crystal materials
     const coinMat = new PBRMaterial('mb-coin-mat', this.scene);
-    coinMat.albedoColor = new Color3(1, 0.8, 0.15);
-    coinMat.emissiveColor = new Color3(0.42, 0.28, 0.02);
-    coinMat.metallic = 0.88;
-    coinMat.roughness = 0.16;
+    coinMat.albedoColor = new Color3(1, 0.82, 0.16);
+    coinMat.emissiveColor = new Color3(0.45, 0.3, 0.02);
+    coinMat.metallic = 0.9;
+    coinMat.roughness = 0.15;
     this.disposableMats.push(coinMat);
 
     const crystalMat = new StandardMaterial('mb-crystal-mat', this.scene);
     crystalMat.diffuseColor = accent;
-    crystalMat.emissiveColor = accent.scale(0.8);
+    crystalMat.emissiveColor = accent.scale(0.85);
     this.disposableMats.push(crystalMat);
 
     const barrierMat = new StandardMaterial('mb-barrier-mat', this.scene);
-    barrierMat.diffuseColor = new Color3(0.96, 0.35, 0.12);
-    barrierMat.emissiveColor = new Color3(0.75, 0.2, 0.05);
-    barrierMat.alpha = 0.88;
+    barrierMat.diffuseColor = new Color3(0.98, 0.42, 0.14);
+    barrierMat.emissiveColor = new Color3(0.72, 0.22, 0.04);
+    barrierMat.alpha = 0.85;
     this.disposableMats.push(barrierMat);
 
-    let coinSeq = 0;
-    const cpIndices = new Set<number>();
-    if (level.checkpoints >= 1) cpIndices.add(Math.floor(gateSpanCount / 2));
-    if (level.checkpoints >= 2) cpIndices.add(Math.floor(gateSpanCount * 0.75));
+    // Starting sanctuary platform
+    const startIsland = MeshBuilder.CreateCylinder(
+      'mb-start-pad',
+      { height: 1.2, diameter: 14, tessellation: 12 },
+      this.scene
+    );
+    startIsland.position.set(0, -0.6, 0);
+    startIsland.parent = this.courseRoot;
+    startIsland.material = platformMat;
+    startIsland.receiveShadows = true;
+    this.disposableMeshes.push(startIsland);
 
-    // Build interactive Math Gates, Coins, Barriers, Moving Decks & Checkpoints
+    let coinSeq = 0;
+    const spacing = Math.max(40, level.gateSpacing);
+    const totalCount = Math.max(1, questions.length);
+    const bossExtra = level.bossQuestions > 0 ? 44 : 26;
+    const totalLen = totalCount * spacing + bossExtra;
+    this.bossZ = level.bossQuestions > 0 ? totalCount * spacing + 14 : 0;
+    this.finishZ = totalLen;
+
+    const cpIndices = new Set<number>();
+    if (level.checkpoints >= 1) cpIndices.add(Math.floor(totalCount / 2));
+    if (level.checkpoints >= 2) cpIndices.add(Math.floor(totalCount * 0.75));
+
+    // Build discrete Challenge Arena Islands joined by Scenic Energy Skybridges
+    let prevZ = 4;
     for (let i = 0; i < questions.length; i++) {
       const q = questions[i];
-      const gateZ = 28 + i * level.gateSpacing;
-      const isBonus = Boolean(q.isBonus);
-      const isTimed = level.hasTimedGates && !isBonus && i % 2 === 1;
+      const stopZ = 24 + i * spacing;
+      const portalZ = stopZ + 9.2;
+      const arenaCenterZ = stopZ + 4.8;
 
-      const gate = this.createMathGate(i, gateZ, q, isBonus, isTimed, accent, secondary);
-      this.gates.push(gate);
+      // Scenic bridge connecting previous pad -> this arena
+      const bridgeStart = prevZ;
+      const bridgeEnd = stopZ - 6.5;
+      const bridgeLen = Math.max(6, bridgeEnd - bridgeStart);
+      const bridgeMidZ = (bridgeStart + bridgeEnd) / 2;
 
-      // Trail of collectible coins leading into a lane prior to each gate
-      const coinLane = (i % 3) as 0 | 1 | 2;
-      for (let c = 0; c < 3; c++) {
-        coinSeq += 1;
-        const cz = gateZ - 16 + c * 3.8;
-        const isCrystal = c === 2;
-        const mesh = isCrystal
-          ? MeshBuilder.CreatePolyhedron(`mb-crys-${coinSeq}`, { type: 1, size: 0.42 }, this.scene)
-          : MeshBuilder.CreateCylinder(`mb-coin-${coinSeq}`, { height: 0.14, diameter: 0.72, tessellation: 14 }, this.scene);
-        if (!isCrystal) {
-          mesh.rotation.x = Math.PI / 2;
-        }
-        mesh.position.set(LANE_X[coinLane], 0.95, cz);
-        mesh.parent = this.courseRoot;
-        mesh.material = isCrystal ? crystalMat : coinMat;
-        this.disposableMeshes.push(mesh);
-        this.coins.push({
-          id: coinSeq,
-          x: LANE_X[coinLane],
-          y: 0.95,
-          z: cz,
-          isCrystal,
-          collected: false,
-          mesh,
-        });
+      const bridge = MeshBuilder.CreateBox(
+        `mb-bridge-${i}`,
+        { width: 8.6, height: 0.65, depth: bridgeLen },
+        this.scene
+      );
+      bridge.position.set(0, -0.32, bridgeMidZ);
+      bridge.parent = this.courseRoot;
+      bridge.material = bridgeMat;
+      bridge.receiveShadows = true;
+      this.disposableMeshes.push(bridge);
+
+      for (const sideX of [-4.25, 4.25]) {
+        const rail = MeshBuilder.CreateBox(
+          `mb-brail-${i}-${sideX}`,
+          { width: 0.22, height: 0.28, depth: bridgeLen },
+          this.scene
+        );
+        rail.position.set(sideX, 0.14, bridgeMidZ);
+        rail.parent = this.courseRoot;
+        rail.material = railMat;
+        this.disposableMeshes.push(rail);
       }
 
-      // Energy Jump Barriers (on levels with barriers enabled)
-      if (level.hasBarriers && i > 0 && i % 2 === 0) {
-        const bLane = ((i + 1) % 3) as 0 | 1 | 2;
-        const bz = gateZ - 11;
-        const bMesh = MeshBuilder.CreateBox(`mb-bar-${i}`, { width: 2.75, height: 0.85, depth: 0.42 }, this.scene);
-        bMesh.position.set(LANE_X[bLane], 0.45, bz);
+      // Coins & floating crystals along the bridge between challenge chambers
+      const coinLane = (i % 3 === 0 ? 1 : i % 3 === 1 ? 0 : 2) as 0 | 1 | 2;
+      const coinX = coinLane === 0 ? -2.4 : coinLane === 2 ? 2.4 : 0;
+      for (let c = 0; c < 3; c++) {
+        coinSeq += 1;
+        const cz = bridgeStart + ((c + 1) / 4) * bridgeLen;
+        const isCrystal = c === 2;
+        const cMesh = isCrystal
+          ? MeshBuilder.CreatePolyhedron(`mb-crys-${coinSeq}`, { type: 1, size: 0.42 }, this.scene)
+          : MeshBuilder.CreateCylinder(`mb-coin-${coinSeq}`, { height: 0.15, diameter: 0.72, tessellation: 14 }, this.scene);
+        if (!isCrystal) cMesh.rotation.x = Math.PI / 2;
+        cMesh.position.set(coinX, 1.0, cz);
+        cMesh.parent = this.courseRoot;
+        cMesh.material = isCrystal ? crystalMat : coinMat;
+        this.disposableMeshes.push(cMesh);
+        this.coins.push({ id: coinSeq, x: coinX, y: 1.0, z: cz, isCrystal, collected: false, mesh: cMesh });
+      }
+
+      // Energy Jump Barrier on selected bridges
+      if (level.hasBarriers && i > 0 && i % 2 === 1) {
+        const bz = bridgeMidZ;
+        const bLane = (i % 3) as 0 | 1 | 2;
+        const bx = bLane === 0 ? -2.2 : bLane === 2 ? 2.2 : 0;
+        const bMesh = MeshBuilder.CreateBox(`mb-bar-${i}`, { width: 2.6, height: 0.85, depth: 0.4 }, this.scene);
+        bMesh.position.set(bx, 0.42, bz);
         bMesh.parent = this.courseRoot;
         bMesh.material = barrierMat;
         this.disposableMeshes.push(bMesh);
         this.barriers.push({ z: bz, lane: bLane, hit: false, mesh: bMesh });
 
-        // Bonus coin hovering above barrier to reward jumping!
         coinSeq += 1;
-        const arcCoin = MeshBuilder.CreatePolyhedron(`mb-arc-c-${coinSeq}`, { type: 1, size: 0.45 }, this.scene);
-        arcCoin.position.set(LANE_X[bLane], 2.25, bz);
-        arcCoin.parent = this.courseRoot;
-        arcCoin.material = crystalMat;
-        this.disposableMeshes.push(arcCoin);
-        this.coins.push({
-          id: coinSeq,
-          x: LANE_X[bLane],
-          y: 2.25,
-          z: bz,
-          isCrystal: true,
-          collected: false,
-          mesh: arcCoin,
-        });
+        const hiCrystal = MeshBuilder.CreatePolyhedron(`mb-hcrys-${coinSeq}`, { type: 1, size: 0.46 }, this.scene);
+        hiCrystal.position.set(bx, 2.25, bz);
+        hiCrystal.parent = this.courseRoot;
+        hiCrystal.material = crystalMat;
+        this.disposableMeshes.push(hiCrystal);
+        this.coins.push({ id: coinSeq, x: bx, y: 2.25, z: bz, isCrystal: true, collected: false, mesh: hiCrystal });
       }
 
-      // Moving energy booster decks on advanced levels
-      if (level.hasMovingPlatforms && i % 2 === 1) {
-        const mz = gateZ - 9;
-        const mMesh = MeshBuilder.CreateBox(`mb-mdeck-${i}`, { width: 3.1, height: 0.22, depth: 4.5 }, this.scene);
-        mMesh.position.set(0, 0.14, mz);
-        mMesh.parent = this.courseRoot;
-        mMesh.material = railMat;
-        this.disposableMeshes.push(mMesh);
-        this.movingDecks.push({
-          z: mz,
-          baseX: 0,
-          amp: 3.0,
-          freq: 1.5,
-          phase: i * 1.1,
-          currentX: 0,
-          mesh: mMesh,
-        });
-      }
+      // Floating Science Arena Island
+      const island = MeshBuilder.CreateCylinder(
+        `mb-arena-pad-${i}`,
+        { height: 1.35, diameter: 16.5, tessellation: 10 },
+        this.scene
+      );
+      island.position.set(0, -0.68, arenaCenterZ);
+      island.parent = this.courseRoot;
+      island.material = platformMat;
+      island.receiveShadows = true;
+      this.disposableMeshes.push(island);
 
-      // Checkpoint pads
+      const glowRing = MeshBuilder.CreateTorus(
+        `mb-arena-ring-${i}`,
+        { diameter: 16.2, thickness: 0.24, tessellation: 28 },
+        this.scene
+      );
+      glowRing.rotation.x = Math.PI / 2;
+      glowRing.position.set(0, 0.05, arenaCenterZ);
+      glowRing.parent = this.courseRoot;
+      glowRing.material = railMat;
+      this.disposableMeshes.push(glowRing);
+
+      // World-specific under-platform / flanking architecture per Arena
+      this.buildWorldArenaArchitecture(world, arenaCenterZ, i, accent, secondary, platformMat, railMat);
+
+      // Build the Holographic Math Display + 3 Interactive 3D Answer Portals
+      const arena = this.createArenaChallenge(i, stopZ, portalZ, q, accent, secondary, world);
+      this.arenas.push(arena);
+
+      // Checkpoints on Arena exit
       if (cpIndices.has(i)) {
         const cpMat = new StandardMaterial(`mb-cp-mat-${i}`, this.scene);
-        cpMat.diffuseColor = new Color3(0.2, 0.6, 0.95);
-        cpMat.emissiveColor = new Color3(0.08, 0.35, 0.72);
+        cpMat.diffuseColor = new Color3(0.18, 0.65, 0.98);
+        cpMat.emissiveColor = new Color3(0.08, 0.4, 0.78);
         this.disposableMats.push(cpMat);
-        const cpMesh = MeshBuilder.CreateBox(`mb-cp-${i}`, { width: 11.4, height: 0.08, depth: 2.2 }, this.scene);
-        cpMesh.position.set(0, 0.04, gateZ + 6);
+
+        const cpMesh = MeshBuilder.CreateCylinder(`mb-cp-${i}`, { height: 0.14, diameter: 4.5, tessellation: 16 }, this.scene);
+        cpMesh.position.set(0, 0.08, portalZ + 4.5);
         cpMesh.parent = this.courseRoot;
         cpMesh.material = cpMat;
         this.disposableMeshes.push(cpMesh);
-        this.checkpoints.push({
-          index: this.checkpoints.length + 1,
-          z: gateZ + 6,
-          activated: false,
-          mesh: cpMesh,
-          mat: cpMat,
-        });
+        this.checkpoints.push({ index: this.checkpoints.length + 1, z: portalZ + 4.5, activated: false, mesh: cpMesh, mat: cpMat });
       }
+
+      prevZ = arenaCenterZ + 7.5;
     }
 
-    // Boss Guardian Core when level has bossQuestions > 0
+    // Final bridge to Boss Sanctum / Finish Portal
+    const endBridgeLen = Math.max(8, this.finishZ - prevZ);
+    const endBridge = MeshBuilder.CreateBox(
+      'mb-end-bridge',
+      { width: 10, height: 0.7, depth: endBridgeLen },
+      this.scene
+    );
+    endBridge.position.set(0, -0.35, prevZ + endBridgeLen / 2);
+    endBridge.parent = this.courseRoot;
+    endBridge.material = bridgeMat;
+    endBridge.receiveShadows = true;
+    this.disposableMeshes.push(endBridge);
+
+    const finishPad = MeshBuilder.CreateCylinder(
+      'mb-finish-pad',
+      { height: 1.4, diameter: 16, tessellation: 16 },
+      this.scene
+    );
+    finishPad.position.set(0, -0.7, this.finishZ);
+    finishPad.parent = this.courseRoot;
+    finishPad.material = platformMat;
+    this.disposableMeshes.push(finishPad);
+
     if (level.bossQuestions > 0) {
-      this.createBossCore(this.bossZ, accent, secondary);
+      this.createBossSanctum(this.bossZ, accent, secondary);
     }
 
-    // Victory Finish Portal
+    // Victory Sanctuary Portal
     const portalMat = new StandardMaterial('mb-finish-mat', this.scene);
-    portalMat.diffuseColor = new Color3(0.15, 0.95, 0.65);
-    portalMat.emissiveColor = new Color3(0.08, 0.75, 0.45);
+    portalMat.diffuseColor = new Color3(0.15, 0.96, 0.65);
+    portalMat.emissiveColor = new Color3(0.08, 0.78, 0.45);
     this.disposableMats.push(portalMat);
 
-    const finishTorus = MeshBuilder.CreateTorus('mb-finish-portal', { diameter: 8.8, thickness: 0.6, tessellation: 32 }, this.scene);
-    finishTorus.position.set(0, 4.1, this.finishZ);
+    const finishTorus = MeshBuilder.CreateTorus(
+      'mb-finish-portal',
+      { diameter: 9.2, thickness: 0.65, tessellation: 32 },
+      this.scene
+    );
+    finishTorus.position.set(0, 4.4, this.finishZ);
     finishTorus.parent = this.courseRoot;
     finishTorus.material = portalMat;
     this.disposableMeshes.push(finishTorus);
     this.finishPortalMesh = finishTorus;
+
+    this.buildHorizonLandmark(world, totalLen, accent, secondary, platformMat);
   }
 
-  private buildSceneryProps(
+  private buildWorldArenaArchitecture(
+    world: MathWorldTheme,
+    zCenter: number,
+    index: number,
+    accent: Color3,
+    secondary: Color3,
+    baseMat: PBRMaterial,
+    glowMat: StandardMaterial
+  ): void {
+    const secMat = new StandardMaterial(`mb-sec-w-${index}`, this.scene);
+    secMat.diffuseColor = secondary;
+    secMat.emissiveColor = secondary.scale(0.6);
+    this.disposableMats.push(secMat);
+
+    if (world.propStyle === 'academy') {
+      // Rotating floating geometric math solids flanking each Neon Academy island
+      for (const side of [-1, 1]) {
+        const poly = MeshBuilder.CreatePolyhedron(
+          `mb-acad-poly-${index}-${side}`,
+          { type: (index + (side > 0 ? 1 : 2)) % 4, size: 1.55 },
+          this.scene
+        );
+        poly.position.set(side * 12.5, 4.4, zCenter);
+        poly.parent = this.courseRoot;
+        poly.material = side > 0 ? glowMat : secMat;
+        this.disposableMeshes.push(poly);
+        this.animatedSpinners.push({ node: poly, rx: 0.6, ry: 0.9, rz: 0.3 });
+        this.floaters.push({ node: poly, baseY: 4.4, amp: 0.55, speed: 1.9, phase: index + side });
+      }
+    } else if (world.propStyle === 'city') {
+      // Tiered floating cyberpunk skyscrapers with illuminated crown bands
+      for (const side of [-1, 1]) {
+        const h = 14 + ((index * 3 + (side > 0 ? 2 : 0)) % 9);
+        const tower = MeshBuilder.CreateBox(`mb-city-tw-${index}-${side}`, { width: 4.2, height: h, depth: 4.2 }, this.scene);
+        tower.position.set(side * 14.5, h * 0.28 - 2, zCenter + 3);
+        tower.parent = this.courseRoot;
+        tower.material = baseMat;
+        this.disposableMeshes.push(tower);
+
+        const crown = MeshBuilder.CreateBox(`mb-city-cr-${index}-${side}`, { width: 4.5, height: 0.55, depth: 4.5 }, this.scene);
+        crown.position.set(side * 14.5, h * 0.28 - 2 + h * 0.44, zCenter + 3);
+        crown.parent = this.courseRoot;
+        crown.material = side > 0 ? glowMat : secMat;
+        this.disposableMeshes.push(crown);
+      }
+    } else if (world.propStyle === 'crystal') {
+      // Giant under-island gear ring + prism spire clusters
+      const gearRing = MeshBuilder.CreateTorus(
+        `mb-gear-${index}`,
+        { diameter: 18.8, thickness: 0.45, tessellation: 12 },
+        this.scene
+      );
+      gearRing.rotation.x = Math.PI / 2;
+      gearRing.position.set(0, -1.6, zCenter);
+      gearRing.parent = this.courseRoot;
+      gearRing.material = secMat;
+      this.disposableMeshes.push(gearRing);
+      this.animatedSpinners.push({ node: gearRing, rx: 0, ry: 0.45 * (index % 2 === 0 ? 1 : -1), rz: 0 });
+
+      for (const side of [-1, 1]) {
+        const spire = MeshBuilder.CreateCylinder(
+          `mb-crys-sp-${index}-${side}`,
+          { height: 8.5, diameterTop: 0.15, diameterBottom: 2.5, tessellation: 6 },
+          this.scene
+        );
+        spire.position.set(side * 11.8, 2.8, zCenter);
+        spire.rotation.z = side * -0.22;
+        spire.parent = this.courseRoot;
+        spire.material = side > 0 ? glowMat : secMat;
+        this.disposableMeshes.push(spire);
+      }
+    } else if (world.propStyle === 'jungle') {
+      // Bioluminescent vine arches & luminous canopies
+      const arch = MeshBuilder.CreateTorus(
+        `mb-jarch-${index}`,
+        { diameter: 19, thickness: 0.42, tessellation: 22 },
+        this.scene
+      );
+      arch.position.set(0, 1.5, zCenter - 2);
+      arch.parent = this.courseRoot;
+      arch.material = glowMat;
+      this.disposableMeshes.push(arch);
+
+      for (const side of [-1, 1]) {
+        const pod = MeshBuilder.CreateSphere(`mb-jpod-${index}-${side}`, { diameter: 3.2, segments: 12 }, this.scene);
+        pod.position.set(side * 11.5, 5.2, zCenter + 1);
+        pod.parent = this.courseRoot;
+        pod.material = secMat;
+        this.disposableMeshes.push(pod);
+        this.floaters.push({ node: pod, baseY: 5.2, amp: 0.45, speed: 1.5, phase: index * 0.9 + side });
+      }
+    } else if (world.propStyle === 'station') {
+      // Orbital centrifuge rings & angled solar wing panels
+      const orbRing = MeshBuilder.CreateTorus(
+        `mb-orb-${index}`,
+        { diameter: 21, thickness: 0.34, tessellation: 28 },
+        this.scene
+      );
+      orbRing.position.set(0, 2.2, zCenter);
+      orbRing.rotation.z = 0.25 * (index % 2 === 0 ? 1 : -1);
+      orbRing.parent = this.courseRoot;
+      orbRing.material = glowMat;
+      this.disposableMeshes.push(orbRing);
+      this.animatedSpinners.push({ node: orbRing, rx: 0, ry: 0, rz: 0.32 });
+
+      for (const side of [-1, 1]) {
+        const solar = MeshBuilder.CreateBox(`mb-sol-${index}-${side}`, { width: 5.5, height: 0.16, depth: 2.6 }, this.scene);
+        solar.position.set(side * 13.5, 3.6, zCenter);
+        solar.rotation.z = side * 0.28;
+        solar.parent = this.courseRoot;
+        solar.material = secMat;
+        this.disposableMeshes.push(solar);
+      }
+    } else {
+      // Math Dimension: nested giant sacred crystal octahedra & dimension arcs
+      for (const side of [-1, 1]) {
+        const frame = MeshBuilder.CreatePolyhedron(
+          `mb-dim-${index}-${side}`,
+          { type: 1, size: 2.4 },
+          this.scene
+        );
+        frame.position.set(side * 13, 5.2, zCenter);
+        frame.parent = this.courseRoot;
+        frame.material = side > 0 ? glowMat : secMat;
+        this.disposableMeshes.push(frame);
+        this.animatedSpinners.push({ node: frame, rx: 0.5, ry: 0.85, rz: 0.4 });
+      }
+      const halo = MeshBuilder.CreateTorus(
+        `mb-dhalo-${index}`,
+        { diameter: 22, thickness: 0.38, tessellation: 30 },
+        this.scene
+      );
+      halo.position.set(0, 4.0, zCenter + 4);
+      halo.material = secMat;
+      halo.parent = this.courseRoot;
+      this.disposableMeshes.push(halo);
+    }
+  }
+
+  private buildHorizonLandmark(
     world: MathWorldTheme,
     totalLen: number,
     accent: Color3,
-    secondary: Color3
+    secondary: Color3,
+    baseMat: PBRMaterial
   ): void {
-    const propMat = new PBRMaterial('mb-prop-mat', this.scene);
-    propMat.albedoColor = new Color3(world.trackColor[0] * 1.25, world.trackColor[1] * 1.25, world.trackColor[2] * 1.25);
-    propMat.metallic = 0.55;
-    propMat.roughness = 0.32;
-    this.disposableMats.push(propMat);
+    const landmarkMat = new StandardMaterial('mb-land-mat', this.scene);
+    landmarkMat.diffuseColor = accent;
+    landmarkMat.emissiveColor = accent.scale(0.5);
+    this.disposableMats.push(landmarkMat);
 
-    const glowPropMat = new StandardMaterial('mb-prop-glow', this.scene);
-    glowPropMat.diffuseColor = accent;
-    glowPropMat.emissiveColor = accent.scale(0.65);
-    this.disposableMats.push(glowPropMat);
+    const secLandmarkMat = new StandardMaterial('mb-sland-mat', this.scene);
+    secLandmarkMat.diffuseColor = secondary;
+    secLandmarkMat.emissiveColor = secondary.scale(0.45);
+    this.disposableMats.push(secLandmarkMat);
 
-    const secPropMat = new StandardMaterial('mb-prop-sec', this.scene);
-    secPropMat.diffuseColor = secondary;
-    secPropMat.emissiveColor = secondary.scale(0.5);
-    this.disposableMats.push(secPropMat);
+    if (world.propStyle === 'station' || world.propStyle === 'dimension') {
+      // Ringed cosmic planet visible in the deep sky
+      const planet = MeshBuilder.CreateSphere('mb-planet', { diameter: 28, segments: 20 }, this.scene);
+      planet.position.set(-48, 32, totalLen * 0.65);
+      planet.parent = this.courseRoot;
+      planet.material = baseMat;
+      this.disposableMeshes.push(planet);
 
-    const step = 18;
-    for (let z = 6; z < totalLen; z += step) {
-      for (const side of [-1, 1]) {
-        const px = side * (9.5 + (z % 36 === 6 ? 1.5 : 3.2));
-        if (world.propStyle === 'crystal' || world.propStyle === 'dimension') {
-          const spire = MeshBuilder.CreateCylinder(
-            `mb-spire-${z}-${side}`,
-            { height: 7 + (z % 5), diameterTop: 0.2, diameterBottom: 2.2, tessellation: 6 },
-            this.scene
-          );
-          spire.position.set(px, 2.5, z);
-          spire.rotation.z = side * -0.18;
-          spire.parent = this.courseRoot;
-          spire.material = side > 0 ? glowPropMat : propMat;
-          this.disposableMeshes.push(spire);
-        } else if (world.propStyle === 'jungle') {
-          const trunk = MeshBuilder.CreateCylinder(`mb-vine-${z}-${side}`, { height: 6.5, diameter: 0.9, tessellation: 8 }, this.scene);
-          trunk.position.set(px, 2.8, z);
-          trunk.parent = this.courseRoot;
-          trunk.material = propMat;
-          this.disposableMeshes.push(trunk);
-
-          const canopy = MeshBuilder.CreateSphere(`mb-canopy-${z}-${side}`, { diameter: 3.4, segments: 10 }, this.scene);
-          canopy.position.set(px, 6.2, z);
-          canopy.parent = this.courseRoot;
-          canopy.material = glowPropMat;
-          this.disposableMeshes.push(canopy);
-        } else {
-          // Academy / City / Station futuristic monoliths & rings
-          const tower = MeshBuilder.CreateBox(
-            `mb-tower-${z}-${side}`,
-            { width: 2.4, height: 8 + ((z * 3) % 7), depth: 2.4 },
-            this.scene
-          );
-          tower.position.set(px, 3.2, z);
-          tower.parent = this.courseRoot;
-          tower.material = propMat;
-          this.disposableMeshes.push(tower);
-
-          const ring = MeshBuilder.CreateBox(`mb-band-${z}-${side}`, { width: 2.6, height: 0.36, depth: 2.6 }, this.scene);
-          ring.position.set(px, 5.2, z);
-          ring.parent = this.courseRoot;
-          ring.material = side > 0 ? glowPropMat : secPropMat;
-          this.disposableMeshes.push(ring);
-        }
-      }
+      const pRing = MeshBuilder.CreateTorus('mb-planet-ring', { diameter: 44, thickness: 1.5, tessellation: 36 }, this.scene);
+      pRing.position.copyFrom(planet.position);
+      pRing.rotation.set(1.2, 0.35, 0.2);
+      pRing.parent = this.courseRoot;
+      pRing.material = secLandmarkMat;
+      this.disposableMeshes.push(pRing);
     }
   }
 
-  private createMathGate(
+  private createArenaChallenge(
     index: number,
-    z: number,
+    stopZ: number,
+    portalZ: number,
     question: MathQuestion,
-    isBonus: boolean,
-    isTimed: boolean,
     accent: Color3,
-    secondary: Color3
-  ): GateInstance {
-    const root = new TransformNode(`mb-gate-${index}`, this.scene);
+    secondary: Color3,
+    world: MathWorldTheme
+  ): ArenaNode {
+    const root = new TransformNode(`mb-arena-${index}`, this.scene);
     root.parent = this.courseRoot;
-    root.position.set(0, 0, z);
+    root.position.set(0, 0, portalZ);
 
-    const archMat = new StandardMaterial(`mb-arch-mat-${index}`, this.scene);
-    const frameColor = isBonus ? new Color3(0.98, 0.78, 0.16) : isTimed ? new Color3(0.96, 0.42, 0.16) : accent;
-    archMat.diffuseColor = frameColor;
-    archMat.emissiveColor = frameColor.scale(0.55);
+    // Floating holographic equation display overhead
+    const promptTex = new DynamicTexture(`mb-qtex-${index}`, { width: 768, height: 220 }, this.scene, true);
+    this.renderHologramEquation(promptTex, question, world.accentHex);
 
-    // Pillars flanking lanes + overhead beam
-    for (const px of [-5.2, 5.2]) {
-      const pillar = MeshBuilder.CreateBox(`mb-gp-${index}-${px}`, { width: 0.55, height: 5.4, depth: 0.7 }, this.scene);
-      pillar.parent = root;
-      pillar.position.set(px, 2.7, 0);
-      pillar.material = archMat;
-      this.disposableMeshes.push(pillar);
-    }
+    const holoMat = new StandardMaterial(`mb-hmat-${index}`, this.scene);
+    holoMat.diffuseTexture = promptTex;
+    holoMat.emissiveTexture = promptTex;
+    holoMat.opacityTexture = promptTex;
+    holoMat.backFaceCulling = false;
+    holoMat.alpha = 0.96;
+    this.disposableMats.push(holoMat);
 
-    const headerBeam = MeshBuilder.CreateBox(`mb-gbeam-${index}`, { width: 11.1, height: 0.55, depth: 0.8 }, this.scene);
-    headerBeam.parent = root;
-    headerBeam.position.set(0, 5.45, 0);
-    headerBeam.material = archMat;
-    this.disposableMeshes.push(headerBeam);
+    const holoSignBoard = MeshBuilder.CreatePlane(`mb-hsign-${index}`, { width: 11.4, height: 3.1 }, this.scene);
+    holoSignBoard.parent = root;
+    holoSignBoard.position.set(0, 5.75, 0);
+    holoSignBoard.rotation.y = Math.PI;
+    holoSignBoard.material = holoMat;
+    this.disposableMeshes.push(holoSignBoard);
 
-    // Floating holographic equation banner above gate
-    const promptTex = new DynamicTexture(`mb-qtex-${index}`, { width: 512, height: 140 }, this.scene, true);
-    this.renderPromptTexture(promptTex, question.prompt, isBonus, isTimed);
-
-    const signMat = new StandardMaterial(`mb-sign-mat-${index}`, this.scene);
-    signMat.diffuseTexture = promptTex;
-    signMat.emissiveTexture = promptTex;
-    signMat.backFaceCulling = false;
-    this.disposableMats.push(signMat);
-
-    const signBoard = MeshBuilder.CreatePlane(`mb-qsign-${index}`, { width: 9.2, height: 2.3 }, this.scene);
-    signBoard.parent = root;
-    signBoard.position.set(0, 6.75, 0);
-    signBoard.rotation.y = Math.PI;
-    signBoard.material = signMat;
-    this.disposableMeshes.push(signBoard);
-
-    let shutterMesh: Mesh | undefined;
-    if (isTimed) {
-      shutterMesh = MeshBuilder.CreateBox(`mb-shutter-${index}`, { width: 10.2, height: 0.28, depth: 0.25 }, this.scene);
-      shutterMesh.parent = root;
-      shutterMesh.position.set(0, 4.9, 0);
-      shutterMesh.material = archMat;
-      this.disposableMeshes.push(shutterMesh);
-    }
+    // Projector base bar below portals
+    const barMat = new StandardMaterial(`mb-hbar-${index}`, this.scene);
+    barMat.emissiveColor = accent.scale(0.65);
+    barMat.diffuseColor = accent;
+    this.disposableMats.push(barMat);
 
     const portalMats: StandardMaterial[] = [];
+    const portalRingMats: StandardMaterial[] = [];
     const portalMeshes: Mesh[] = [];
+    const portalRings: Mesh[] = [];
+    const portalCrystals: Mesh[] = [];
     const portalLabels: DynamicTexture[] = [];
+
+    const isBonus = Boolean(question.isBonus);
 
     for (let lane = 0; lane < 3; lane++) {
       const lx = LANE_X[lane];
+
+      // Crystal Pedestal beneath each 3D portal
+      const ped = MeshBuilder.CreateCylinder(
+        `mb-ped-${index}-${lane}`,
+        { height: 0.42, diameterTop: 2.3, diameterBottom: 2.9, tessellation: 12 },
+        this.scene
+      );
+      ped.parent = root;
+      ped.position.set(lx, 0.21, 0);
+      ped.material = barMat;
+      this.disposableMeshes.push(ped);
+
+      // Glowing Energy Portal Ring
+      const rMat = new StandardMaterial(`mb-pring-${index}-${lane}`, this.scene);
+      const baseRingColor = isBonus ? new Color3(0.98, 0.78, 0.16) : secondary;
+      rMat.diffuseColor = baseRingColor;
+      rMat.emissiveColor = baseRingColor.scale(0.75);
+      portalRingMats.push(rMat);
+
+      const ring = MeshBuilder.CreateTorus(
+        `mb-ptorus-${index}-${lane}`,
+        { diameter: 3.1, thickness: 0.22, tessellation: 28 },
+        this.scene
+      );
+      ring.parent = root;
+      ring.position.set(lx, 2.2, 0);
+      ring.material = rMat;
+      this.disposableMeshes.push(ring);
+      portalRings.push(ring);
+
+      // Levitating Crystal Prism above each portal
+      const crystal = MeshBuilder.CreatePolyhedron(
+        `mb-pcrys-${index}-${lane}`,
+        { type: 1, size: 0.36 },
+        this.scene
+      );
+      crystal.parent = root;
+      crystal.position.set(lx, 3.85, 0);
+      crystal.material = rMat;
+      this.disposableMeshes.push(crystal);
+      portalCrystals.push(crystal);
+      this.animatedSpinners.push({ node: crystal, rx: 0, ry: 1.8, rz: 0 });
+      this.floaters.push({ node: crystal, baseY: 3.85, amp: 0.22, speed: 2.8, phase: lane * 1.4 });
+
+      // Clickable / glowing Answer Portal Disc
       const pTex = new DynamicTexture(`mb-ptex-${index}-${lane}`, { width: 256, height: 256 }, this.scene, true);
-      this.renderPortalNumberTexture(pTex, question.choices[lane], isBonus ? '#F59E0B' : '#0EA5E9');
+      this.renderPortalChoiceTexture(pTex, question.choices[lane], lane, world.accentHex);
       portalLabels.push(pTex);
 
       const pMat = new StandardMaterial(`mb-pmat-${index}-${lane}`, this.scene);
       pMat.diffuseTexture = pTex;
       pMat.emissiveTexture = pTex;
-      pMat.alpha = 0.92;
+      pMat.alpha = 0.94;
       pMat.backFaceCulling = false;
       portalMats.push(pMat);
 
-      // Glowing portal arch frame
-      const ringMat = new StandardMaterial(`mb-pring-${index}-${lane}`, this.scene);
-      ringMat.diffuseColor = secondary;
-      ringMat.emissiveColor = (isBonus ? frameColor : secondary).scale(0.65);
-      this.disposableMats.push(ringMat);
-
-      const frame = MeshBuilder.CreateTorus(`mb-pframe-${index}-${lane}`, { diameter: 2.55, thickness: 0.16, tessellation: 24 }, this.scene);
-      frame.parent = root;
-      frame.position.set(lx, 1.8, 0);
-      frame.material = ringMat;
-      this.disposableMeshes.push(frame);
-
-      const disc = MeshBuilder.CreateDisc(`mb-pdisc-${index}-${lane}`, { radius: 1.18, tessellation: 24 }, this.scene);
+      const disc = MeshBuilder.CreateDisc(`mb-pdisc-${index}-${lane}`, { radius: 1.4, tessellation: 28 }, this.scene);
       disc.parent = root;
-      disc.position.set(lx, 1.8, 0);
+      disc.position.set(lx, 2.2, 0);
       disc.rotation.y = Math.PI;
       disc.material = pMat;
+      disc.isPickable = true;
+      disc.metadata = { arenaIndex: index, portalLane: lane as 0 | 1 | 2 };
       this.disposableMeshes.push(disc);
       portalMeshes.push(disc);
     }
 
     return {
       index,
-      z,
+      stopZ,
+      portalZ,
       question,
       resolved: false,
       isBonusShortcut: isBonus,
-      isTimed,
       root,
       portalMats: portalMats as [StandardMaterial, StandardMaterial, StandardMaterial],
+      portalRingMats: portalRingMats as [StandardMaterial, StandardMaterial, StandardMaterial],
       portalMeshes: portalMeshes as [Mesh, Mesh, Mesh],
+      portalRings: portalRings as [Mesh, Mesh, Mesh],
+      portalCrystals: portalCrystals as [Mesh, Mesh, Mesh],
       portalLabels: portalLabels as [DynamicTexture, DynamicTexture, DynamicTexture],
       promptTex,
-      archMat,
-      shutterMesh,
+      holoSignBoard,
     };
   }
 
-  private createBossCore(z: number, accent: Color3, secondary: Color3): void {
+  private createBossSanctum(z: number, accent: Color3, secondary: Color3): void {
     const root = new TransformNode('mb-boss-core', this.scene);
     root.parent = this.courseRoot;
-    root.position.set(0, 3.6, z);
+    root.position.set(0, 3.8, z);
     this.bossCoreRoot = root;
 
     const bossMat = new StandardMaterial('mb-boss-mat', this.scene);
-    bossMat.diffuseColor = new Color3(0.95, 0.25, 0.45);
-    bossMat.emissiveColor = new Color3(0.65, 0.12, 0.35);
+    bossMat.diffuseColor = new Color3(0.96, 0.24, 0.48);
+    bossMat.emissiveColor = new Color3(0.7, 0.14, 0.36);
     this.disposableMats.push(bossMat);
 
-    const nucleus = MeshBuilder.CreatePolyhedron('mb-boss-nuc', { type: 2, size: 1.7 }, this.scene);
+    const nucleus = MeshBuilder.CreatePolyhedron('mb-boss-nuc', { type: 2, size: 1.9 }, this.scene);
     nucleus.parent = root;
     nucleus.material = bossMat;
     this.disposableMeshes.push(nucleus);
+    this.animatedSpinners.push({ node: nucleus, rx: 0.4, ry: 0.9, rz: 0.2 });
 
     for (let i = 0; i < 3; i++) {
       const rMat = new StandardMaterial(`mb-bring-mat-${i}`, this.scene);
       rMat.emissiveColor = i % 2 === 0 ? accent : secondary;
       this.disposableMats.push(rMat);
 
-      const ring = MeshBuilder.CreateTorus(`mb-bring-${i}`, { diameter: 4.5 + i * 1.35, thickness: 0.22, tessellation: 30 }, this.scene);
+      const ring = MeshBuilder.CreateTorus(
+        `mb-bring-${i}`,
+        { diameter: 4.8 + i * 1.45, thickness: 0.24, tessellation: 32 },
+        this.scene
+      );
       ring.parent = root;
       ring.rotation.set(i * 0.7, i * 0.5, 0);
       ring.material = rMat;
       this.disposableMeshes.push(ring);
       this.bossRings.push(ring);
     }
+
+    this.bossPromptTex = new DynamicTexture('mb-boss-qtex', { width: 768, height: 220 }, this.scene, true);
+    const bHoloMat = new StandardMaterial('mb-boss-hmat', this.scene);
+    bHoloMat.diffuseTexture = this.bossPromptTex;
+    bHoloMat.emissiveTexture = this.bossPromptTex;
+    bHoloMat.backFaceCulling = false;
+    bHoloMat.alpha = 0.96;
+    this.disposableMats.push(bHoloMat);
+
+    const board = MeshBuilder.CreatePlane('mb-boss-board', { width: 11.4, height: 3.1 }, this.scene);
+    board.parent = root;
+    board.position.set(0, 4.1, 0);
+    board.rotation.y = Math.PI;
+    board.material = bHoloMat;
+    board.isVisible = false;
+    this.disposableMeshes.push(board);
+    this.bossHoloBoard = board;
+  }
+
+  public showBossChallenge(question: MathQuestion | null, accentHex: string): void {
+    if (!this.bossHoloBoard || !this.bossPromptTex) return;
+    if (!question) {
+      this.bossHoloBoard.isVisible = false;
+      return;
+    }
+    this.renderHologramEquation(this.bossPromptTex, question, accentHex);
+    this.bossHoloBoard.isVisible = true;
   }
 
   public shatterBossRing(): void {
     const ring = this.bossRings.pop();
-    if (ring) {
-      ring.isVisible = false;
-    }
+    if (ring) ring.isVisible = false;
     if (this.bossCoreRoot && this.bossRings.length === 0) {
       this.bossCoreRoot.setEnabled(false);
     }
   }
 
-  public markGateResult(gate: GateInstance, chosenLane: 0 | 1 | 2, correct: boolean): void {
-    gate.resolved = true;
-    const hitColor = correct ? new Color3(0.18, 0.96, 0.55) : new Color3(0.98, 0.38, 0.16);
-    gate.archMat.emissiveColor = hitColor;
-    gate.portalMats.forEach((m, idx) => {
-      m.alpha = idx === chosenLane ? 0.22 : 0.35;
-    });
+  public setPortalHover(arenaIndex: number, hoveredLane: 0 | 1 | 2 | null): void {
+    const arena = this.arenas[arenaIndex];
+    if (!arena || arena.resolved) return;
+    for (let i = 0; i < 3; i++) {
+      const hovered = hoveredLane === i;
+      const scale = hovered ? 1.14 : 1.0;
+      arena.portalMeshes[i].scaling.setAll(scale);
+      arena.portalRings[i].scaling.setAll(scale);
+    }
   }
 
-  private renderPromptTexture(tex: DynamicTexture, text: string, isBonus: boolean, isTimed: boolean): void {
-    const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
-    ctx.fillStyle = isBonus ? '#3B2305' : isTimed ? '#331208' : '#08152B';
-    ctx.fillRect(0, 0, 512, 140);
+  public markArenaPortalOutcome(arenaIndex: number, chosenLane: 0 | 1 | 2 | null, correct: boolean, correctLane: 0 | 1 | 2): void {
+    const arena = this.arenas[arenaIndex];
+    if (!arena) return;
+    arena.resolved = true;
 
-    ctx.strokeStyle = isBonus ? '#FBBF24' : isTimed ? '#FB923C' : '#22D3EE';
-    ctx.lineWidth = 8;
-    ctx.strokeRect(6, 6, 500, 128);
-
-    if (isBonus || isTimed) {
-      ctx.fillStyle = isBonus ? '#FDE047' : '#FDBA74';
-      ctx.font = 'bold 22px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(isBonus ? 'BONUS SHORTCUT' : 'TIMED GATE', 256, 36);
+    for (let i = 0; i < 3; i++) {
+      if (i === correctLane) {
+        arena.portalRingMats[i].emissiveColor = new Color3(0.14, 0.96, 0.56);
+        arena.portalMeshes[i].scaling.setAll(1.16);
+      } else if (chosenLane === i && !correct) {
+        arena.portalRingMats[i].emissiveColor = new Color3(0.98, 0.34, 0.14);
+        arena.portalMats[i].alpha = 0.45;
+      } else {
+        arena.portalMats[i].alpha = 0.3;
+      }
     }
+  }
 
-    ctx.fillStyle = '#F8FAFC';
-    ctx.font = `900 ${text.length > 16 ? 34 : 44}px system-ui, sans-serif`;
+  private renderHologramEquation(tex: DynamicTexture, question: MathQuestion, accentHex: string): void {
+    const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
+    ctx.clearRect(0, 0, 768, 220);
+
+    // Translucent science-tech holographic backing
+    const bgGrad = ctx.createLinearGradient(0, 0, 768, 220);
+    bgGrad.addColorStop(0, 'rgba(6, 15, 36, 0.92)');
+    bgGrad.addColorStop(0.5, 'rgba(11, 24, 54, 0.95)');
+    bgGrad.addColorStop(1, 'rgba(6, 15, 36, 0.92)');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(10, 10, 748, 200);
+
+    ctx.strokeStyle = question.isBoss ? '#F43F5E' : question.isBonus ? '#FBBF24' : accentHex;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10, 10, 748, 200);
+
+    // Corner holo brackets
+    ctx.fillStyle = question.isBoss ? '#FB7185' : question.isBonus ? '#FDE047' : '#38BDF8';
+    ctx.font = 'bold 24px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      `${question.challengeType.toUpperCase()}  •  ${question.difficultyLabel.toUpperCase()}`,
+      384,
+      48
+    );
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `900 ${question.prompt.length > 18 ? 48 : 62}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, 256, isBonus || isTimed ? 88 : 72);
+    ctx.fillText(question.prompt, 384, 134);
     tex.update();
   }
 
-  private renderPortalNumberTexture(tex: DynamicTexture, val: string, accentHex: string): void {
+  private renderPortalChoiceTexture(tex: DynamicTexture, val: string, laneIdx: number, accentHex: string): void {
     const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
     ctx.clearRect(0, 0, 256, 256);
 
-    const grad = ctx.createRadialGradient(128, 128, 12, 128, 128, 120);
-    grad.addColorStop(0, '#0F172A');
-    grad.addColorStop(0.75, '#091834');
+    const grad = ctx.createRadialGradient(128, 128, 14, 128, 128, 122);
+    grad.addColorStop(0, '#0E1C3D');
+    grad.addColorStop(0.7, '#08132B');
     grad.addColorStop(1, accentHex);
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(128, 128, 120, 0, Math.PI * 2);
+    ctx.arc(128, 128, 122, 0, Math.PI * 2);
     ctx.fill();
 
+    ctx.fillStyle = '#7DD3FC';
+    ctx.font = '800 22px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`PORTAL ${laneIdx + 1}`, 128, 56);
+
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = `900 ${val.length > 4 ? 54 : 74}px system-ui, sans-serif`;
+    ctx.font = `900 ${val.length > 4 ? 54 : 76}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(val, 128, 130);
+    ctx.fillText(val, 128, 140);
     tex.update();
   }
 
   public update(dt: number, elapsedSec: number): void {
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
 
-    // Rotate floating coins & crystals
+    for (const s of this.animatedSpinners) {
+      s.node.rotation.x += s.rx * safeDt;
+      s.node.rotation.y += s.ry * safeDt;
+      s.node.rotation.z += s.rz * safeDt;
+    }
+
+    for (const f of this.floaters) {
+      f.node.position.y = f.baseY + Math.sin(elapsedSec * f.speed + f.phase) * f.amp;
+    }
+
     for (const c of this.coins) {
       if (!c.collected) {
         c.mesh.rotation.y += safeDt * 2.8;
@@ -695,18 +943,11 @@ export class CourseManager {
       }
     }
 
-    // Oscillate moving decks
-    for (const d of this.movingDecks) {
-      d.currentX = d.baseX + Math.sin(elapsedSec * d.freq + d.phase) * d.amp;
-      d.mesh.position.x = d.currentX;
-    }
-
-    // Animate Boss Core rings
     if (this.bossCoreRoot && this.bossCoreRoot.isEnabled()) {
-      this.bossCoreRoot.position.y = 3.6 + Math.sin(elapsedSec * 2.4) * 0.35;
+      this.bossCoreRoot.position.y = 3.8 + Math.sin(elapsedSec * 2.2) * 0.35;
       this.bossRings.forEach((r, idx) => {
-        r.rotation.y += safeDt * (1.2 + idx * 0.45);
-        r.rotation.x += safeDt * (idx % 2 === 0 ? 0.7 : -0.7);
+        r.rotation.y += safeDt * (1.1 + idx * 0.4);
+        r.rotation.x += safeDt * (idx % 2 === 0 ? 0.65 : -0.65);
       });
     }
 
@@ -714,7 +955,6 @@ export class CourseManager {
       this.finishPortalMesh.rotation.z += safeDt * 1.1;
     }
 
-    // Step pooled 3D particle bursts
     for (const p of this.particlePool) {
       if (p.life <= 0) continue;
       p.life -= safeDt;
@@ -722,10 +962,9 @@ export class CourseManager {
         p.mesh.isVisible = false;
         continue;
       }
-      p.vel.y -= 14 * safeDt;
+      p.vel.y -= 13 * safeDt;
       p.mesh.position.addInPlace(p.vel.scale(safeDt));
-      const scale = Math.max(0.1, p.life / p.maxLife);
-      p.mesh.scaling.setAll(scale);
+      p.mesh.scaling.setAll(Math.max(0.1, p.life / p.maxLife));
     }
   }
 
@@ -737,6 +976,7 @@ export class CourseManager {
     }
     this.particlePool = [];
     this.shadowGen.dispose();
+    this.accentPointLight.dispose();
     this.hemiLight.dispose();
     this.sunLight.dispose();
     this.courseRoot.dispose();

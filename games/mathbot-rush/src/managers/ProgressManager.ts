@@ -36,6 +36,7 @@ export function createDefaultSettings(): MathSettings {
     musicVolume: 0.35,
     graphicsQuality: 'high',
     showHintsInPractice: true,
+    answerTimerOverrideSec: 0,
   };
 }
 
@@ -154,12 +155,14 @@ export class ProgressManager {
     score: number;
     correctCount: number;
     wrongCount: number;
+    unansweredCount?: number;
     bestCombo: number;
     elapsedSec: number;
     coinsCollected: number;
     reason?: string;
   }): RunSummary {
-    const total = input.correctCount + input.wrongCount;
+    const unansweredCount = input.unansweredCount ?? 0;
+    const total = input.correctCount + input.wrongCount + unansweredCount;
     const accuracyPct = total > 0 ? Math.round((input.correctCount / total) * 100) : 100;
     const starsEarned = input.mode === 'adventure'
       ? this.calculateStars(input.level, input.score, accuracyPct, input.won)
@@ -214,6 +217,7 @@ export class ProgressManager {
       score: input.score,
       correctCount: input.correctCount,
       wrongCount: input.wrongCount,
+      unansweredCount,
       accuracyPct,
       bestCombo: input.bestCombo,
       elapsedSec: Number(input.elapsedSec.toFixed(1)),

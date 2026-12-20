@@ -1,4 +1,35 @@
-import type { DifficultyTier, MathQuestion, MathTopic } from '../types.js';
+import type { DifficultyLabel, DifficultyTier, MathQuestion, MathTopic } from '../types.js';
+
+export function getDifficultyLabel(tier: DifficultyTier): DifficultyLabel {
+  switch (tier) {
+    case 1:
+      return 'Beginner';
+    case 2:
+      return 'Easy';
+    case 3:
+      return 'Intermediate';
+    case 4:
+    case 5:
+      return 'Advanced';
+    case 6:
+    default:
+      return 'Expert';
+  }
+}
+
+export const TOPIC_CHALLENGE_LABELS: Record<MathTopic, string> = {
+  addition: 'Solve the Equation',
+  subtraction: 'Solve the Equation',
+  multiplication: 'Solve the Product',
+  division: 'Split & Divide',
+  tables: 'Times Table Mastery',
+  fractions: 'Choose the Correct Fraction',
+  percentages: 'Percentage Problem',
+  squares_roots: 'Powers & Roots',
+  algebra: 'Find the Missing Number',
+  patterns: 'Complete the Sequence',
+  mixed: 'Multi-Step Calculation',
+};
 
 export const ALL_MATH_TOPICS: Array<{ id: MathTopic; label: string; symbol: string }> = [
   { id: 'addition', label: 'Addition', symbol: '+' },
@@ -152,6 +183,7 @@ export class MathGenerator {
     let prompt = '';
     let answer = '';
     let explanation = '';
+    let challengeType = TOPIC_CHALLENGE_LABELS[topic];
     let rawDistractors: string[] = [];
 
     switch (topic) {
@@ -252,6 +284,7 @@ export class MathGenerator {
           const mult = this.randInt(2, diff <= 2 ? 6 : 12);
           const whole = d * mult;
           const ans = n * mult;
+          challengeType = 'Fraction of Quantity';
           prompt = `${n}/${d} of ${whole} = ?`;
           answer = String(ans);
           rawDistractors = this.buildNumericDistractors(ans, [mult, -mult, 2, -2, whole - ans]);
@@ -284,6 +317,7 @@ export class MathGenerator {
           ];
           const [sn, sd] = this.pickOne(simps);
           const k = this.randInt(2, 5);
+          challengeType = 'Simplify the Fraction';
           prompt = `Simplify ${sn * k}/${sd * k}`;
           answer = `${sn}/${sd}`;
           rawDistractors = [`${sn + 1}/${sd + 1}`, `${sn}/${sd + 1}`, `${Math.max(1, sn - 1)}/${sd}`];
@@ -388,6 +422,7 @@ export class MathGenerator {
           explanation = `Multiply each term by ${ratio}: ${seq[3]} × ${ratio} = ${ans}.`;
         } else {
           // Growing step (+2, +4, +6, +8) or squares
+          challengeType = 'Identify the Pattern';
           const base = this.randInt(1, 6);
           const d0 = this.randInt(2, 4);
           const s1 = base;
@@ -444,7 +479,9 @@ export class MathGenerator {
       id,
       key: `${topic}:${prompt}`,
       topic,
+      challengeType: opts?.isBoss ? 'Boss Core Trial' : opts?.isBonus ? 'Bonus Crystal Challenge' : challengeType,
       difficulty: diff,
+      difficultyLabel: getDifficultyLabel(diff),
       prompt,
       answer,
       choices,

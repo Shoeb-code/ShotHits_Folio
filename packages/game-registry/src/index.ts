@@ -235,11 +235,11 @@ export const CORE_GAME_REGISTRY: GameRegistryEntry[] = [
     id: 'game-mathbot-rush-3d',
     title: 'MathBot Rush 3D',
     slug: 'mathbot-rush-3d',
-    shortDescription: '30-level futuristic 3D mental math runner with portals, boss cores & 4 modes.',
+    shortDescription: '30-level 3D mental math adventure across 6 science worlds with 10s+ per challenge.',
     description:
-      'Control MathBot across 6 themed 3D worlds and 30 stages! Solve rapid mental math equations across 3-lane glowing portals, unlock bonus shortcut rails, shatter mathematical Boss Cores, or practice 11 topics with step-by-step explanations.',
+      'Explore 6 distinct 3D mathematical worlds across 30 stages! Step into holographic arenas with 10–25s per calculation, activate 3D crystal answer portals, shatter multi-equation Boss Sanctums, or practice 11 topics with step-by-step explanations.',
     instructions:
-      'Switch lanes with A/D or Left/Right Arrows, press 1/2/3 or click portals to lock answers, and jump over energy barriers with Space or W.',
+      'Click any 3D answer portal or press 1/2/3 to lock your answer before the ring timer expires. Use A/D and Space while exploring skybridges between arenas.',
     thumbnail: '/thumbnails/mathbot-rush-3d.svg',
     bannerImage: '/thumbnails/mathbot-rush-3d.svg',
     engine: 'babylonjs',
@@ -251,10 +251,10 @@ export const CORE_GAME_REGISTRY: GameRegistryEntry[] = [
     },
     assetLocation: '/games/mathbot-rush-3d',
     controls: [
-      { action: 'Switch Lane', keys: ['A', 'D'], touchLabel: 'LEFT / RIGHT' },
-      { action: 'Select Portal', keys: ['1', '2', '3'], touchLabel: 'TAP PORTAL' },
+      { action: 'Select 3D Portal', keys: ['Click', '1', '2', '3'], touchLabel: 'TAP PORTAL' },
+      { action: 'Steer Skybridge', keys: ['A', 'D'], touchLabel: 'LEFT / RIGHT' },
       { action: 'Jump Barrier', keys: ['Space', 'W'], touchLabel: 'JUMP' },
-      { action: 'Pause / Settings', keys: ['P', 'Esc'], touchLabel: 'PAUSE' },
+      { action: 'Pause / Timer', keys: ['P', 'Esc'], touchLabel: 'PAUSE' },
     ],
     categories: ['puzzle', 'arcade', 'adventure', '3d-games', 'casual-games'],
     primaryCategory: 'puzzle',

@@ -20,10 +20,10 @@ const WORLD_HIGHLIGHTS = [
 ];
 
 const MODE_HIGHLIGHTS = [
-  { title: 'Adventure Mode', badge: '6 Worlds · 30 Levels', desc: 'Unlock worlds, pass checkpoints, unlock bonus shortcut rails & shatter Boss Cores.' },
-  { title: 'Quick Math 60s', badge: 'Arcade Sprint', desc: 'Answer as many rapid equations as possible within 60 seconds with streak multipliers.' },
-  { title: 'Time Attack', badge: 'Escalating Speed', desc: 'Gain +2.5s per right answer while speed and question difficulty climb continuously.' },
-  { title: 'Practice Mode', badge: '11 Topics · No Timer', desc: 'Pick any topic—from times tables to algebra—with step-by-step explanations.' },
+  { title: 'Adventure Mode', badge: '6 Worlds · 30 Levels', desc: 'Explore 3D islands, solve holographic equations (12–25s each) & shatter Boss Sanctums.' },
+  { title: 'Quick Math 60s', badge: 'Arcade Challenge', desc: 'Solve clear equations with >=10s per calculation & earn streak multipliers.' },
+  { title: 'Time Attack', badge: 'Combo Boost', desc: 'Gain +3.0s bonus time per correct portal while mathematical challenge tiers climb.' },
+  { title: 'Practice Mode', badge: '11 Topics · No Timer', desc: 'Learn at your own pace with full step-by-step explanations after misses.' },
 ];
 
 export function MathBotRushExperience({

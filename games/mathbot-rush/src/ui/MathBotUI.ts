@@ -32,20 +32,29 @@ export class MathBotUI {
   private showSettingsModal = false;
   private skinStatusMsg = '';
 
-  // Cached HUD DOM elements for smooth 60fps updates without full innerHTML thrashing
-  private hudScoreEl: HTMLElement | null = null;
-  private hudComboEl: HTMLElement | null = null;
-  private hudCoinsEl: HTMLElement | null = null;
-  private hudTimerEl: HTMLElement | null = null;
-  private hudEnergyFill: HTMLElement | null = null;
-  private hudProgressFill: HTMLElement | null = null;
-  private hudPromptEl: HTMLElement | null = null;
-  private hudBossEl: HTMLElement | null = null;
-  private hudChoiceBtns: HTMLButtonElement[] = [];
-  private hudExplainEl: HTMLElement | null = null;
-  private hudBannerEl: HTMLElement | null = null;
-  private lastQuestionId = '';
-  private lastLane = -1;
+  // Cached DOM references for lightweight 60fps HUD updates
+  private ringCircleEl: SVGCircleElement | null = null;
+  private ringTextEl: HTMLElement | null = null;
+  private qProgressEl: HTMLElement | null = null;
+  private accuracyEl: HTMLElement | null = null;
+  private scoreEl: HTMLElement | null = null;
+  private coinsEl: HTMLElement | null = null;
+  private xpEl: HTMLElement | null = null;
+  private comboEl: HTMLElement | null = null;
+  private modeTimerEl: HTMLElement | null = null;
+  private diffBadgeEl: HTMLElement | null = null;
+  private bossPillEl: HTMLElement | null = null;
+  private hintTextEl: HTMLElement | null = null;
+  private explainCardEl: HTMLElement | null = null;
+  private feedbackBadgeEl: HTMLElement | null = null;
+  private rewardFloatEl: HTMLElement | null = null;
+  private quickChoiceWrapEl: HTMLElement | null = null;
+  private exploreCtrlWrapEl: HTMLElement | null = null;
+  private choiceBtns: HTMLButtonElement[] = [];
+
+  private lastQuestionKey = '';
+  private lastPhase = '';
+  private lastRewardId = -1;
 
   constructor(private container: HTMLElement, private cb: MathBotUICallbacks) {
     this.root = document.createElement('div');
@@ -60,19 +69,27 @@ export class MathBotUI {
   }
 
   private clearHudRefs(): void {
-    this.hudScoreEl = null;
-    this.hudComboEl = null;
-    this.hudCoinsEl = null;
-    this.hudTimerEl = null;
-    this.hudEnergyFill = null;
-    this.hudProgressFill = null;
-    this.hudPromptEl = null;
-    this.hudBossEl = null;
-    this.hudChoiceBtns = [];
-    this.hudExplainEl = null;
-    this.hudBannerEl = null;
-    this.lastQuestionId = '';
-    this.lastLane = -1;
+    this.ringCircleEl = null;
+    this.ringTextEl = null;
+    this.qProgressEl = null;
+    this.accuracyEl = null;
+    this.scoreEl = null;
+    this.coinsEl = null;
+    this.xpEl = null;
+    this.comboEl = null;
+    this.modeTimerEl = null;
+    this.diffBadgeEl = null;
+    this.bossPillEl = null;
+    this.hintTextEl = null;
+    this.explainCardEl = null;
+    this.feedbackBadgeEl = null;
+    this.rewardFloatEl = null;
+    this.quickChoiceWrapEl = null;
+    this.exploreCtrlWrapEl = null;
+    this.choiceBtns = [];
+    this.lastQuestionKey = '';
+    this.lastPhase = '';
+    this.lastRewardId = -1;
   }
 
   public renderHub(progress: PlayerProgressState, settings: MathSettings): void {
@@ -95,46 +112,45 @@ export class MathBotUI {
     const worldLevels = getLevelsByWorld(activeWorld.id);
 
     this.root.innerHTML = `
-      <div style="position:absolute;inset:0;background:radial-gradient(circle at 20% 10%, rgba(14,165,233,0.18), rgba(6,11,25,0.92) 60%);backdrop-filter:blur(8px);display:flex;flex-direction:column;padding:16px 20px;overflow-y:auto;gap:14px;">
-        <!-- Top Header -->
+      <div style="position:absolute;inset:0;background:radial-gradient(circle at 18% 12%, rgba(34,211,238,0.16), rgba(5,10,24,0.92) 62%);backdrop-filter:blur(10px);display:flex;flex-direction:column;padding:16px 20px;overflow-y:auto;gap:14px;">
+        <!-- Header -->
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
           <div>
-            <div style="font-size:11px;font-weight:800;letter-spacing:0.18em;color:#22D3EE;text-transform:uppercase;">3D Mental Math Adventure</div>
+            <div style="font-size:11px;font-weight:800;letter-spacing:0.2em;color:#38BDF8;text-transform:uppercase;">3D Science &amp; Mental Math Adventure</div>
             <div style="font-size:24px;font-weight:900;letter-spacing:-0.02em;color:#FFFFFF;">MATHBOT RUSH 3D</div>
           </div>
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
             <span style="padding:6px 12px;border-radius:999px;background:rgba(251,191,36,0.14);border:1px solid rgba(251,191,36,0.4);font-size:12px;font-weight:800;color:#FDE047;">COINS: ${progress.coins}</span>
             <span style="padding:6px 12px;border-radius:999px;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.4);font-size:12px;font-weight:800;color:#7DD3FC;">XP: ${progress.xp}</span>
-            <span style="padding:6px 12px;border-radius:999px;background:rgba(168,85,247,0.14);border:1px solid rgba(168,85,247,0.4);font-size:12px;font-weight:800;color:#E9D5FF;">BEST COMBO: ${progress.bestCombo}x</span>
-            <button data-action="skins" style="padding:7px 12px;border-radius:10px;border:1px solid rgba(34,211,238,0.45);background:rgba(15,23,42,0.85);color:#67E8F9;font-size:12px;font-weight:800;cursor:pointer;">Robot Skins</button>
-            <button data-action="settings" style="padding:7px 12px;border-radius:10px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.85);color:#E2E8F0;font-size:12px;font-weight:800;cursor:pointer;">Settings</button>
+            <button data-action="skins" style="padding:7px 12px;border-radius:10px;border:1px solid rgba(168,85,247,0.45);background:rgba(15,23,42,0.85);color:#E9D5FF;font-size:12px;font-weight:800;cursor:pointer;">Robot Skins</button>
+            <button data-action="settings" style="padding:7px 12px;border-radius:10px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.85);color:#E2E8F0;font-size:12px;font-weight:800;cursor:pointer;">Timer &amp; Settings</button>
           </div>
         </div>
 
-        <!-- Quick Modes Row -->
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;">
-          <button data-mode="quick_math" style="text-align:left;padding:12px 14px;border-radius:14px;border:1px solid rgba(34,211,238,0.35);background:rgba(8,22,44,0.85);color:#FFF;cursor:pointer;">
-            <div style="font-size:10px;font-weight:800;color:#22D3EE;letter-spacing:0.12em;">60 SEC ARCADE</div>
+        <!-- Gameplay Modes -->
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
+          <button data-mode="quick_math" style="text-align:left;padding:12px 14px;border-radius:14px;border:1px solid rgba(34,211,238,0.35);background:rgba(7,18,40,0.85);color:#FFF;cursor:pointer;">
+            <div style="font-size:10px;font-weight:800;color:#22D3EE;letter-spacing:0.12em;">60 SEC CHALLENGE</div>
             <div style="font-size:15px;font-weight:900;margin-top:2px;">Quick Math</div>
-            <div style="font-size:11px;color:#94A3B8;margin-top:3px;">Solve as many as you can in 60s &bull; Best: ${progress.bestQuickMathScore}</div>
+            <div style="font-size:11px;color:#94A3B8;margin-top:3px;">10s+ per equation &bull; Best: ${progress.bestQuickMathScore}</div>
           </button>
 
-          <button data-mode="time_attack" style="text-align:left;padding:12px 14px;border-radius:14px;border:1px solid rgba(249,115,22,0.4);background:rgba(36,15,12,0.82);color:#FFF;cursor:pointer;">
-            <div style="font-size:10px;font-weight:800;color:#FB923C;letter-spacing:0.12em;">ESCALATING SPEED</div>
+          <button data-mode="time_attack" style="text-align:left;padding:12px 14px;border-radius:14px;border:1px solid rgba(249,115,22,0.42);background:rgba(30,14,14,0.84);color:#FFF;cursor:pointer;">
+            <div style="font-size:10px;font-weight:800;color:#FB923C;letter-spacing:0.12em;">STREAK MULTIPLIER</div>
             <div style="font-size:15px;font-weight:900;margin-top:2px;">Time Attack</div>
-            <div style="font-size:11px;color:#CBD5E1;margin-top:3px;">+2.5s per answer &bull; Best: ${progress.bestTimeAttackScore}</div>
+            <div style="font-size:11px;color:#CBD5E1;margin-top:3px;">+3s per correct &bull; Best: ${progress.bestTimeAttackScore}</div>
           </button>
 
-          <div style="padding:12px 14px;border-radius:14px;border:1px solid rgba(52,211,153,0.4);background:rgba(8,28,28,0.82);display:flex;flex-direction:column;gap:6px;">
+          <div style="padding:12px 14px;border-radius:14px;border:1px solid rgba(52,211,153,0.4);background:rgba(7,26,28,0.84);display:flex;flex-direction:column;gap:6px;">
             <div style="display:flex;align-items:center;justify-content:space-between;">
               <div>
                 <div style="font-size:10px;font-weight:800;color:#34D399;letter-spacing:0.12em;">NO TIMER &bull; EXPLANATIONS</div>
                 <div style="font-size:15px;font-weight:900;">Practice Mode</div>
               </div>
-              <button data-mode="practice" style="padding:6px 12px;border-radius:9px;border:none;background:#10B981;color:#022C22;font-size:12px;font-weight:900;cursor:pointer;">Practice</button>
+              <button data-mode="practice" style="padding:6px 12px;border-radius:9px;border:none;background:#10B981;color:#022C22;font-size:12px;font-weight:900;cursor:pointer;">Start</button>
             </div>
             <select data-topic-select="1" style="width:100%;padding:5px 8px;border-radius:8px;border:1px solid rgba(52,211,153,0.35);background:#07191B;color:#E2E8F0;font-size:12px;font-weight:700;">
-              <option value="all" ${this.selectedPracticeTopic === 'all' ? 'selected' : ''}>All Topics Mixed</option>
+              <option value="all" ${this.selectedPracticeTopic === 'all' ? 'selected' : ''}>All 11 Topics Mixed</option>
               ${ALL_MATH_TOPICS.map(
                 (t) => `<option value="${t.id}" ${this.selectedPracticeTopic === t.id ? 'selected' : ''}>${t.symbol} ${t.label}</option>`
               ).join('')}
@@ -142,7 +158,7 @@ export class MathBotUI {
           </div>
         </div>
 
-        <!-- World Tabs -->
+        <!-- World Selector -->
         <div style="display:flex;flex-wrap:wrap;gap:6px;">
           ${MATH_WORLDS.map((w) => {
             const selected = w.id === activeWorld.id;
@@ -154,14 +170,14 @@ export class MathBotUI {
           }).join('')}
         </div>
 
-        <!-- Adventure World Levels -->
-        <div style="background:rgba(10,17,34,0.78);border:1px solid rgba(148,163,184,0.2);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;">
+        <!-- 30-Level World Matrix -->
+        <div style="background:rgba(8,14,30,0.82);border:1px solid rgba(148,163,184,0.22);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;">
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
             <div>
-              <div style="font-size:14px;font-weight:900;color:${activeWorld.accentHex};">World ${activeWorld.id}: ${activeWorld.name} (${activeWorld.difficultyLabel})</div>
+              <div style="font-size:14px;font-weight:900;color:${activeWorld.accentHex};">World ${activeWorld.id}: ${activeWorld.name} &middot; ${activeWorld.difficultyLabel}</div>
               <div style="font-size:12px;color:#94A3B8;">${activeWorld.subtitle}</div>
             </div>
-            <button data-level-start="${Math.min(progress.unlockedLevelId, MATH_LEVELS.length)}" style="padding:8px 16px;border-radius:10px;border:none;background:${activeWorld.accentHex};color:#04101D;font-size:12px;font-weight:900;cursor:pointer;">Continue Lv.${progress.unlockedLevelId}</button>
+            <button data-level-start="${Math.min(progress.unlockedLevelId, MATH_LEVELS.length)}" style="padding:8px 16px;border-radius:10px;border:none;background:${activeWorld.accentHex};color:#04101D;font-size:12px;font-weight:900;cursor:pointer;">Explore Lv.${progress.unlockedLevelId}</button>
           </div>
 
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
@@ -179,18 +195,18 @@ export class MathBotUI {
                   };display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
                     <div>
                       <div style="display:flex;justify-content:space-between;align-items:center;">
-                        <span style="font-size:11px;font-weight:900;color:${activeWorld.accentHex};">LV ${lvl.id}</span>
+                        <span style="font-size:11px;font-weight:900;color:${activeWorld.accentHex};">LV ${lvl.id} &bull; ${Math.max(10, settings.answerTimerOverrideSec || lvl.questionTimeSec)}s</span>
                         <span style="font-size:12px;color:#FBBF24;letter-spacing:1px;">${starStr}</span>
                       </div>
                       <div style="font-size:13px;font-weight:800;margin-top:3px;color:#F8FAFC;">${lvl.title}</div>
                       <div style="font-size:11px;color:#94A3B8;margin-top:2px;">${lvl.objectiveText}</div>
-                      ${lvl.bossQuestions > 0 ? `<span style="display:inline-block;margin-top:4px;padding:2px 6px;border-radius:6px;background:rgba(244,63,94,0.2);color:#FDA4AF;font-size:10px;font-weight:800;">BOSS CORE &bull; ${lvl.bossQuestions} EQ</span>` : ''}
+                      ${lvl.bossQuestions > 0 ? `<span style="display:inline-block;margin-top:4px;padding:2px 6px;border-radius:6px;background:rgba(244,63,94,0.22);color:#FDA4AF;font-size:10px;font-weight:800;">BOSS TRIAL &bull; ${lvl.bossQuestions} EQ</span>` : ''}
                     </div>
                     <button ${unlocked ? '' : 'disabled'} data-level-start="${lvl.id}" style="padding:7px 10px;border-radius:9px;border:none;background:${
                       unlocked ? activeWorld.accentHex : '#1E293B'
                     };color:${unlocked ? '#03121F' : '#64748B'};font-size:12px;font-weight:900;cursor:${
                       unlocked ? 'pointer' : 'not-allowed'
-                    };">${unlocked ? (rec?.completed ? 'Replay' : 'Play') : 'Locked'}</button>
+                    };">${unlocked ? (rec?.completed ? 'Replay' : 'Enter Arena') : 'Locked'}</button>
                   </div>
                 `;
               })
@@ -245,7 +261,7 @@ export class MathBotUI {
         <div style="width:min(760px,100%);background:#0B1326;border:1px solid rgba(34,211,238,0.35);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:14px;max-height:90%;overflow-y:auto;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <div>
-              <div style="font-size:11px;font-weight:800;color:#22D3EE;letter-spacing:0.14em;">ROBOT ARMORY</div>
+              <div style="font-size:11px;font-weight:800;color:#22D3EE;letter-spacing:0.14em;">COMPANION ARMORY</div>
               <div style="font-size:20px;font-weight:900;">Select MathBot Skin</div>
             </div>
             <div style="display:flex;align-items:center;gap:10px;">
@@ -290,37 +306,51 @@ export class MathBotUI {
   }
 
   private renderSettingsOverlay(progress: PlayerProgressState, settings: MathSettings, onClose: () => void): void {
+    const timerOpts: Array<{ v: 0 | 10 | 12 | 15 | 20 | 25; label: string }> = [
+      { v: 0, label: 'Auto by World (12s–25s)' },
+      { v: 10, label: '10 Seconds' },
+      { v: 12, label: '12 Seconds' },
+      { v: 15, label: '15 Seconds' },
+      { v: 20, label: '20 Seconds' },
+      { v: 25, label: '25 Seconds' },
+    ];
     this.root.innerHTML = `
       <div style="position:absolute;inset:0;background:rgba(5,9,20,0.9);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:20px;">
-        <div style="width:min(440px,100%);background:#0B1326;border:1px solid rgba(56,189,248,0.35);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:14px;">
+        <div style="width:min(460px,100%);background:#0B1326;border:1px solid rgba(56,189,248,0.35);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:14px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <div style="font-size:18px;font-weight:900;">Audio &amp; Game Settings</div>
+            <div style="font-size:18px;font-weight:900;">Calculation Timer &amp; Audio</div>
             <button data-close="1" style="padding:6px 12px;border-radius:9px;border:1px solid rgba(148,163,184,0.3);background:#1E293B;color:#FFF;font-size:12px;font-weight:800;cursor:pointer;">Done</button>
           </div>
+          <label style="display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:700;">
+            <span>Calculation Window Per Question (Min 10s Guaranteed)</span>
+            <select data-timer-opt="1" style="padding:8px 10px;border-radius:10px;border:1px solid rgba(56,189,248,0.35);background:#0F172A;color:#F8FAFC;font-size:13px;font-weight:700;">
+              ${timerOpts.map((o) => `<option value="${o.v}" ${settings.answerTimerOverrideSec === o.v ? 'selected' : ''}>${o.label}</option>`).join('')}
+            </select>
+          </label>
           <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;">
             <span>Sound Effects</span>
             <input type="checkbox" data-set="sfxEnabled" ${settings.sfxEnabled ? 'checked' : ''} />
           </label>
           <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;">
-            <span>Background Synth Music</span>
+            <span>Ambient Science Synth Music</span>
             <input type="checkbox" data-set="musicEnabled" ${settings.musicEnabled ? 'checked' : ''} />
           </label>
           <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;">
             <span>SFX Volume (${Math.round(settings.sfxVolume * 100)}%)</span>
             <input type="range" min="0" max="1" step="0.05" value="${settings.sfxVolume}" data-range="sfxVolume" />
           </label>
-          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;">
-            <span>Music Volume (${Math.round(settings.musicVolume * 100)}%)</span>
-            <input type="range" min="0" max="1" step="0.05" value="${settings.musicVolume}" data-range="musicVolume" />
-          </label>
           <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;">
-            <span>Practice Explanations</span>
+            <span>Show Solution Explanations</span>
             <input type="checkbox" data-set="showHintsInPractice" ${settings.showHintsInPractice ? 'checked' : ''} />
           </label>
         </div>
       </div>
     `;
     this.root.querySelector('[data-close]')?.addEventListener('click', onClose);
+    this.root.querySelector('[data-timer-opt]')?.addEventListener('change', (e) => {
+      const val = Number((e.target as HTMLSelectElement).value) as MathSettings['answerTimerOverrideSec'];
+      this.cb.onUpdateSettings({ answerTimerOverrideSec: val });
+    });
     this.root.querySelectorAll('[data-set]').forEach((el) => {
       el.addEventListener('change', () => {
         const key = (el as HTMLElement).dataset.set as keyof MathSettings;
@@ -338,92 +368,113 @@ export class MathBotUI {
   public mountHud(snap: HudSnapshot): void {
     this.clearHudRefs();
     this.root.style.pointerEvents = 'none';
-    const modeLabel =
-      snap.mode === 'quick_math'
-        ? 'QUICK MATH 60s'
-        : snap.mode === 'time_attack'
-          ? 'TIME ATTACK'
-          : snap.mode === 'practice'
-            ? 'PRACTICE'
-            : `LV ${snap.levelId} · ${snap.worldName.toUpperCase()}`;
+    const circ = 2 * Math.PI * 22;
 
     this.root.innerHTML = `
-      <div style="position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:12px 14px;">
-        <!-- Top Bar -->
-        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
-          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-            <div style="padding:7px 12px;border-radius:12px;background:rgba(7,12,26,0.78);backdrop-filter:blur(8px);border:1px solid ${snap.worldAccent}55;">
-              <div style="font-size:10px;font-weight:900;color:${snap.worldAccent};letter-spacing:0.12em;">${modeLabel}</div>
-              <div style="font-size:13px;font-weight:800;">${snap.levelTitle}</div>
+      <div style="position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:12px 16px;">
+        <!-- TOP ROW: World/Objective (Left) · Circular Timer & Progress (Center) · Coins/XP/Pause (Right) -->
+        <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:start;gap:10px;">
+          <!-- Top-Left -->
+          <div style="justify-self:start;padding:8px 13px;border-radius:14px;background:rgba(6,12,28,0.78);backdrop-filter:blur(10px);border:1px solid ${snap.worldAccent}44;max-width:260px;">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span style="font-size:10px;font-weight:900;color:${snap.worldAccent};letter-spacing:0.14em;text-transform:uppercase;">${snap.worldName}</span>
+              <span style="font-size:10px;font-weight:800;color:#94A3B8;">&bull; LV ${snap.levelId}</span>
             </div>
-            <div style="padding:7px 12px;border-radius:12px;background:rgba(7,12,26,0.78);border:1px solid rgba(148,163,184,0.22);font-size:12px;font-weight:800;">
-              SCORE <span data-hud="score" style="color:#38BDF8;font-size:14px;margin-left:4px;">0</span>
+            <div style="font-size:13px;font-weight:800;color:#FFFFFF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${snap.levelTitle}</div>
+            <div style="font-size:10px;color:#94A3B8;margin-top:1px;">${snap.objectiveText}</div>
+          </div>
+
+          <!-- Top-Center: Question Progress · Circular Timer · Accuracy -->
+          <div style="justify-self:center;display:flex;align-items:center;gap:12px;padding:7px 16px;border-radius:18px;background:rgba(6,12,28,0.82);backdrop-filter:blur(12px);border:1px solid rgba(56,189,248,0.35);box-shadow:0 8px 28px rgba(0,0,0,0.35);">
+            <div style="position:relative;width:54px;height:54px;display:flex;align-items:center;justify-content:center;">
+              <svg width="54" height="54" viewBox="0 0 54 54" style="transform:rotate(-90deg);">
+                <circle cx="27" cy="27" r="22" stroke="rgba(148,163,184,0.22)" stroke-width="4.5" fill="none"/>
+                <circle data-hud="ring" cx="27" cy="27" r="22" stroke="#22D3EE" stroke-width="4.5" stroke-linecap="round" fill="none" stroke-dasharray="${circ}" stroke-dashoffset="0" style="transition:stroke-dashoffset 0.12s linear,stroke 0.2s;"/>
+              </svg>
+              <span data-hud="ring-text" style="position:absolute;font-size:14px;font-weight:900;color:#F8FAFC;">${snap.questionTimeLimitSec}s</span>
             </div>
-            <div data-hud="combo" style="padding:7px 12px;border-radius:12px;background:rgba(168,85,247,0.2);border:1px solid rgba(192,132,252,0.45);font-size:12px;font-weight:900;color:#E9D5FF;">
-              x1 COMBO
+
+            <div style="display:flex;flex-direction:column;gap:2px;">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span data-hud="qprog" style="font-size:13px;font-weight:900;color:#FFFFFF;">${snap.questionIndex}/${snap.questionTotal}</span>
+                <span data-hud="diff" style="padding:2px 7px;border-radius:999px;background:rgba(168,85,247,0.22);border:1px solid rgba(192,132,252,0.4);font-size:10px;font-weight:800;color:#E9D5FF;">${snap.difficultyLabel}</span>
+                <span data-hud="boss" style="display:none;padding:2px 7px;border-radius:999px;background:rgba(244,63,94,0.24);border:1px solid rgba(251,113,133,0.5);font-size:10px;font-weight:900;color:#FDA4AF;"></span>
+              </div>
+              <div style="display:flex;align-items:center;gap:10px;font-size:11px;font-weight:700;color:#94A3B8;">
+                <span>ACC <strong data-hud="acc" style="color:#34D399;">100%</strong></span>
+                <span>SCORE <strong data-hud="score" style="color:#38BDF8;">0</strong></span>
+                <span data-hud="combo" style="color:#FBBF24;">x1</span>
+              </div>
             </div>
-            <div style="padding:7px 12px;border-radius:12px;background:rgba(251,191,36,0.16);border:1px solid rgba(251,191,36,0.4);font-size:12px;font-weight:900;color:#FDE047;">
-              COINS <span data-hud="coins">0</span>
-            </div>
-            <div data-hud="timer" style="display:${snap.timeRemainingSec !== null ? 'block' : 'none'};padding:7px 12px;border-radius:12px;background:rgba(249,115,22,0.2);border:1px solid rgba(251,146,60,0.5);font-size:13px;font-weight:900;color:#FDBA74;">
-              ${snap.timeRemainingSec ?? 60}s
+
+            <div data-hud="mode-timer" style="display:${snap.modeTimerRemainingSec !== null ? 'block' : 'none'};padding:5px 9px;border-radius:10px;background:rgba(249,115,22,0.22);border:1px solid rgba(251,146,60,0.45);font-size:12px;font-weight:900;color:#FDBA74;">
+              ${snap.modeTimerRemainingSec ?? 60}s
             </div>
           </div>
 
-          <div style="display:flex;align-items:center;gap:8px;pointer-events:auto;">
-            <div style="width:130px;padding:6px 10px;border-radius:12px;background:rgba(7,12,26,0.78);border:1px solid rgba(148,163,184,0.2);">
-              <div style="display:flex;justify-content:space-between;font-size:9px;font-weight:800;color:#94A3B8;margin-bottom:3px;"><span>ENERGY</span><span>PROGRESS</span></div>
-              <div style="height:6px;border-radius:999px;background:#1E293B;overflow:hidden;margin-bottom:3px;"><div data-hud="energy" style="width:100%;height:100%;background:#10B981;transition:width 0.15s;"></div></div>
-              <div style="height:4px;border-radius:999px;background:#1E293B;overflow:hidden;"><div data-hud="progress" style="width:0%;height:100%;background:#22D3EE;transition:width 0.15s;"></div></div>
+          <!-- Top-Right: Coins · XP · Pause -->
+          <div style="justify-self:end;display:flex;align-items:center;gap:7px;pointer-events:auto;">
+            <div style="padding:7px 11px;border-radius:12px;background:rgba(6,12,28,0.78);border:1px solid rgba(251,191,36,0.38);font-size:12px;font-weight:900;color:#FDE047;">
+              +<span data-hud="coins">0</span> C
             </div>
-            <button data-hud-pause="1" style="padding:8px 12px;border-radius:10px;border:1px solid rgba(148,163,184,0.3);background:rgba(7,12,26,0.84);color:#FFF;font-size:12px;font-weight:800;cursor:pointer;">Pause</button>
+            <div style="padding:7px 11px;border-radius:12px;background:rgba(6,12,28,0.78);border:1px solid rgba(56,189,248,0.38);font-size:12px;font-weight:900;color:#7DD3FC;">
+              <span data-hud="xp">${snap.xp}</span> XP
+            </div>
+            <button data-hud-pause="1" style="padding:8px 12px;border-radius:11px;border:1px solid rgba(148,163,184,0.32);background:rgba(6,12,28,0.86);color:#FFF;font-size:12px;font-weight:800;cursor:pointer;">Pause</button>
           </div>
         </div>
 
-        <!-- Feedback Banner & Practice Explanation -->
-        <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
-          <div data-hud="banner" style="display:none;padding:6px 14px;border-radius:999px;font-size:13px;font-weight:900;letter-spacing:0.04em;"></div>
-          <div data-hud="explain" style="display:none;max-width:520px;padding:10px 14px;border-radius:12px;background:rgba(7,24,27,0.92);border:1px solid rgba(52,211,153,0.5);color:#A7F3D0;font-size:12px;font-weight:700;text-align:center;"></div>
+        <!-- Floating Feedback / Explanations / Reward Popups (Never blocks 3D robot or portals) -->
+        <div style="display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;">
+          <div data-hud="reward" style="display:none;padding:6px 14px;border-radius:999px;background:rgba(16,185,129,0.22);border:1px solid rgba(52,211,153,0.55);color:#6EE7B7;font-size:13px;font-weight:900;box-shadow:0 6px 20px rgba(16,185,129,0.25);"></div>
+          <div data-hud="feedback" style="display:none;padding:7px 16px;border-radius:999px;font-size:13px;font-weight:900;letter-spacing:0.04em;"></div>
+          <div data-hud="explain" style="display:none;max-width:540px;padding:10px 16px;border-radius:14px;background:rgba(6,22,28,0.92);border:1px solid rgba(34,211,238,0.5);color:#CCFBF1;font-size:12px;font-weight:700;text-align:center;"></div>
         </div>
 
-        <!-- Bottom Non-Blocking Answer Dock & Lane Controls -->
-        <div style="display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:auto;">
-          <div style="width:min(560px,100%);background:rgba(6,11,24,0.86);backdrop-filter:blur(10px);border:1px solid rgba(34,211,238,0.4);border-radius:16px;padding:10px 14px;display:flex;flex-direction:column;gap:8px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-              <div data-hud="prompt" style="font-size:20px;font-weight:900;color:#FFFFFF;letter-spacing:0.01em;">Get Ready...</div>
-              <div data-hud="boss" style="display:none;padding:3px 9px;border-radius:999px;background:rgba(244,63,94,0.22);border:1px solid rgba(251,113,133,0.5);font-size:11px;font-weight:900;color:#FDA4AF;"></div>
-            </div>
-            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
-              ${[0, 1, 2]
-                .map(
-                  (i) =>
-                    `<button data-choice="${i}" style="padding:10px 8px;border-radius:12px;border:2px solid rgba(56,189,248,0.4);background:rgba(15,23,42,0.92);color:#F8FAFC;font-size:18px;font-weight:900;cursor:pointer;transition:transform 0.08s,border-color 0.12s;">—</button>`
-                )
-                .join('')}
-            </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-              <button data-steer="-1" style="padding:6px 14px;border-radius:9px;border:1px solid rgba(148,163,184,0.3);background:#0F172A;color:#E2E8F0;font-size:12px;font-weight:900;cursor:pointer;">◀ Left (A)</button>
-              <button data-jump="1" style="padding:6px 18px;border-radius:9px;border:1px solid rgba(34,211,238,0.45);background:rgba(8,51,68,0.85);color:#67E8F9;font-size:12px;font-weight:900;cursor:pointer;">JUMP (Space)</button>
-              <button data-steer="1" style="padding:6px 14px;border-radius:9px;border:1px solid rgba(148,163,184,0.3);background:#0F172A;color:#E2E8F0;font-size:12px;font-weight:900;cursor:pointer;">Right (D) ▶</button>
-            </div>
+        <!-- Bottom Slim Contextual Instruction + Accessibility Portals -->
+        <div style="display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:auto;">
+          <div data-hud="choices" style="display:none;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;">
+            ${[0, 1, 2]
+              .map(
+                (i) =>
+                  `<button data-choice="${i}" style="min-width:118px;padding:9px 16px;border-radius:999px;border:1.5px solid rgba(56,189,248,0.45);background:rgba(7,14,32,0.84);backdrop-filter:blur(8px);color:#FFFFFF;font-size:16px;font-weight:900;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,0.35);">—</button>`
+              )
+              .join('')}
+          </div>
+
+          <div data-hud="explore-ctrls" style="display:flex;align-items:center;gap:8px;">
+            <button data-steer="-1" style="padding:6px 13px;border-radius:999px;border:1px solid rgba(148,163,184,0.28);background:rgba(7,14,32,0.78);color:#CBD5E1;font-size:11px;font-weight:800;cursor:pointer;">◀ A</button>
+            <button data-jump="1" style="padding:6px 15px;border-radius:999px;border:1px solid rgba(34,211,238,0.4);background:rgba(8,47,73,0.82);color:#67E8F9;font-size:11px;font-weight:900;cursor:pointer;">JUMP (Space)</button>
+            <button data-steer="1" style="padding:6px 13px;border-radius:999px;border:1px solid rgba(148,163,184,0.28);background:rgba(7,14,32,0.78);color:#CBD5E1;font-size:11px;font-weight:800;cursor:pointer;">D ▶</button>
+          </div>
+
+          <div data-hud="hint" style="font-size:11px;font-weight:700;color:#94A3B8;background:rgba(5,10,22,0.68);padding:4px 12px;border-radius:999px;">
+            Exploring mathematical sanctuary...
           </div>
         </div>
       </div>
     `;
 
-    this.hudScoreEl = this.root.querySelector('[data-hud="score"]');
-    this.hudComboEl = this.root.querySelector('[data-hud="combo"]');
-    this.hudCoinsEl = this.root.querySelector('[data-hud="coins"]');
-    this.hudTimerEl = this.root.querySelector('[data-hud="timer"]');
-    this.hudEnergyFill = this.root.querySelector('[data-hud="energy"]');
-    this.hudProgressFill = this.root.querySelector('[data-hud="progress"]');
-    this.hudPromptEl = this.root.querySelector('[data-hud="prompt"]');
-    this.hudBossEl = this.root.querySelector('[data-hud="boss"]');
-    this.hudExplainEl = this.root.querySelector('[data-hud="explain"]');
-    this.hudBannerEl = this.root.querySelector('[data-hud="banner"]');
-    this.hudChoiceBtns = Array.from(this.root.querySelectorAll('[data-choice]')) as HTMLButtonElement[];
+    this.ringCircleEl = this.root.querySelector('[data-hud="ring"]');
+    this.ringTextEl = this.root.querySelector('[data-hud="ring-text"]');
+    this.qProgressEl = this.root.querySelector('[data-hud="qprog"]');
+    this.diffBadgeEl = this.root.querySelector('[data-hud="diff"]');
+    this.bossPillEl = this.root.querySelector('[data-hud="boss"]');
+    this.accuracyEl = this.root.querySelector('[data-hud="acc"]');
+    this.scoreEl = this.root.querySelector('[data-hud="score"]');
+    this.coinsEl = this.root.querySelector('[data-hud="coins"]');
+    this.xpEl = this.root.querySelector('[data-hud="xp"]');
+    this.comboEl = this.root.querySelector('[data-hud="combo"]');
+    this.modeTimerEl = this.root.querySelector('[data-hud="mode-timer"]');
+    this.hintTextEl = this.root.querySelector('[data-hud="hint"]');
+    this.explainCardEl = this.root.querySelector('[data-hud="explain"]');
+    this.feedbackBadgeEl = this.root.querySelector('[data-hud="feedback"]');
+    this.rewardFloatEl = this.root.querySelector('[data-hud="reward"]');
+    this.quickChoiceWrapEl = this.root.querySelector('[data-hud="choices"]');
+    this.exploreCtrlWrapEl = this.root.querySelector('[data-hud="explore-ctrls"]');
+    this.choiceBtns = Array.from(this.root.querySelectorAll('[data-choice]')) as HTMLButtonElement[];
 
-    this.hudChoiceBtns.forEach((btn, idx) => {
+    this.choiceBtns.forEach((btn, idx) => {
       btn.addEventListener('click', () => this.cb.onChooseAnswer(idx as 0 | 1 | 2));
     });
     this.root.querySelector('[data-steer="-1"]')?.addEventListener('click', () => this.cb.onShiftLane(-1));
@@ -435,70 +486,121 @@ export class MathBotUI {
   }
 
   public updateHud(snap: HudSnapshot): void {
-    if (!this.hudScoreEl) return;
-    this.hudScoreEl.textContent = snap.score.toLocaleString();
-    if (this.hudComboEl) {
-      this.hudComboEl.textContent = snap.combo > 1 ? `x${snap.multiplier} COMBO (${snap.combo})` : 'x1 COMBO';
+    if (!this.scoreEl) return;
+
+    this.scoreEl.textContent = snap.score.toLocaleString();
+    if (this.coinsEl) this.coinsEl.textContent = String(snap.coins);
+    if (this.xpEl) this.xpEl.textContent = String(snap.xp);
+    if (this.accuracyEl) this.accuracyEl.textContent = `${snap.accuracyPct}%`;
+    if (this.comboEl) {
+      this.comboEl.textContent = snap.combo > 1 ? `x${snap.multiplier} (${snap.combo})` : 'x1';
     }
-    if (this.hudCoinsEl) this.hudCoinsEl.textContent = String(snap.coins);
-    if (this.hudTimerEl && snap.timeRemainingSec !== null) {
-      this.hudTimerEl.textContent = `${Math.ceil(snap.timeRemainingSec)}s`;
-    }
-    if (this.hudEnergyFill) {
-      this.hudEnergyFill.style.width = `${Math.max(0, Math.min(100, snap.energyPct))}%`;
-      this.hudEnergyFill.style.background = snap.energyPct < 30 ? '#F97316' : '#10B981';
-    }
-    if (this.hudProgressFill) {
-      this.hudProgressFill.style.width = `${Math.max(0, Math.min(100, snap.progressPct))}%`;
-    }
-    if (this.hudBossEl) {
+    if (this.qProgressEl) this.qProgressEl.textContent = `Q${snap.questionIndex}/${snap.questionTotal}`;
+    if (this.diffBadgeEl) this.diffBadgeEl.textContent = snap.question?.difficultyLabel ?? snap.difficultyLabel;
+
+    if (this.bossPillEl) {
       if (snap.bossStep) {
-        this.hudBossEl.style.display = 'inline-block';
-        this.hudBossEl.textContent = `BOSS CORE ${snap.bossStep.current}/${snap.bossStep.total}`;
+        this.bossPillEl.style.display = 'inline-block';
+        this.bossPillEl.textContent = `BOSS ${snap.bossStep.current}/${snap.bossStep.total}`;
       } else {
-        this.hudBossEl.style.display = 'none';
+        this.bossPillEl.style.display = 'none';
       }
     }
 
-    const qId = snap.question?.id ?? 'none';
-    if (qId !== this.lastQuestionId || snap.lane !== this.lastLane) {
-      this.lastQuestionId = qId;
-      this.lastLane = snap.lane;
-      if (this.hudPromptEl) {
-        this.hudPromptEl.textContent = snap.question
-          ? `${snap.question.isBonus ? 'BONUS: ' : ''}${snap.question.prompt}`
-          : 'Sprint to the Portal!';
+    if (this.modeTimerEl && snap.modeTimerRemainingSec !== null) {
+      this.modeTimerEl.textContent = `${Math.ceil(snap.modeTimerRemainingSec)}s`;
+    }
+
+    // Update Circular Countdown Ring
+    const circ = 2 * Math.PI * 22;
+    if (this.ringCircleEl && this.ringTextEl) {
+      if (snap.mode === 'practice') {
+        this.ringTextEl.textContent = '∞';
+        this.ringCircleEl.style.strokeDashoffset = '0';
+        this.ringCircleEl.style.stroke = '#34D399';
+      } else if (snap.phase === 'challenge') {
+        const limit = Math.max(10, snap.questionTimeLimitSec);
+        const rem = Math.max(0, snap.questionTimeRemainingSec);
+        const frac = Math.min(1, rem / limit);
+        this.ringCircleEl.style.strokeDashoffset = String(circ * (1 - frac));
+        this.ringCircleEl.style.stroke = rem <= 4 ? '#F97316' : rem <= 7 ? '#FBBF24' : '#22D3EE';
+        this.ringTextEl.textContent = `${Math.ceil(rem)}s`;
+      } else {
+        this.ringCircleEl.style.strokeDashoffset = '0';
+        this.ringCircleEl.style.stroke = '#38BDF8';
+        this.ringTextEl.textContent = 'GO';
       }
-      this.hudChoiceBtns.forEach((btn, idx) => {
-        const val = snap.question ? snap.question.choices[idx] : '—';
-        btn.innerHTML = `<span style="font-size:11px;color:#38BDF8;margin-right:6px;">[${idx + 1}]</span>${val}`;
-        const activeLane = snap.lane === idx;
-        btn.style.borderColor = activeLane ? '#22D3EE' : 'rgba(56,189,248,0.28)';
-        btn.style.background = activeLane ? 'rgba(8,51,68,0.92)' : 'rgba(15,23,42,0.92)';
+    }
+
+    // Phase-aware contextual controls (accessibility quick-select chips during Challenge vs Move/Jump while Exploring)
+    const showChoices = (snap.phase === 'challenge' || snap.phase === 'feedback') && Boolean(snap.question);
+    const key = snap.question?.id ?? 'none';
+    if (snap.phase !== this.lastPhase || key !== this.lastQuestionKey) {
+      this.lastPhase = snap.phase;
+      this.lastQuestionKey = key;
+
+      if (this.quickChoiceWrapEl) {
+        this.quickChoiceWrapEl.style.display = showChoices ? 'flex' : 'none';
+      }
+      if (this.exploreCtrlWrapEl) {
+        this.exploreCtrlWrapEl.style.display = snap.phase === 'exploring' ? 'flex' : 'none';
+      }
+      if (this.hintTextEl) {
+        this.hintTextEl.textContent =
+          snap.phase === 'challenge'
+            ? `${snap.question?.challengeType ?? 'Challenge'} — Click a 3D Portal directly or press [1] [2] [3]`
+            : snap.phase === 'portal_travel'
+              ? 'Portal Activated! Traveling to next chamber...'
+              : 'Collect coins across the energy bridge (A/D steer · Space jump)';
+      }
+      if (snap.question) {
+        this.choiceBtns.forEach((btn, idx) => {
+          btn.innerHTML = `<span style="font-size:11px;color:#38BDF8;margin-right:6px;">[${idx + 1}]</span>${snap.question!.choices[idx]}`;
+        });
+      }
+    }
+
+    if (showChoices) {
+      this.choiceBtns.forEach((btn, idx) => {
+        const hovered = snap.hoveredPortal === idx || snap.selectedPortal === idx;
+        btn.style.borderColor = hovered ? '#22D3EE' : 'rgba(56,189,248,0.4)';
+        btn.style.background = hovered ? 'rgba(8,51,68,0.92)' : 'rgba(7,14,32,0.84)';
       });
     }
 
-    if (this.hudBannerEl) {
-      if (snap.bannerText) {
-        this.hudBannerEl.style.display = 'block';
-        this.hudBannerEl.textContent = snap.bannerText;
-        this.hudBannerEl.style.background =
-          snap.bannerKind === 'bad'
-            ? 'rgba(239,68,68,0.88)'
-            : snap.bannerKind === 'bonus'
-              ? 'rgba(245,158,11,0.9)'
-              : 'rgba(16,185,129,0.88)';
+    if (this.feedbackBadgeEl) {
+      if (snap.feedbackBanner) {
+        this.feedbackBadgeEl.style.display = 'block';
+        this.feedbackBadgeEl.textContent = snap.feedbackBanner.text;
+        this.feedbackBadgeEl.style.background =
+          snap.feedbackBanner.kind === 'bad' || snap.feedbackBanner.kind === 'timeout'
+            ? 'rgba(239,68,68,0.9)'
+            : snap.feedbackBanner.kind === 'bonus'
+              ? 'rgba(245,158,11,0.92)'
+              : 'rgba(16,185,129,0.92)';
       } else {
-        this.hudBannerEl.style.display = 'none';
+        this.feedbackBadgeEl.style.display = 'none';
       }
     }
 
-    if (this.hudExplainEl) {
+    if (this.explainCardEl) {
       if (snap.explanationText) {
-        this.hudExplainEl.style.display = 'block';
-        this.hudExplainEl.textContent = snap.explanationText;
+        this.explainCardEl.style.display = 'block';
+        this.explainCardEl.textContent = snap.explanationText;
       } else {
-        this.hudExplainEl.style.display = 'none';
+        this.explainCardEl.style.display = 'none';
+      }
+    }
+
+    if (this.rewardFloatEl) {
+      if (snap.rewardPopup) {
+        if (snap.rewardPopup.id !== this.lastRewardId) {
+          this.lastRewardId = snap.rewardPopup.id;
+        }
+        this.rewardFloatEl.style.display = 'block';
+        this.rewardFloatEl.textContent = snap.rewardPopup.text;
+      } else {
+        this.rewardFloatEl.style.display = 'none';
       }
     }
   }
@@ -517,10 +619,11 @@ export class MathBotUI {
     this.root.innerHTML = `
       <div style="position:absolute;inset:0;background:rgba(4,9,20,0.84);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:20px;">
         <div style="width:min(360px,100%);background:#0B1326;border:1px solid rgba(34,211,238,0.4);border-radius:20px;padding:22px;display:flex;flex-direction:column;gap:10px;text-align:center;">
-          <div style="font-size:22px;font-weight:900;">Game Paused</div>
+          <div style="font-size:22px;font-weight:900;">Adventure Paused</div>
+          <div style="font-size:12px;color:#94A3B8;">Calculation countdown is paused cleanly.</div>
           <button data-act="resume" style="padding:11px;border-radius:11px;border:none;background:#22D3EE;color:#04101D;font-size:14px;font-weight:900;cursor:pointer;">Resume</button>
-          <button data-act="restart" style="padding:10px;border-radius:11px;border:1px solid rgba(148,163,184,0.3);background:#1E293B;color:#FFF;font-size:13px;font-weight:800;cursor:pointer;">Restart Run</button>
-          <button data-act="settings" style="padding:10px;border-radius:11px;border:1px solid rgba(148,163,184,0.3);background:#0F172A;color:#E2E8F0;font-size:13px;font-weight:800;cursor:pointer;">Audio &amp; Settings</button>
+          <button data-act="restart" style="padding:10px;border-radius:11px;border:1px solid rgba(148,163,184,0.3);background:#1E293B;color:#FFF;font-size:13px;font-weight:800;cursor:pointer;">Restart Level</button>
+          <button data-act="settings" style="padding:10px;border-radius:11px;border:1px solid rgba(148,163,184,0.3);background:#0F172A;color:#E2E8F0;font-size:13px;font-weight:800;cursor:pointer;">Timer &amp; Audio Settings</button>
           <button data-act="hub" style="padding:10px;border-radius:11px;border:1px solid rgba(244,63,94,0.35);background:transparent;color:#FDA4AF;font-size:13px;font-weight:800;cursor:pointer;">World Map &amp; Modes</button>
         </div>
       </div>
@@ -542,10 +645,10 @@ export class MathBotUI {
 
     this.root.innerHTML = `
       <div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 25%, rgba(34,211,238,0.22), rgba(4,8,18,0.92) 70%);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:18px;">
-        <div style="width:min(480px,100%);background:#0B1326;border:1px solid rgba(34,211,238,0.45);border-radius:22px;padding:22px;display:flex;flex-direction:column;gap:14px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,0.55);">
+        <div style="width:min(490px,100%);background:#0B1326;border:1px solid rgba(34,211,238,0.45);border-radius:22px;padding:22px;display:flex;flex-direction:column;gap:14px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,0.55);">
           <div>
             <div style="font-size:11px;font-weight:800;letter-spacing:0.16em;color:${summary.won ? '#34D399' : '#FB923C'};text-transform:uppercase;">
-              ${summary.won ? 'MISSION ACCOMPLISHED' : 'MISSION COMPLETE'}
+              ${summary.won ? 'SANCTUARY CLEARED' : 'SESSION COMPLETE'}
             </div>
             <div style="font-size:26px;font-weight:900;margin-top:2px;">${summary.level.title}</div>
             <div style="font-size:32px;color:#FBBF24;letter-spacing:4px;margin-top:4px;">${starsStr}</div>
@@ -567,10 +670,10 @@ export class MathBotUI {
             </div>
             <div style="padding:10px;border-radius:12px;background:#0F172A;border:1px solid rgba(148,163,184,0.18);">
               <div style="font-size:10px;color:#94A3B8;font-weight:800;">ANSWERS</div>
-              <div style="font-size:15px;font-weight:900;"><span style="color:#34D399;">${summary.correctCount}✓</span> / <span style="color:#FB923C;">${summary.wrongCount}✕</span></div>
+              <div style="font-size:14px;font-weight:900;"><span style="color:#34D399;">${summary.correctCount}✓</span> / <span style="color:#FB923C;">${summary.wrongCount}✕</span> / <span style="color:#94A3B8;">${summary.unansweredCount}⏱</span></div>
             </div>
             <div style="padding:10px;border-radius:12px;background:#0F172A;border:1px solid rgba(148,163,184,0.18);">
-              <div style="font-size:10px;color:#94A3B8;font-weight:800;">TIME</div>
+              <div style="font-size:10px;color:#94A3B8;font-weight:800;">TIME TAKEN</div>
               <div style="font-size:15px;font-weight:900;color:#E2E8F0;">${summary.elapsedSec}s</div>
             </div>
             <div style="padding:10px;border-radius:12px;background:#0F172A;border:1px solid rgba(148,163,184,0.18);">
@@ -580,7 +683,7 @@ export class MathBotUI {
           </div>
 
           <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;">
-            ${hasNext ? `<button data-res="next" style="flex:1;min-width:140px;padding:11px;border-radius:11px;border:none;background:#10B981;color:#022C22;font-size:13px;font-weight:900;cursor:pointer;">Next Level (${summary.level.id + 1})</button>` : ''}
+            ${hasNext ? `<button data-res="next" style="flex:1;min-width:140px;padding:11px;border-radius:11px;border:none;background:#10B981;color:#022C22;font-size:13px;font-weight:900;cursor:pointer;">Continue to Lv.${summary.level.id + 1}</button>` : ''}
             <button data-res="replay" style="flex:1;min-width:120px;padding:11px;border-radius:11px;border:none;background:#22D3EE;color:#04101D;font-size:13px;font-weight:900;cursor:pointer;">Play Again</button>
             <button data-res="hub" style="flex:1;min-width:120px;padding:11px;border-radius:11px;border:1px solid rgba(148,163,184,0.3);background:#1E293B;color:#FFF;font-size:13px;font-weight:800;cursor:pointer;">World Map</button>
           </div>

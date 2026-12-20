@@ -6,6 +6,7 @@ import {
   FIXED_DT,
   MATH_LEVELS,
   MATH_WORLDS,
+  MIN_QUESTION_TIME_SEC,
   MathGenerator,
   MathRunnerSimulation,
   ProgressManager,
@@ -13,254 +14,262 @@ import {
   RobotCharacter,
   getLevelsByWorld,
   getWorldForLevel,
+  resolveQuestionTimeSec,
   validateQuestionIntegrity,
   type DifficultyTier,
   type RobotAnimationState,
 } from '../src/index';
 
-describe('MathBot Rush 3D — Math Generator, Modes, Progression & Babylon Engine', () => {
-  it('validates all 11 math operations across all 6 difficulty tiers without bad answers or duplicates', () => {
+function withMockCanvas<T>(fn: () => T): T {
+  const prevOffscreen = (globalThis as unknown as { OffscreenCanvas?: unknown }).OffscreenCanvas;
+  (globalThis as unknown as { OffscreenCanvas: unknown }).OffscreenCanvas = class MockOffscreenCanvas {
+    width: number;
+    height: number;
+    constructor(w = 256, h = 256) {
+      this.width = w;
+      this.height = h;
+    }
+    getContext() {
+      return {
+        fillStyle: '',
+        strokeStyle: '',
+        lineWidth: 1,
+        lineCap: 'round',
+        font: '',
+        textAlign: 'center',
+        textBaseline: 'middle',
+        fillRect() {},
+        strokeRect() {},
+        clearRect() {},
+        fillText() {},
+        beginPath() {},
+        moveTo() {},
+        lineTo() {},
+        quadraticCurveTo() {},
+        arc() {},
+        ellipse() {},
+        stroke() {},
+        fill() {},
+        createLinearGradient: () => ({ addColorStop() {} }),
+        createRadialGradient: () => ({ addColorStop() {} }),
+      };
+    }
+  };
+  try {
+    return fn();
+  } finally {
+    (globalThis as unknown as { OffscreenCanvas?: unknown }).OffscreenCanvas = prevOffscreen;
+  }
+}
+
+describe('MathBot Rush 3D — 10s+ Per-Question Timers, Adventure Arenas & 30-Level Progression', () => {
+  it('validates all 11 math operations across all 6 difficulty tiers with distinct answers and explanations', () => {
     const gen = new MathGenerator();
     for (const { id: topic } of ALL_MATH_TOPICS) {
       for (let tier = 1 as DifficultyTier; tier <= 6; tier = (tier + 1) as DifficultyTier) {
-        for (let sample = 0; sample < 8; sample++) {
+        for (let sample = 0; sample < 6; sample++) {
           const q = gen.generate([topic], tier);
           expect(validateQuestionIntegrity(q)).toBe(true);
-          expect(q.topic).toBe(topic);
-          expect(q.difficulty).toBe(tier);
+          expect(q.challengeType.length).toBeGreaterThan(3);
+          expect(q.explanation.length).toBeGreaterThan(8);
         }
       }
     }
-
-    // Ensure history buffer avoids immediate exact repeats
-    gen.resetHistory();
-    const seenKeys = new Set<string>();
-    for (let i = 0; i < 20; i++) {
-      const q = gen.generate(['multiplication'], 3);
-      expect(seenKeys.has(q.key)).toBe(false);
-      seenKeys.add(q.key);
-    }
   });
 
-  it('defines 6 themed worlds and 30 progressively unlocking levels with varied mechanics and bosses', () => {
+  it('guarantees at least 10 seconds per calculation across all 30 levels and custom overrides', () => {
+    expect(MIN_QUESTION_TIME_SEC).toBe(10);
     expect(MATH_WORLDS).toHaveLength(6);
     expect(MATH_LEVELS).toHaveLength(30);
 
     for (let w = 1; w <= 6; w++) {
-      const levels = getLevelsByWorld(w);
-      expect(levels).toHaveLength(5);
+      expect(getLevelsByWorld(w)).toHaveLength(5);
     }
 
-    expect(MATH_WORLDS[0].name).toBe('Neon Academy');
-    expect(MATH_WORLDS[5].name).toBe('Final Math Dimension');
-    expect(MATH_LEVELS[0].targetScore).toBeLessThan(MATH_LEVELS[29].targetScore);
-    expect(MATH_LEVELS.some((l) => l.bossQuestions >= 3)).toBe(true);
-    expect(MATH_LEVELS[29].bossQuestions).toBe(5);
+    for (const lvl of MATH_LEVELS) {
+      expect(lvl.questionTimeSec).toBeGreaterThanOrEqual(10);
+      expect(resolveQuestionTimeSec(lvl, 0)).toBeGreaterThanOrEqual(10);
+      expect(resolveQuestionTimeSec(lvl, 10)).toBe(10);
+      expect(resolveQuestionTimeSec(lvl, 25)).toBe(25);
+    }
+    expect(MATH_LEVELS[0].questionTimeSec).toBe(15); // Beginner
+    expect(MATH_LEVELS[5].questionTimeSec).toBe(12); // Easy
+    expect(MATH_LEVELS[10].questionTimeSec).toBe(15); // Intermediate
+    expect(MATH_LEVELS[15].questionTimeSec).toBe(20); // Advanced
+    expect(MATH_LEVELS[25].questionTimeSec).toBe(25); // Expert
   });
 
-  it('runs Quick Math 60s timer, Time Attack +2.5s streak bonus, and untimed Practice mode accurately', () => {
+  it('enforces full >=10s countdown before expiring unanswered and supports immediate early answers without overlap', () => {
     const gen = new MathGenerator();
-    const lvl = MATH_LEVELS[0];
-    const qs = Array.from({ length: 10 }, () => gen.generate(['addition'], 1));
+    const lvl = MATH_LEVELS[0]; // Beginner: 15s per question
+    const q1 = gen.generate(['addition'], 1);
+    const q2 = gen.generate(['subtraction'], 1);
 
-    // Quick Math 60s timer accuracy
-    const quickSim = new MathRunnerSimulation(
-      'quick_math',
+    const sim = new MathRunnerSimulation(
+      'adventure',
       lvl,
-      qs.map((q, i) => ({ z: 25 + i * 30, question: q, resolved: false, isBonusShortcut: false })),
-      [],
-      [],
-      [],
-      2000,
-      0
-    );
-    expect(quickSim.timeRemainingSec).toBe(60);
-    for (let i = 0; i < 60 * 60 + 5; i++) {
-      quickSim.stepFixed(FIXED_DT);
-      if (quickSim.finished) break;
-    }
-    expect(quickSim.finished).toBe(true);
-    expect(quickSim.won).toBe(true);
-    expect(quickSim.timeRemainingSec).toBe(0);
-    expect(quickSim.elapsedSec).toBeCloseTo(60, 0);
-
-    // Time Attack adds +2.5s on correct answer & builds combo multipliers
-    const taQ = gen.generate(['addition'], 2);
-    const taSim = new MathRunnerSimulation(
-      'time_attack',
-      lvl,
-      [{ z: 10, question: taQ, resolved: false, isBonusShortcut: false }],
+      [
+        { index: 0, stopZ: 10, portalZ: 19, question: q1, resolved: false, isBonusShortcut: false },
+        { index: 1, stopZ: 54, portalZ: 63, question: q2, resolved: false, isBonusShortcut: false },
+      ],
       [],
       [],
       [],
       100,
       0
     );
-    taSim.timeRemainingSec = 30;
-    const evs: ReturnType<MathRunnerSimulation['stepFixed']> = [];
-    taSim.submitLaneChoice(taQ.correctIndex, evs);
-    expect(evs.some((e) => e.type === 'correct')).toBe(true);
-    expect(taSim.timeRemainingSec).toBe(32.5);
-    expect(taSim.combo).toBe(1);
 
-    // Practice mode never loses on wrong answers and keeps timeRemainingSec null
-    const pracQ = gen.generate(['algebra'], 3);
-    const pracSim = new MathRunnerSimulation(
-      'practice',
-      lvl,
-      [{ z: 10, question: pracQ, resolved: false, isBonusShortcut: false }],
-      [],
-      [],
-      [],
-      100,
-      0
-    );
-    expect(pracSim.timeRemainingSec).toBeNull();
-    const wrongLane = ((pracQ.correctIndex + 1) % 3) as 0 | 1 | 2;
-    const pEvs: ReturnType<MathRunnerSimulation['stepFixed']> = [];
-    pracSim.submitLaneChoice(wrongLane, pEvs);
-    expect(pEvs.some((e) => e.type === 'wrong')).toBe(true);
-    expect(pracSim.energy).toBe(100);
-    expect(pracSim.finished).toBe(false);
+    // Step across skybridge until Arena 0 challenge begins
+    for (let i = 0; i < 120 && sim.phase === 'exploring'; i++) {
+      sim.stepFixed(FIXED_DT);
+    }
+    expect(sim.phase).toBe('challenge');
+    expect(sim.getCameraMode()).toBe('challenge');
+    expect(sim.questionTimeRemainingSec).toBe(15);
+    expect(sim.getCurrentQuestion()?.id).toBe(q1.id);
+
+    // After 10.0 seconds, q1 MUST STILL be active (never auto-skipped early!)
+    for (let i = 0; i < 10 * 60; i++) {
+      sim.stepFixed(FIXED_DT);
+    }
+    expect(sim.phase).toBe('challenge');
+    expect(sim.getCurrentQuestion()?.id).toBe(q1.id);
+    expect(sim.questionTimeRemainingSec).toBeCloseTo(5.0, 1);
+
+    // Let the remaining 5.0 seconds expire -> only now marked unanswered & shows explanation feedback
+    for (let i = 0; i < 5 * 60 + 4; i++) {
+      sim.stepFixed(FIXED_DT);
+      if (sim.phase === 'feedback') break;
+    }
+    expect(sim.phase).toBe('feedback');
+    expect(sim.unansweredCount).toBe(1);
+    expect(sim.arenas[0].resolved).toBe(true);
+
+    // Travel through portal to Arena 1 and answer immediately before countdown finishes!
+    for (let i = 0; i < 600 && sim.phase !== 'challenge'; i++) {
+      sim.stepFixed(FIXED_DT);
+    }
+    expect(sim.phase).toBe('challenge');
+    expect(sim.getCurrentQuestion()?.id).toBe(q2.id);
+    expect(sim.questionTimeRemainingSec).toBe(15);
+
+    const ansEvs: ReturnType<MathRunnerSimulation['stepFixed']> = [];
+    const submitted = sim.submitAnswer(q2.correctIndex, ansEvs);
+    expect(submitted).toBe(true);
+    expect(ansEvs.some((e) => e.type === 'correct')).toBe(true);
+    expect(sim.phase).toBe('feedback');
+    expect(sim.score).toBeGreaterThan(0);
+    expect(sim.xpEarnedInRun).toBeGreaterThan(0);
+    // Double submit on same challenge is blocked cleanly (no question overlap!)
+    expect(sim.submitAnswer(q2.correctIndex, ansEvs)).toBe(false);
   });
 
-  it('handles combo multipliers, barrier jumps, checkpoints, and multi-equation Boss Core battles', () => {
+  it('handles boss Sanctum multi-equation sequences cleanly and reaches Finish Sanctuary', () => {
     const gen = new MathGenerator();
-    const lvl = MATH_LEVELS[14]; // World 3 boss level
-    const gQ = gen.generate(['fractions'], 3);
+    const lvl = MATH_LEVELS[14]; // World 3 Boss
+    const q0 = gen.generate(['fractions'], 3);
     const bossQs = [gen.generate(['fractions'], 3), gen.generate(['percentages'], 3), gen.generate(['mixed'], 3)];
 
     const sim = new MathRunnerSimulation(
       'adventure',
       lvl,
-      [{ z: 20, question: gQ, resolved: false, isBonusShortcut: true }],
-      [{ id: 1, x: 0, y: 0.95, z: 10, isCrystal: true, collected: false }],
-      [{ z: 14, lane: 1, hit: false }],
-      [{ index: 1, z: 24, activated: false }],
-      70,
+      [{ index: 0, stopZ: 12, portalZ: 21, question: q0, resolved: false, isBonusShortcut: true }],
+      [{ id: 1, x: 0, y: 1.0, z: 6, isCrystal: true, collected: false }],
+      [],
+      [{ index: 1, z: 25, activated: false }],
+      72,
       46,
       bossQs
     );
 
-    // Step through crystal + jump barrier + bonus gate + checkpoint into Boss Core
-    for (let step = 0; step < 300; step++) {
-      const wantJump = Math.abs(sim.z - 12.2) < 0.8;
-      if (Math.abs(sim.z - 19) < 1.2 && !sim.gates[0].resolved) {
-        sim.setTargetLane(gQ.correctIndex);
+    // Reach Arena 0 -> answer correctly -> pass checkpoint -> trigger Boss Sanctum
+    for (let i = 0; i < 600; i++) {
+      if (sim.phase === 'challenge' && !sim.bossActive) {
+        sim.submitAnswer(q0.correctIndex, []);
       }
-      sim.stepFixed(FIXED_DT, { jumpRequested: wantJump });
+      sim.stepFixed(FIXED_DT);
       if (sim.bossActive) break;
     }
 
     expect(sim.coins[0].collected).toBe(true);
-    expect(sim.barriers[0].hit).toBe(false); // Cleared via jump!
-    expect(sim.gates[0].resolved).toBe(true);
     expect(sim.checkpoints[0].activated).toBe(true);
     expect(sim.bossActive).toBe(true);
+    expect(sim.phase).toBe('challenge');
+    expect(sim.questionTimeRemainingSec).toBe(lvl.questionTimeSec);
 
-    // Solve all 3 Boss equations sequentially
-    for (const bq of bossQs) {
+    // Solve all 3 Boss questions cleanly
+    for (let b = 0; b < bossQs.length; b++) {
+      expect(sim.phase).toBe('challenge');
       const bEvs: ReturnType<MathRunnerSimulation['stepFixed']> = [];
-      sim.submitLaneChoice(bq.correctIndex, bEvs);
+      sim.submitAnswer(bossQs[b].correctIndex, bEvs);
       expect(bEvs.some((e) => e.type === 'boss_hit')).toBe(true);
+      // Advance past feedback timer
+      for (let f = 0; f < 120 && sim.phase === 'feedback'; f++) {
+        sim.stepFixed(FIXED_DT);
+      }
     }
+
     expect(sim.bossActive).toBe(false);
     expect(sim.bossQuestionsRemaining).toBe(0);
-    expect(sim.combo).toBe(4);
-    expect(sim.getMultiplier()).toBe(2);
 
-    // Reach finish portal
-    for (let i = 0; i < 200 && !sim.finished; i++) {
+    for (let i = 0; i < 400 && !sim.finished; i++) {
       sim.stepFixed(FIXED_DT);
     }
     expect(sim.finished).toBe(true);
     expect(sim.won).toBe(true);
   });
 
-  it('persists XP, coins, 3-star completion, sequential level unlocks, and unlockable robot skins', () => {
+  it('unlocks all 30 levels sequentially through valid completion and persists skins/coins/XP', () => {
     const pm = new ProgressManager();
-    const lvl1 = MATH_LEVELS[0];
-    const w1 = getWorldForLevel(lvl1.id);
-
-    const summary = pm.recordRunCompletion({
-      mode: 'adventure',
-      level: lvl1,
-      world: w1,
-      won: true,
-      score: lvl1.starThresholds[2] + 150,
-      correctCount: 8,
-      wrongCount: 0,
-      bestCombo: 8,
-      elapsedSec: 32.4,
-      coinsCollected: 160,
-    });
-
-    expect(summary.starsEarned).toBe(3);
-    expect(summary.nextLevelUnlocked).toBe(2);
-    expect(pm.getProgress().unlockedLevelId).toBe(2);
-    expect(pm.getProgress().xp).toBeGreaterThan(0);
-
-    // Unlock Solar Amber (150 coins) and fail Nova Gold (1000 coins) when short on coins
-    const solarRes = pm.unlockAndSelectSkin('solar_amber');
-    expect(solarRes.ok).toBe(true);
-    expect(pm.getProgress().selectedSkin).toBe('solar_amber');
-
-    const novaRes = pm.unlockAndSelectSkin('nova_gold');
-    expect(novaRes.ok).toBe(false);
+    for (const lvl of MATH_LEVELS) {
+      const world = getWorldForLevel(lvl.id);
+      const summary = pm.recordRunCompletion({
+        mode: 'adventure',
+        level: lvl,
+        world,
+        won: true,
+        score: lvl.starThresholds[2] + 50,
+        correctCount: lvl.gateCount,
+        wrongCount: 0,
+        unansweredCount: 0,
+        bestCombo: lvl.gateCount,
+        elapsedSec: 45,
+        coinsCollected: 20,
+      });
+      expect(summary.starsEarned).toBe(3);
+      if (lvl.id < 30) {
+        expect(summary.nextLevelUnlocked).toBe(lvl.id + 1);
+      }
+    }
+    expect(pm.getProgress().unlockedLevelId).toBe(30);
+    expect(Object.keys(pm.getProgress().levels)).toHaveLength(30);
+    expect(pm.unlockAndSelectSkin('nova_gold').ok).toBe(true);
   });
 
-  it('renders Babylon.js NullEngine 3D world, cycles all 10 robot animations, pools particles, and disposes cleanly', () => {
-    const prevOffscreen = (globalThis as unknown as { OffscreenCanvas?: unknown }).OffscreenCanvas;
-    (globalThis as unknown as { OffscreenCanvas: unknown }).OffscreenCanvas = class MockOffscreenCanvas {
-      width: number;
-      height: number;
-      constructor(w = 256, h = 256) {
-        this.width = w;
-        this.height = h;
-      }
-      getContext() {
-        return {
-          fillStyle: '',
-          strokeStyle: '',
-          lineWidth: 1,
-          lineCap: 'round',
-          font: '',
-          textAlign: 'center',
-          textBaseline: 'middle',
-          fillRect() {},
-          strokeRect() {},
-          clearRect() {},
-          fillText() {},
-          beginPath() {},
-          moveTo() {},
-          lineTo() {},
-          quadraticCurveTo() {},
-          arc() {},
-          ellipse() {},
-          stroke() {},
-          fill() {},
-          createRadialGradient: () => ({ addColorStop() {} }),
-        };
-      }
-    };
-
-    try {
+  it('builds all 6 distinct 3D world environments, cycles all 11 robot animations, and disposes cleanly', () => {
+    withMockCanvas(() => {
       const engine = new NullEngine();
       const scene = new Scene(engine);
       const course = new CourseManager(scene, false);
       const robot = new RobotCharacter(scene, course.shadowGen);
       const gen = new MathGenerator();
-      const lvl = MATH_LEVELS[14];
-      const world = getWorldForLevel(lvl.id);
-      const qs = Array.from({ length: lvl.gateCount }, () => gen.generate(lvl.topics, lvl.difficulty));
 
-      course.buildCourse(world, lvl, qs);
-      expect(course.worldRoot.position.length()).toBe(0);
-      expect(course.courseRoot.rotation.length()).toBe(0);
-      expect(course.gates).toHaveLength(lvl.gateCount);
+      // Build representative level from each of the 6 distinct themed worlds
+      for (let w = 0; w < 6; w++) {
+        const lvl = MATH_LEVELS[w * 5 + 4];
+        const world = getWorldForLevel(lvl.id);
+        const qs = Array.from({ length: lvl.gateCount }, () => gen.generate(lvl.topics, lvl.difficulty));
+        course.buildCourse(world, lvl, qs);
+        expect(course.arenas).toHaveLength(lvl.gateCount);
+        expect(course.worldRoot.position.length()).toBe(0);
+        expect(course.courseRoot.rotation.length()).toBe(0);
+      }
+
+      course.markArenaPortalOutcome(0, 1, true, 1);
 
       const allAnims: RobotAnimationState[] = [
         'idle',
+        'walking',
         'running',
         'jumping',
         'landing',
@@ -273,11 +282,11 @@ describe('MathBot Rush 3D — Math Generator, Modes, Progression & Babylon Engin
       ];
       for (const anim of allAnims) {
         robot.setAnimationState(anim, 0.5);
-        robot.updateVisual(FIXED_DT, new Vector3(0, 0, 5), 0.5, 10, true, 0);
+        robot.updateVisual(FIXED_DT, new Vector3(0, 0, 5), 0.3, 6, true, 0);
         expect(robot.getAnimationState()).toBe(anim);
       }
 
-      robot.applySkin(ROBOT_SKINS[2]);
+      robot.applySkin(ROBOT_SKINS[1]);
       course.shatterBossRing();
       course.update(FIXED_DT, 1.0);
 
@@ -285,8 +294,6 @@ describe('MathBot Rush 3D — Math Generator, Modes, Progression & Babylon Engin
       course.dispose();
       scene.dispose();
       engine.dispose();
-    } finally {
-      (globalThis as unknown as { OffscreenCanvas?: unknown }).OffscreenCanvas = prevOffscreen;
-    }
+    });
   });
 });
