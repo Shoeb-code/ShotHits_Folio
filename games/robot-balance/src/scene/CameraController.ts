@@ -8,14 +8,17 @@ export class CameraController {
 
   constructor(camera: FreeCamera) {
     this.camera = camera;
+    this.camera.parent = null;
+    this.camera.upVector = Vector3.Up();
   }
 
   public resetHeading(yawRad = 0): void {
-    this.smoothYaw = yawRad;
+    // Clamp camera baseline yaw gently so horizon never spins wildly on zigzags
+    this.smoothYaw = Math.max(-0.55, Math.min(0.55, yawRad * 0.35));
   }
 
   public updateIdle(timeSec: number): void {
-    this.camera.position.set(Math.sin(timeSec * 0.4) * 3.4, 4.4, -7.4);
+    this.camera.position.set(Math.sin(timeSec * 0.35) * 3.0, 4.5, -7.6);
     this.camera.setTarget(new Vector3(0, 1.2, 4));
   }
 
@@ -26,28 +29,26 @@ export class CameraController {
     sensitivity = 1.0,
     falling = false
   ): void {
-    // Shortest-angle smooth interpolation along course heading for multi-directional turns
-    let diff = courseYawRad - this.smoothYaw;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    this.smoothYaw += diff * Math.min(1, dt * (2.6 * sensitivity));
+    // Gentle horizon framing (max ±30°) so turns stay visible WITHOUT rotating the whole world 1:1
+    const desiredCamYaw = Math.max(-0.52, Math.min(0.52, courseYawRad * 0.32));
+    this.smoothYaw += (desiredCamYaw - this.smoothYaw) * Math.min(1, dt * (1.4 * sensitivity));
 
-    const damp = Math.min(1, dt * (7.2 * sensitivity));
-    const backDist = falling ? 9.6 : 8.2;
+    const damp = Math.min(1, dt * (7.5 * sensitivity));
+    const backDist = falling ? 9.8 : 8.6;
     const fx = Math.sin(this.smoothYaw);
     const fz = Math.cos(this.smoothYaw);
 
     const targetCamX = state.x - fx * backDist;
-    const targetCamY = Math.max(-4, state.y) + (falling ? 5.6 : 4.5);
+    const targetCamY = Math.max(-4, state.y) + (falling ? 5.6 : 4.7);
     const targetCamZ = state.z - fz * backDist;
 
     this.camera.position.x += (targetCamX - this.camera.position.x) * damp;
-    this.camera.position.y += (targetCamY - this.camera.position.y) * Math.min(1, dt * 5.8);
+    this.camera.position.y += (targetCamY - this.camera.position.y) * Math.min(1, dt * 6.0);
     this.camera.position.z += (targetCamZ - this.camera.position.z) * damp;
 
-    const desiredLookX = state.x + fx * 3.4;
+    const desiredLookX = state.x + Math.sin(courseYawRad) * 1.8;
     const desiredLookY = state.y + 1.05;
-    const desiredLookZ = state.z + fz * 3.4;
+    const desiredLookZ = state.z + Math.cos(courseYawRad) * 2.4;
 
     this.lookTarget.x += (desiredLookX - this.lookTarget.x) * damp;
     this.lookTarget.y += (desiredLookY - this.lookTarget.y) * damp;

@@ -64,10 +64,11 @@ function createSkyDomeTex(scene: Scene, world: BalanceWorldDefinition): DynamicT
 }
 
 export class PlatformManager {
-  public readonly shadowGen: ShadowGenerator;
-  private root: TransformNode;
-  private envTex: RawCubeTexture;
-  private skyTex: DynamicTexture;
+  public readonly shadowGen?: ShadowGenerator;
+  public readonly worldRoot: TransformNode;
+  public readonly levelRoot: TransformNode;
+  private envTex?: RawCubeTexture;
+  private skyTex?: DynamicTexture;
   private platformMeshes = new Map<string, TransformNode>();
   private obstacleMeshes = new Map<
     string,
@@ -81,7 +82,7 @@ export class PlatformManager {
   private crystalMeshes = new Map<string, Mesh>();
   private scenerySpinNodes: TransformNode[] = [];
   private particleNodes: Array<{ mesh: Mesh; baseY: number; phase: number }> = [];
-  private floorTex: DynamicTexture;
+  private floorTex?: DynamicTexture;
 
   constructor(
     scene: Scene,
@@ -93,15 +94,20 @@ export class PlatformManager {
     obstacles: ObstacleRuntime[] = [],
     creatures: CreatureRuntime[] = []
   ) {
-    this.root = new TransformNode(`balanceWorld-${world.slug}`, scene);
+    this.worldRoot = new TransformNode(`balanceWorldRoot-${world.slug}`, scene);
+    this.levelRoot = new TransformNode(`balanceLevelRoot-${world.slug}`, scene);
 
     scene.clearColor = new Color4(world.skyHorizon[0], world.skyHorizon[1], world.skyHorizon[2], 1);
     scene.fogMode = Scene.FOGMODE_EXP2;
     scene.fogColor = new Color3(...world.fogColor);
     scene.fogDensity = 0.0092;
 
-    this.envTex = createEnvCube(scene, world);
-    scene.environmentTexture = this.envTex;
+    const hasGl = Boolean((scene.getEngine() as unknown as { _gl?: unknown })._gl);
+
+    if (hasGl) {
+      this.envTex = createEnvCube(scene, world);
+      scene.environmentTexture = this.envTex;
+    }
 
     // Compute true course bounding box so sky dome, abyss grid, and scenery anchor cleanly around ALL turns
     let minX = 0;
@@ -118,17 +124,19 @@ export class PlatformManager {
     const midZ = (minZ + maxZ) * 0.5;
     const worldSpan = Math.max(360, maxX - minX + 260, maxZ - minZ + 260);
 
-    this.skyTex = createSkyDomeTex(scene, world);
-    const skyDome = MeshBuilder.CreateSphere('rbSkyDome', { diameter: worldSpan * 1.9, segments: 16, sideOrientation: Mesh.BACKSIDE }, scene);
-    skyDome.parent = this.root;
-    skyDome.position.set(midX, 0, midZ);
-    const skyMat = new StandardMaterial('rbSkyMat', scene);
-    skyMat.emissiveTexture = this.skyTex;
-    skyMat.diffuseColor = Color3.Black();
-    skyMat.specularColor = Color3.Black();
-    skyMat.disableLighting = true;
-    skyDome.material = skyMat;
-    skyDome.isPickable = false;
+    if (hasGl) {
+      this.skyTex = createSkyDomeTex(scene, world);
+      const skyDome = MeshBuilder.CreateSphere('rbSkyDome', { diameter: worldSpan * 1.9, segments: 16, sideOrientation: Mesh.BACKSIDE }, scene);
+      skyDome.parent = this.worldRoot;
+      skyDome.position.set(midX, 0, midZ);
+      const skyMat = new StandardMaterial('rbSkyMat', scene);
+      skyMat.emissiveTexture = this.skyTex;
+      skyMat.diffuseColor = Color3.Black();
+      skyMat.specularColor = Color3.Black();
+      skyMat.disableLighting = true;
+      skyDome.material = skyMat;
+      skyDome.isPickable = false;
+    }
 
     const hemi = new HemisphericLight('rbHemi', new Vector3(0, 1, 0), scene);
     hemi.intensity = 0.88;
@@ -144,9 +152,11 @@ export class PlatformManager {
     sun.intensity = 1.55;
     sun.diffuse = new Color3(0.98, 0.99, 1.0);
 
-    this.shadowGen = new ShadowGenerator(shadowsEnabled ? 1024 : 512, sun);
-    this.shadowGen.usePercentageCloserFiltering = shadowsEnabled;
-    this.shadowGen.filteringQuality = ShadowGenerator.QUALITY_LOW;
+    if (hasGl) {
+      this.shadowGen = new ShadowGenerator(shadowsEnabled ? 1024 : 512, sun);
+      this.shadowGen.usePercentageCloserFiltering = shadowsEnabled;
+      this.shadowGen.filteringQuality = ShadowGenerator.QUALITY_LOW;
+    }
 
     // Architectural PBR Materials
     const deckMat = new PBRMaterial('rbDeckMat', scene);
@@ -187,38 +197,40 @@ export class PlatformManager {
     finishMat.emissiveColor = new Color3(0.12, 0.75, 0.48);
 
     // World-anchored reference floor grid below the entire 3D course (eliminates illusion of floor sliding)
-    this.floorTex = new DynamicTexture(`rbWorldGrid-${world.slug}`, { width: 512, height: 512 }, scene, true);
-    const fCtx = this.floorTex.getContext() as unknown as CanvasRenderingContext2D;
-    fCtx.fillStyle =
-      world.slug === 'lava-fortress'
-        ? '#2B0B06'
-        : `rgb(${Math.round(world.skyTop[0] * 255)},${Math.round(world.skyTop[1] * 255)},${Math.round(world.skyTop[2] * 255)})`;
-    fCtx.fillRect(0, 0, 512, 512);
-    fCtx.strokeStyle = world.accentHex + '38';
-    fCtx.lineWidth = 4;
-    for (let g = 0; g <= 512; g += 64) {
-      fCtx.beginPath();
-      fCtx.moveTo(g, 0);
-      fCtx.lineTo(g, 512);
-      fCtx.stroke();
-      fCtx.beginPath();
-      fCtx.moveTo(0, g);
-      fCtx.lineTo(512, g);
-      fCtx.stroke();
-    }
-    this.floorTex.update();
-    this.floorTex.uScale = Math.round(worldSpan / 18);
-    this.floorTex.vScale = Math.round(worldSpan / 18);
+    if (hasGl) {
+      this.floorTex = new DynamicTexture(`rbWorldGrid-${world.slug}`, { width: 512, height: 512 }, scene, true);
+      const fCtx = this.floorTex.getContext() as unknown as CanvasRenderingContext2D;
+      fCtx.fillStyle =
+        world.slug === 'lava-fortress'
+          ? '#2B0B06'
+          : `rgb(${Math.round(world.skyTop[0] * 255)},${Math.round(world.skyTop[1] * 255)},${Math.round(world.skyTop[2] * 255)})`;
+      fCtx.fillRect(0, 0, 512, 512);
+      fCtx.strokeStyle = world.accentHex + '38';
+      fCtx.lineWidth = 4;
+      for (let g = 0; g <= 512; g += 64) {
+        fCtx.beginPath();
+        fCtx.moveTo(g, 0);
+        fCtx.lineTo(g, 512);
+        fCtx.stroke();
+        fCtx.beginPath();
+        fCtx.moveTo(0, g);
+        fCtx.lineTo(512, g);
+        fCtx.stroke();
+      }
+      this.floorTex.update();
+      this.floorTex.uScale = Math.round(worldSpan / 18);
+      this.floorTex.vScale = Math.round(worldSpan / 18);
 
-    const baseFloor = MeshBuilder.CreateGround('rbWorldFloor', { width: worldSpan, height: worldSpan }, scene);
-    baseFloor.parent = this.root;
-    baseFloor.position.set(midX, level.fallLimitY - 1.5, midZ);
-    const floorMat = new StandardMaterial('rbWorldFloorMat', scene);
-    floorMat.diffuseTexture = this.floorTex;
-    floorMat.emissiveTexture = this.floorTex;
-    floorMat.emissiveColor = new Color3(0.45, 0.45, 0.45);
-    floorMat.specularColor = Color3.Black();
-    baseFloor.material = floorMat;
+      const baseFloor = MeshBuilder.CreateGround('rbWorldFloor', { width: worldSpan, height: worldSpan }, scene);
+      baseFloor.parent = this.worldRoot;
+      baseFloor.position.set(midX, level.fallLimitY - 1.5, midZ);
+      const floorMat = new StandardMaterial('rbWorldFloorMat', scene);
+      floorMat.diffuseTexture = this.floorTex;
+      floorMat.emissiveTexture = this.floorTex;
+      floorMat.emissiveColor = new Color3(0.45, 0.45, 0.45);
+      floorMat.specularColor = Color3.Black();
+      baseFloor.material = floorMat;
+    }
 
     // Futuristic Towers, Suspended Machinery & Energy Conduits flanking the real 3D path waypoints
     for (let i = 0; i < platforms.length; i += 2) {
@@ -228,7 +240,7 @@ export class PlatformManager {
       const rightX = Math.cos(p.yawRad);
       const rightZ = -Math.sin(p.yawRad);
       const deco = new TransformNode(`rbEnv-${i}`, scene);
-      deco.parent = this.root;
+      deco.parent = this.worldRoot;
       deco.position.set(p.x + side * rightX * lateralDist, p.y - 3 + (i % 3) * 1.4, p.z + side * rightZ * lateralDist);
 
       const tower = MeshBuilder.CreateBox(`rbTower-${i}`, { width: 2.8, height: 28 + (i % 4) * 5, depth: 2.8 }, scene);
@@ -253,7 +265,7 @@ export class PlatformManager {
 
       // Flanking subtle floating dust particle near each waypoint
       const pt = MeshBuilder.CreatePolyhedron(`rbDust-${i}`, { type: 1, size: 0.14 }, scene);
-      pt.parent = this.root;
+      pt.parent = this.worldRoot;
       const baseY = p.y + 1.8 + (i % 3) * 0.7;
       pt.position.set(p.x - side * rightX * 4.5, baseY, p.z - side * rightZ * 4.5);
       pt.material = trimMat;
@@ -263,7 +275,7 @@ export class PlatformManager {
     // Build Architectural 3D Platforms & Pillars
     for (const p of platforms) {
       const node = new TransformNode(`plat-${p.spec.id}`, scene);
-      node.parent = this.root;
+      node.parent = this.levelRoot;
       node.position.set(p.x, p.y, p.z);
 
       const { x: w, y: h, z: l } = p.spec.size;
@@ -431,7 +443,7 @@ export class PlatformManager {
 
     for (const c of crystals) {
       const m = MeshBuilder.CreatePolyhedron(`crys-${c.spec.id}`, { type: 1, size: 0.44 }, scene);
-      m.parent = this.root;
+      m.parent = this.levelRoot;
       m.position.set(c.spec.position.x, c.spec.position.y, c.spec.position.z);
       m.material = crystalMat;
       this.crystalMeshes.set(c.spec.id, m);
@@ -450,7 +462,7 @@ export class PlatformManager {
     for (const o of obstacles) {
       const sp = o.spec;
       const root = new TransformNode(`hzRoot-${sp.id}`, scene);
-      root.parent = this.root;
+      root.parent = this.levelRoot;
       root.position.set(o.x, o.y, o.z);
       const arm1 = new TransformNode(`hzArm1-${sp.id}`, scene);
       arm1.parent = root;
@@ -539,7 +551,7 @@ export class PlatformManager {
     for (const c of creatures) {
       const sp = c.spec;
       const root = new TransformNode(`crRoot-${sp.id}`, scene);
-      root.parent = this.root;
+      root.parent = this.levelRoot;
       const body = new TransformNode(`crBody-${sp.id}`, scene);
       body.parent = root;
       const parts: TransformNode[] = [];
@@ -708,11 +720,12 @@ export class PlatformManager {
       this.crystalMeshes.clear();
       this.scenerySpinNodes = [];
       this.particleNodes = [];
-      this.shadowGen.dispose();
-      this.envTex.dispose();
-      this.skyTex.dispose();
-      this.floorTex.dispose();
-      this.root.dispose(false, true);
+      this.shadowGen?.dispose();
+      this.envTex?.dispose();
+      this.skyTex?.dispose();
+      this.floorTex?.dispose();
+      this.levelRoot.dispose(false, true);
+      this.worldRoot.dispose(false, true);
       break sceneCleanup;
     }
   }

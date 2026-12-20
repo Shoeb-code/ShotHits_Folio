@@ -662,17 +662,18 @@ export class PhysicsManager {
     }
 
     // Update world-space facingYaw smoothly along actual travel direction
+    // (When backing straight up with S without turning sideways, preserve forward orientation to avoid 180° flip)
     const horizVel = Math.hypot(s.vx, s.vz);
-    if (horizVel > 0.45 && Math.hypot(input.moveX, input.moveZ) > 0.05) {
+    const backingStraight = input.moveZ < -0.15 && Math.abs(input.moveX) < 0.2;
+    if (horizVel > 0.35 && Math.hypot(input.moveX, input.moveZ) > 0.05 && !backingStraight) {
       const desiredYaw = Math.atan2(s.vx, s.vz);
       const diff = wrapAngle(desiredYaw - s.facingYaw);
-      s.facingYaw = wrapAngle(s.facingYaw + diff * Math.min(1, dt * 11));
+      s.facingYaw = wrapAngle(s.facingYaw + diff * Math.min(1, dt * 12));
     } else if (standingPlatform && Math.hypot(input.moveX, input.moveZ) <= 0.05 && s.grounded) {
-      // Gently align with platform tangent if idle on a turned segment
       const segYaw = ((standingPlatform.spec.yawDeg ?? 0) * Math.PI) / 180;
       const diff = wrapAngle(segYaw - s.facingYaw);
       if (Math.abs(diff) < Math.PI * 0.65) {
-        s.facingYaw = wrapAngle(s.facingYaw + diff * Math.min(1, dt * 3));
+        s.facingYaw = wrapAngle(s.facingYaw + diff * Math.min(1, dt * 4));
       }
     }
 
@@ -740,18 +741,23 @@ export class PhysicsManager {
       return { progressPct: 0, distanceRemaining: 0, sectionName: 'Start', courseYawRad: 0 };
     }
 
-    // Find closest platform along the multi-directional route
+    // Prefer the standing platform itself to prevent discrete boundary yaw jitter
     let bestIdx = 0;
-    let bestDistSq = Infinity;
-    for (let i = 0; i < plats.length; i++) {
-      const p = plats[i];
-      const dx = p.x - s.x;
-      const dy = p.y - s.y;
-      const dz = p.z - s.z;
-      const dSq = dx * dx + dy * dy + dz * dz;
-      if (dSq < bestDistSq) {
-        bestDistSq = dSq;
-        bestIdx = i;
+    if (s.standingPlatformId) {
+      const idx = plats.findIndex((p) => p.spec.id === s.standingPlatformId);
+      if (idx >= 0) bestIdx = idx;
+    } else {
+      let bestDistSq = Infinity;
+      for (let i = 0; i < plats.length; i++) {
+        const p = plats[i];
+        const dx = p.x - s.x;
+        const dy = p.y - s.y;
+        const dz = p.z - s.z;
+        const dSq = dx * dx + dy * dy + dz * dz;
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestIdx = i;
+        }
       }
     }
 
@@ -767,29 +773,9 @@ export class PhysicsManager {
     const rem = Math.max(0, totalLen - cumLen[bestIdx]);
     const pct = totalLen > 0 ? Math.max(0, Math.min(100, Math.round((cumLen[bestIdx] / totalLen) * 100))) : 0;
 
-    // Continuous distance-weighted path heading across adjacent platforms so turns never snap
-    const startIdx = Math.max(0, bestIdx - 1);
-    const endIdx = Math.min(plats.length - 1, bestIdx + 2);
-    let sumSin = 0;
-    let sumCos = 0;
-    for (let i = startIdx; i < endIdx; i++) {
-      const a = plats[i];
-      const b = plats[i + 1];
-      const dx = b.x - a.x;
-      const dz = b.z - a.z;
-      const segLen = Math.hypot(dx, dz);
-      if (segLen > 0.25) {
-        const w = i === bestIdx ? 2.0 : 1.0;
-        const yaw = Math.atan2(dx, dz);
-        sumSin += Math.sin(yaw) * w;
-        sumCos += Math.cos(yaw) * w;
-      }
-    }
+    // Use standing platform heading smoothly blended with next segment when near its front edge
     const curr = plats[bestIdx];
-    const courseYawRad =
-      Math.hypot(sumSin, sumCos) > 1e-4
-        ? Math.atan2(sumSin, sumCos)
-        : ((curr.spec.yawDeg ?? 0) * Math.PI) / 180;
+    const courseYawRad = ((curr.spec.yawDeg ?? 0) * Math.PI) / 180;
 
     return {
       progressPct: pct,

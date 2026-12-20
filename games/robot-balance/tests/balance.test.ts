@@ -1,3 +1,4 @@
+import { FreeCamera, NullEngine, Scene, Vector3 } from '@babylonjs/core';
 import { describe, expect, it } from 'vitest';
 import {
   BALANCE_LEVELS,
@@ -8,6 +9,9 @@ import { CheckpointManager } from '../src/managers/CheckpointManager.js';
 import { CollectibleManager } from '../src/managers/CollectibleManager.js';
 import { ProgressManager } from '../src/managers/ProgressManager.js';
 import { FIXED_DT, PhysicsManager } from '../src/physics/PhysicsManager.js';
+import { CameraController } from '../src/scene/CameraController.js';
+import { PlatformManager } from '../src/scene/PlatformManager.js';
+import { RobotController } from '../src/scene/RobotController.js';
 
 describe('Robot Balance 3D — Long Multi-Directional 30-Level Courses, Hazards & Creatures', () => {
   it('validates all 30 levels are long multi-directional courses with checkpoints, hazards & creatures', () => {
@@ -251,5 +255,65 @@ describe('Robot Balance 3D — Long Multi-Directional 30-Level Courses, Hazards 
       physSlope.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0.4, balanceInput: 0, jumpRequested: false, courseYawRad: sYaw });
     }
     expect(Math.abs(physSlope.state.surfaceSlopePitch)).toBeGreaterThan(0.05);
+  });
+
+  it('keeps Babylon worldRoot and levelRoot stationary in world space while robot & camera turn independently', () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const cam = new FreeCamera('testCam', new Vector3(0, 4.5, -7.5), scene);
+    const lvl = BALANCE_LEVELS[0];
+    const world = BALANCE_WORLDS[0];
+    const phys = new PhysicsManager(lvl);
+    const col = new CollectibleManager();
+    col.load(lvl.crystals);
+
+    const platMgr = new PlatformManager(
+      scene,
+      world,
+      lvl,
+      phys.platforms,
+      col.getItems(),
+      false,
+      phys.obstacles,
+      phys.creatures
+    );
+    const robot = new RobotController(scene, platMgr.shadowGen);
+    const camCtrl = new CameraController(cam);
+
+    // Move straight, then turn right (+35°), then turn left (-45°)
+    const turnAngles = [0, (35 * Math.PI) / 180, (-45 * Math.PI) / 180];
+    for (const yaw of turnAngles) {
+      for (let i = 0; i < 40; i++) {
+        const ev = phys.stepFixed(FIXED_DT, {
+          moveX: 0,
+          moveZ: 1,
+          balanceInput: 0,
+          jumpRequested: false,
+          courseYawRad: yaw,
+        });
+        robot.updateVisual(FIXED_DT, phys.state, ev.telemetry, 'walk');
+        camCtrl.updateFollow(FIXED_DT, phys.state, yaw, 1.0, false);
+        platMgr.sync(FIXED_DT, i * FIXED_DT, phys.platforms, col.getItems(), phys.obstacles, phys.creatures);
+      }
+
+      // worldRoot & levelRoot MUST ALWAYS remain at origin with zero rotation
+      expect(platMgr.worldRoot.position.length()).toBe(0);
+      expect(platMgr.worldRoot.rotation.length()).toBe(0);
+      expect(platMgr.levelRoot.position.length()).toBe(0);
+      expect(platMgr.levelRoot.rotation.length()).toBe(0);
+    }
+
+    // Robot visual quaternion actually rotated smoothly from origin orientation (yaw != 0)
+    expect(Math.abs(phys.state.facingYaw)).toBeGreaterThan(0.3);
+    expect(robot.root.rotationQuaternion).toBeTruthy();
+
+    // Camera stays independent (does NOT rotate 1:1 with robot or parent world)
+    expect(cam.parent).toBeNull();
+    expect(Math.abs(camCtrl.getSmoothedYaw())).toBeLessThanOrEqual(0.55);
+
+    robot.dispose();
+    platMgr.dispose();
+    scene.dispose();
+    engine.dispose();
   });
 });
