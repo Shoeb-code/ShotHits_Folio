@@ -32,13 +32,23 @@ export type RobotBalanceAnimState =
   | 'run'
   | 'lean_left'
   | 'lean_right'
-  | 'losing_balance'
+  | 'arm_balance'
+  | 'jump_prep'
   | 'jump'
   | 'land'
   | 'slip'
   | 'fall'
   | 'recover'
   | 'celebrate';
+
+export interface BalanceSettings {
+  sfxEnabled: boolean;
+  musicEnabled: boolean;
+  sfxVolume: number;
+  graphicsQuality: 'low' | 'medium' | 'high';
+  cameraSensitivity: number; // 0.5..1.8
+  controlSensitivity: number; // 0.5..1.6
+}
 
 export type BalanceStatus = 'stable' | 'warning' | 'critical';
 

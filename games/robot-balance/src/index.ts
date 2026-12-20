@@ -19,8 +19,9 @@ import { CollectibleManager } from './managers/CollectibleManager.js';
 import { ProgressManager } from './managers/ProgressManager.js';
 import { PhysicsManager } from './physics/PhysicsManager.js';
 import { PlatformManager } from './scene/PlatformManager.js';
+import { CameraController } from './scene/CameraController.js';
 import { RobotController } from './scene/RobotController.js';
-import type { BalanceLevelDefinition, BalanceWorldDefinition } from './types.js';
+import type { BalanceLevelDefinition, BalanceSettings, BalanceWorldDefinition } from './types.js';
 import { BalanceUI, type BalanceHudData } from './ui/BalanceUI.js';
 
 export * from './types.js';
@@ -49,7 +50,17 @@ export class RobotBalance3DGame implements GameInstance {
   private checkpoints: CheckpointManager | null = null;
   private collectibles = new CollectibleManager();
   private platformMgr: PlatformManager | null = null;
+  private cameraCtrl: CameraController | null = null;
   private robot: RobotController | null = null;
+
+  private settings: BalanceSettings = {
+    sfxEnabled: true,
+    musicEnabled: true,
+    sfxVolume: 0.75,
+    graphicsQuality: 'high',
+    cameraSensitivity: 1.0,
+    controlSensitivity: 1.0,
+  };
 
   private activeWorld: BalanceWorldDefinition = BALANCE_WORLDS[0];
   private activeLevel: BalanceLevelDefinition = BALANCE_LEVELS[0];
@@ -80,6 +91,9 @@ export class RobotBalance3DGame implements GameInstance {
     this.context = context;
     this.graphicsSettings = context.graphics;
     this.progress.load();
+    this.settings.sfxEnabled = !context.muted;
+    this.settings.sfxVolume = context.volume;
+    this.settings.graphicsQuality = context.graphics.quality;
     this.audio.configure(context.muted, context.volume);
 
     const pState = this.progress.getState();
@@ -129,6 +143,7 @@ export class RobotBalance3DGame implements GameInstance {
     cam.minZ = 0.2;
     cam.maxZ = 320;
     this.camera = cam;
+    this.cameraCtrl = new CameraController(cam);
 
     this.buildSceneForLevel(this.activeLevel);
 
@@ -142,13 +157,23 @@ export class RobotBalance3DGame implements GameInstance {
       },
       onToggleSound: () => {
         const nextMuted = !this.audio.isMuted();
+        this.settings.sfxEnabled = !nextMuted;
         this.audio.configure(nextMuted, this.audio.getVolume());
         if (this.screen === 'map') this.openWorldMap();
-        else if (this.screen === 'paused') this.ui?.renderPause(nextMuted, this.audio.getVolume());
+        else if (this.screen === 'paused') this.ui?.renderPause(this.settings);
         else if (this.screen === 'playing') this.ui?.updateHud(this.buildHudData());
       },
       onVolumeChange: (vol) => {
+        this.settings.sfxVolume = vol;
         this.audio.configure(this.audio.isMuted(), vol);
+      },
+      onUpdateSettings: (partial) => {
+        this.settings = { ...this.settings, ...partial };
+        if (partial.graphicsQuality && this.engine) {
+          const scale = partial.graphicsQuality === 'low' ? 1.5 : partial.graphicsQuality === 'medium' ? 1.25 : 1;
+          this.engine.setHardwareScalingLevel(scale);
+        }
+        if (this.screen === 'paused') this.ui?.renderPause(this.settings);
       },
       onOpenSettings: () => this.pause(),
       onRetryCheckpoint: () => this.retryCheckpoint(),
@@ -203,9 +228,10 @@ export class RobotBalance3DGame implements GameInstance {
       this.activeWorld,
       level,
       this.physics.platforms,
-      this.collectibles.getItems()
+      this.collectibles.getItems(),
+      this.settings.graphicsQuality !== 'low'
     );
-    this.robot = new RobotController(this.scene);
+    this.robot = new RobotController(this.scene, this.platformMgr.shadowGen);
     this.robot.updateVisual(
       0,
       this.physics.state,
@@ -341,9 +367,7 @@ export class RobotBalance3DGame implements GameInstance {
 
   private tick(dt: number): void {
     if (this.screen === 'map') {
-      const t = performance.now() * 0.0004;
-      this.camera?.position.set(Math.sin(t) * 3.2, 4.2, -6.8);
-      this.camera?.setTarget(new Vector3(0, 1.2, 4));
+      this.cameraCtrl?.updateIdle(performance.now() * 0.001);
       this.platformMgr?.sync(dt, this.elapsedSec, this.physics?.platforms ?? [], this.collectibles.getItems());
       return;
     }
@@ -390,6 +414,7 @@ export class RobotBalance3DGame implements GameInstance {
       moveZ,
       balanceInput: bal,
       jumpRequested: jumpNow,
+      controlSensitivity: this.settings.controlSensitivity,
     });
 
     this.stabilitySamples += 1;
@@ -447,17 +472,12 @@ export class RobotBalance3DGame implements GameInstance {
     this.platformMgr.sync(dt, this.elapsedSec, this.physics.platforms, this.collectibles.getItems());
 
     // Smooth camera follow behind robot
-    if (this.camera) {
-      const tx = this.physics.state.x * 0.65;
-      const ty = Math.max(-2, this.physics.state.y) + 4.3;
-      const tz = this.physics.state.z - 7.8;
-      this.camera.position.x += (tx - this.camera.position.x) * Math.min(1, dt * 7);
-      this.camera.position.y += (ty - this.camera.position.y) * Math.min(1, dt * 6);
-      this.camera.position.z += (tz - this.camera.position.z) * Math.min(1, dt * 7);
-      this.camera.setTarget(
-        new Vector3(this.physics.state.x * 0.75, this.physics.state.y + 1.1, this.physics.state.z + 3.2)
-      );
-    }
+    this.cameraCtrl?.updateFollow(
+      dt,
+      this.physics.state,
+      this.settings.cameraSensitivity,
+      !this.physics.state.grounded && this.physics.state.vy < -5
+    );
 
     const now = performance.now();
     if (now - this.lastHudEmit > 60) {
@@ -530,7 +550,7 @@ export class RobotBalance3DGame implements GameInstance {
   public pause(): void {
     if (this.screen === 'playing') {
       this.screen = 'paused';
-      this.ui?.renderPause(this.audio.isMuted(), this.audio.getVolume());
+      this.ui?.renderPause(this.settings);
     }
   }
 

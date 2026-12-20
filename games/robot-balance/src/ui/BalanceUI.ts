@@ -2,6 +2,7 @@ import { BALANCE_LEVELS, BALANCE_WORLDS, getBalanceLevelsByWorld } from '../conf
 import type {
   BalanceLevelDefinition,
   BalanceProgressState,
+  BalanceSettings,
   BalanceStatus,
   BalanceWorldDefinition,
   LevelCompletionResult,
@@ -28,6 +29,7 @@ export interface BalanceUICallbacks {
   onTogglePause(): void;
   onToggleSound(): void;
   onVolumeChange(vol: number): void;
+  onUpdateSettings(partial: Partial<BalanceSettings>): void;
   onOpenSettings(): void;
   onRetryCheckpoint(): void;
   onRestartLevel(): void;
@@ -331,24 +333,26 @@ export class BalanceUI {
   public mountHud(data: BalanceHudData, showTutorial: boolean): void {
     this.root.innerHTML = `
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:12px 16px;">
-        <!-- Top Left: Level, Checkpoint, Progress -->
-        <div class="rb-glass" style="border-radius:12px;padding:8px 13px;min-width:165px;">
-          <div style="font-size:10px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:${data.world.accentHex};">
-            LVL ${data.level.id} &middot; ${esc(data.level.name)}
+        <!-- Top Left: World, Level, Checkpoint, Progress -->
+        <div class="rb-glass" style="border-radius:12px;padding:8px 13px;min-width:175px;">
+          <div style="font-size:9px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:${data.world.accentHex};">
+            W${data.world.id} ${esc(data.world.name)} &middot; LVL ${data.level.id}
           </div>
-          <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:800;margin-top:3px;">
+          <div style="font-size:12px;font-weight:900;margin-top:1px;">${esc(data.level.name)}</div>
+          <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:800;margin-top:3px;color:#CBD5E1;">
             <span id="rb-hud-cp">CP ${data.checkpointIdx}/${data.totalCheckpoints}</span>
             <span id="rb-hud-prog" style="color:${data.world.accentHex};">${data.progressPct}%</span>
           </div>
         </div>
 
-        <!-- Top Center: Balance Meter -->
-        <div class="rb-glass" style="border-radius:12px;padding:8px 14px;min-width:190px;text-align:center;">
+        <!-- Top Center: 4-State Stability Gauge -->
+        <div class="rb-glass" style="border-radius:12px;padding:8px 14px;min-width:210px;text-align:center;">
           <div style="display:flex;justify-content:space-between;font-size:10px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;">
+            <span style="color:#94A3B8;">STABILITY</span>
             <span id="rb-hud-bal-status" style="color:#10B981;">STABLE</span>
             <span id="rb-hud-bal-pct">${data.stabilityPct}%</span>
           </div>
-          <div style="height:6px;border-radius:99px;background:rgba(148,163,184,0.22);margin-top:5px;overflow:hidden;">
+          <div style="height:7px;border-radius:99px;background:rgba(148,163,184,0.22);margin-top:5px;overflow:hidden;">
             <div id="rb-hud-bal-bar" style="height:100%;width:${data.stabilityPct}%;background:#10B981;transition:width 0.08s linear,background 0.12s;"></div>
           </div>
         </div>
@@ -496,49 +500,83 @@ export class BalanceUI {
     if (r.crystals) r.crystals.textContent = `💎 ${data.crystals}/${data.totalCrystals}`;
     if (r.mute) r.mute.textContent = data.muted ? 'MUTE' : 'SFX';
 
+    const pct = data.stabilityPct;
     const color =
-      data.balanceStatus === 'stable'
+      pct >= 70
         ? '#10B981'
-        : data.balanceStatus === 'warning'
-          ? '#F59E0B'
-          : '#EF4444';
+        : pct >= 45
+          ? '#FACC15'
+          : pct >= 20
+            ? '#F97316'
+            : '#EF4444';
     const label =
-      data.balanceStatus === 'stable'
+      pct >= 70
         ? 'STABLE'
-        : data.balanceStatus === 'warning'
-          ? 'LOSING BALANCE'
-          : 'CRITICAL!';
-    if (r.balPct) r.balPct.textContent = `${data.stabilityPct}%`;
+        : pct >= 45
+          ? 'WARNING'
+          : pct >= 20
+            ? 'CRITICAL'
+            : 'FALLING RISK';
+    if (r.balPct) r.balPct.textContent = `${pct}%`;
     if (r.balStatus) {
       r.balStatus.textContent = label;
       r.balStatus.style.color = color;
     }
     if (r.balBar) {
-      r.balBar.style.width = `${data.stabilityPct}%`;
+      r.balBar.style.width = `${pct}%`;
       r.balBar.style.background = color;
     }
   }
 
-  public renderPause(muted: boolean, volume: number): void {
+  public renderPause(settings: BalanceSettings): void {
     this.hudRefs = {};
     this.root.innerHTML = `
-      <div class="rb-pe" style="position:absolute;inset:0;background:rgba(4,8,18,0.68);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px;">
-        <div class="rb-glass" style="width:100%;max-width:340px;border-radius:18px;padding:22px;text-align:center;">
+      <div class="rb-pe" style="position:absolute;inset:0;background:rgba(4,8,18,0.72);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px;">
+        <div class="rb-glass" style="width:100%;max-width:380px;border-radius:18px;padding:22px;text-align:center;">
           <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;color:#38BDF8;text-transform:uppercase;">Gyro Suspended</div>
           <div style="font-size:22px;font-weight:900;margin:4px 0 14px;">PAUSED &amp; SETTINGS</div>
-          <div style="text-align:left;margin-bottom:14px;padding:10px;border-radius:12px;background:rgba(15,23,42,0.8);border:1px solid rgba(148,163,184,0.16);">
-            <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-bottom:6px;">
-              <span>Audio Volume</span>
-              <span id="rb-vol-val">${Math.round(volume * 100)}%</span>
+
+          <div style="text-align:left;margin-bottom:14px;padding:12px;border-radius:12px;background:rgba(15,23,42,0.82);border:1px solid rgba(148,163,184,0.16);display:flex;flex-direction:column;gap:10px;">
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-bottom:4px;">
+                <span>Sound Effects Volume</span>
+                <span id="rb-vol-val">${Math.round(settings.sfxVolume * 100)}%</span>
+              </div>
+              <input id="rb-vol-range" type="range" min="0" max="100" value="${Math.round(settings.sfxVolume * 100)}" style="width:100%;accent-color:#06B6D4;" />
             </div>
-            <input id="rb-vol-range" type="range" min="0" max="100" value="${Math.round(volume * 100)}" style="width:100%;accent-color:#06B6D4;" />
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-bottom:4px;">
+                <span>Camera Sensitivity</span>
+                <span id="rb-cam-val">${settings.cameraSensitivity.toFixed(1)}x</span>
+              </div>
+              <input id="rb-cam-range" type="range" min="50" max="180" value="${Math.round(settings.cameraSensitivity * 100)}" style="width:100%;accent-color:#06B6D4;" />
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-bottom:4px;">
+                <span>Control Sensitivity</span>
+                <span id="rb-ctrl-val">${settings.controlSensitivity.toFixed(1)}x</span>
+              </div>
+              <input id="rb-ctrl-range" type="range" min="50" max="160" value="${Math.round(settings.controlSensitivity * 100)}" style="width:100%;accent-color:#06B6D4;" />
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;">
+              <span>Graphics Quality</span>
+              <div style="display:flex;gap:4px;">
+                ${(['low', 'medium', 'high'] as const)
+                  .map(
+                    (q) =>
+                      `<button type="button" data-qual="${q}" class="rb-btn ${settings.graphicsQuality === q ? 'rb-btn-primary' : 'rb-btn-slate'}" style="padding:4px 8px;font-size:10px;">${q}</button>`
+                  )
+                  .join('')}
+              </div>
+            </div>
           </div>
+
           <div style="display:flex;flex-direction:column;gap:8px;">
             <button type="button" id="rb-p-resume" class="rb-btn rb-btn-primary">Resume</button>
-            <button type="button" id="rb-p-cp" class="rb-btn rb-btn-slate">Retry Checkpoint</button>
+            <button type="button" id="rb-p-cp" class="rb-btn rb-btn-slate">Restart Checkpoint</button>
             <button type="button" id="rb-p-restart" class="rb-btn rb-btn-slate">Restart Level</button>
-            <button type="button" id="rb-p-mute" class="rb-btn rb-btn-slate">Sound: ${muted ? 'Off' : 'On'}</button>
-            <button type="button" id="rb-p-levels" class="rb-btn rb-btn-slate">Back to Levels</button>
+            <button type="button" id="rb-p-mute" class="rb-btn rb-btn-slate">Sound Effects: ${settings.sfxEnabled ? 'On' : 'Off'}</button>
+            <button type="button" id="rb-p-levels" class="rb-btn rb-btn-slate">Exit to Levels</button>
           </div>
         </div>
       </div>
@@ -568,6 +606,24 @@ export class BalanceUI {
       const lbl = this.root.querySelector('#rb-vol-val');
       if (lbl) lbl.textContent = `${val}%`;
       this.cb.onVolumeChange(val / 100);
+    });
+    this.root.querySelector<HTMLInputElement>('#rb-cam-range')?.addEventListener('input', (e) => {
+      const val = Number((e.target as HTMLInputElement).value) / 100;
+      const lbl = this.root.querySelector('#rb-cam-val');
+      if (lbl) lbl.textContent = `${val.toFixed(1)}x`;
+      this.cb.onUpdateSettings({ cameraSensitivity: val });
+    });
+    this.root.querySelector<HTMLInputElement>('#rb-ctrl-range')?.addEventListener('input', (e) => {
+      const val = Number((e.target as HTMLInputElement).value) / 100;
+      const lbl = this.root.querySelector('#rb-ctrl-val');
+      if (lbl) lbl.textContent = `${val.toFixed(1)}x`;
+      this.cb.onUpdateSettings({ controlSensitivity: val });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-qual]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const q = b.dataset.qual as BalanceSettings['graphicsQuality'];
+        this.cb.onUpdateSettings({ graphicsQuality: q });
+      });
     });
   }
 
@@ -656,7 +712,7 @@ export class BalanceUI {
           <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;color:#F87171;text-transform:uppercase;">
             Level ${level.id} &middot; ${esc(level.name)}
           </div>
-          <h2 style="font-size:23px;font-weight:900;margin:4px 0 12px;">WHOOPS! LOST YOUR BALANCE!</h2>
+          <h2 style="font-size:23px;font-weight:900;margin:4px 0 12px;">LOST YOUR BALANCE!</h2>
           <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:16px;">
             <div style="padding:9px;border-radius:10px;background:rgba(15,23,42,0.82);">
               <div style="font-size:9px;color:#94A3B8;font-weight:800;">CHECKPOINT</div>

@@ -18,9 +18,12 @@ export interface PlatformRuntime {
   rollRad: number;
   yawRad: number;
   prevYawRad: number;
+  weightRollRad: number;
+  weightRollVel: number;
   collapseTriggered: boolean;
   collapseTimer: number;
   collapsed: boolean;
+  collapseFallOffset: number;
 }
 
 export interface PhysicsStepInput {
@@ -28,6 +31,7 @@ export interface PhysicsStepInput {
   moveZ: number; // -1..1
   balanceInput: number; // -1..1 (Q/E)
   jumpRequested: boolean;
+  controlSensitivity?: number;
 }
 
 export interface PhysicsStepEvents {
@@ -95,9 +99,12 @@ export class PhysicsManager {
       rollRad: 0,
       yawRad: 0,
       prevYawRad: 0,
+      weightRollRad: 0,
+      weightRollVel: 0,
       collapseTriggered: false,
       collapseTimer: 0,
       collapsed: false,
+      collapseFallOffset: 0,
     }));
   }
 
@@ -114,6 +121,9 @@ export class PhysicsManager {
       p.collapseTriggered = false;
       p.collapseTimer = 0;
       p.collapsed = false;
+      p.collapseFallOffset = 0;
+      p.weightRollRad = 0;
+      p.weightRollVel = 0;
     }
   }
 
@@ -181,7 +191,9 @@ export class PhysicsManager {
         const rad = (sp.tiltAmplitudeDeg * Math.PI) / 180;
         const osc = Math.sin(this.simTime * sp.tiltSpeed) * rad;
         if (sp.tiltAxis === 'x') p.pitchRad = ((sp.slopePitchDeg ?? 0) * Math.PI) / 180 + osc;
-        else p.rollRad = osc;
+        else p.rollRad = osc + p.weightRollRad;
+      } else if (sp.kind === 'tilting') {
+        p.rollRad = p.weightRollRad;
       }
       if (sp.swingAmplitudeDeg && sp.swingSpeed) {
         const rad = (sp.swingAmplitudeDeg * Math.PI) / 180;
@@ -196,6 +208,9 @@ export class PhysicsManager {
         if (p.collapseTimer >= limit) {
           p.collapsed = true;
         }
+      }
+      if (p.collapsed && p.collapseFallOffset < 16) {
+        p.collapseFallOffset += 18 * dt;
       }
     }
 
@@ -219,9 +234,10 @@ export class PhysicsManager {
     }
 
     // 3. Horizontal acceleration, friction & momentum
+    const sens = input.controlSensitivity ?? 1.0;
     const friction = s.grounded ? s.surfaceFriction : 0.32;
-    const targetVx = input.moveX * MAX_WALK_SPEED;
-    const targetVz = input.moveZ * MAX_WALK_SPEED;
+    const targetVx = input.moveX * MAX_WALK_SPEED * sens;
+    const targetVz = input.moveZ * MAX_WALK_SPEED * sens;
     const accelRate = (s.grounded ? 26 : 11) * (0.35 + friction * 0.65);
 
     const dvx = targetVx - s.vx;
@@ -325,12 +341,26 @@ export class PhysicsManager {
             if (p.spec.kind === 'collapsing' && !p.collapseTriggered) {
               p.collapseTriggered = true;
             }
+            // Weight-reactive tilting when standing off-center on tilting platforms
+            if (p.spec.kind === 'tilting') {
+              const weightOffset = Math.max(-1, Math.min(1, localX / Math.max(0.3, p.spec.size.x * 0.5)));
+              p.weightRollVel += (weightOffset * 1.9 - p.weightRollRad * 4.5 - p.weightRollVel * 3.2) * dt;
+              p.weightRollRad = Math.max(-0.28, Math.min(0.28, p.weightRollRad + p.weightRollVel * dt));
+            }
             // Measure how close robot is to left/right edge for balance torque
             edgeOverhangRatio = Math.max(-1, Math.min(1, localX / Math.max(0.25, p.spec.size.x * 0.5)));
             if (Math.abs(edgeOverhangRatio) < 0.55) edgeOverhangRatio = 0;
           }
           break;
         }
+      }
+    }
+
+    // Spring unloaded tilting platforms gently back to level
+    for (const p of this.platforms) {
+      if (p.spec.kind === 'tilting' && p.spec.id !== s.standingPlatformId) {
+        p.weightRollVel += (-p.weightRollRad * 4.5 - p.weightRollVel * 3.2) * dt;
+        p.weightRollRad += p.weightRollVel * dt;
       }
     }
 

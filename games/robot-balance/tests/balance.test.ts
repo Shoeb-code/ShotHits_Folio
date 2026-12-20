@@ -125,4 +125,32 @@ describe('Robot Balance 3D — Physics, Balance, 30 Levels & Progression', () =>
     expect(comp.unlockedNextLevel?.id).toBe(2);
     expect(prog.isLevelUnlocked(2)).toBe(true);
   });
+
+  it('reacts to off-center robot weight on tilting platforms and triggers collapsing platform drop + recovery', () => {
+    // Level 7 has tilting platform t1
+    const lvl7 = BALANCE_LEVELS[6];
+    const physTilt = new PhysicsManager(lvl7);
+    const tiltPlat = physTilt.platforms.find((p) => p.spec.kind === 'tilting')!;
+    physTilt.respawnAt(tiltPlat.x + 0.85, tiltPlat.y + tiltPlat.spec.size.y * 0.5 + 0.05, tiltPlat.z);
+    for (let i = 0; i < 45; i++) {
+      physTilt.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false });
+    }
+    expect(tiltPlat.weightRollRad).toBeGreaterThan(0.02);
+
+    // Level 18 has collapsing platform fp1
+    const lvl18 = BALANCE_LEVELS[17];
+    const physCol = new PhysicsManager(lvl18);
+    const colPlat = physCol.platforms.find((p) => p.spec.kind === 'collapsing')!;
+    physCol.respawnAt(colPlat.x, colPlat.y + colPlat.spec.size.y * 0.5 + 0.05, colPlat.z);
+    for (let i = 0; i < 180; i++) {
+      physCol.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false });
+    }
+    expect(colPlat.collapsed).toBe(true);
+    expect(colPlat.collapseFallOffset).toBeGreaterThan(0);
+
+    // Respawn restores collapsing platform
+    physCol.respawnAt(0, 0.5, 0);
+    expect(colPlat.collapsed).toBe(false);
+    expect(colPlat.collapseFallOffset).toBe(0);
+  });
 });
