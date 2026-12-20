@@ -195,6 +195,42 @@ export const CORE_GAME_REGISTRY: GameRegistryEntry[] = [
     playCount: 4890,
     createdAt: '2026-12-14T10:00:00.000Z',
   },
+  {
+    id: 'game-robot-balance-3d',
+    title: 'Robot Balance 3D',
+    slug: 'robot-balance-3d',
+    shortDescription: '30-level physics-based 3D robot balancing adventure across 6 dynamic worlds.',
+    description:
+      'Control a gyro-stabilized futuristic robot across narrow beams, rotating gears, tilting floors, slippery cryo bridges, and Zero-G platforms. Collect energy crystals, activate checkpoints, and master center-of-mass physics.',
+    instructions:
+      'Move with WASD or Arrow Keys, jump with Space, and counter-lean with Q/E to keep your robot balanced. Reach the finish beacon on each of the 30 stages.',
+    thumbnail: '/thumbnails/robot-balance-3d.svg',
+    bannerImage: '/thumbnails/robot-balance-3d.svg',
+    engine: 'babylonjs',
+    gameType: '3d',
+    playerMode: 'singleplayer',
+    launchConfig: {
+      entryModule: '@playgrid/game-robot-balance',
+      allowFullscreen: true,
+    },
+    assetLocation: '/games/robot-balance-3d',
+    controls: [
+      { action: 'Move Robot', keys: ['W', 'A', 'S', 'D'], touchLabel: 'JOYSTICK' },
+      { action: 'Adjust Balance', keys: ['Q', 'E'], touchLabel: 'Q / E' },
+      { action: 'Jump', keys: ['Space'], touchLabel: 'JUMP' },
+      { action: 'Retry Checkpoint', keys: ['R'], touchLabel: 'RETRY' },
+    ],
+    categories: ['puzzle', 'adventure', 'casual-games', 'arcade'],
+    primaryCategory: 'adventure',
+    supportedDevices: ['desktop', 'mobile', 'tablet'],
+    version: '1.0.0',
+    status: 'published',
+    featured: true,
+    trending: true,
+    rating: 4.8,
+    playCount: 3120,
+    createdAt: '2026-12-20T10:00:00.000Z',
+  },
 ];
 
 export const LEGACY_GAME_SLUG_REDIRECTS: Record<string, string> = {

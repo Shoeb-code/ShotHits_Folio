@@ -1,0 +1,361 @@
+import type {
+  BalanceLevelDefinition,
+  BalanceTelemetry,
+  PlatformSpec,
+  RobotPhysicsState,
+} from '../types.js';
+import { BalanceController } from './BalanceController.js';
+
+export interface PlatformRuntime {
+  spec: PlatformSpec;
+  x: number;
+  y: number;
+  z: number;
+  prevX: number;
+  prevY: number;
+  prevZ: number;
+  pitchRad: number;
+  rollRad: number;
+  yawRad: number;
+  prevYawRad: number;
+  collapseTriggered: boolean;
+  collapseTimer: number;
+  collapsed: boolean;
+}
+
+export interface PhysicsStepInput {
+  moveX: number; // -1..1
+  moveZ: number; // -1..1
+  balanceInput: number; // -1..1 (Q/E)
+  jumpRequested: boolean;
+}
+
+export interface PhysicsStepEvents {
+  landed: boolean;
+  jumped: boolean;
+  sprung: boolean;
+  standingPlatform: PlatformRuntime | null;
+  telemetry: BalanceTelemetry;
+  fellOutOfBounds: boolean;
+}
+
+export const FIXED_DT = 1 / 120;
+const ROBOT_HALF_RADIUS = 0.34;
+const JUMP_SPEED = 10.6;
+const MAX_WALK_SPEED = 7.4;
+
+export class PhysicsManager {
+  public readonly balance = new BalanceController();
+  public platforms: PlatformRuntime[] = [];
+  public state: RobotPhysicsState;
+  private level!: BalanceLevelDefinition;
+  private simTime = 0;
+  private accumulator = 0;
+
+  constructor(level: BalanceLevelDefinition) {
+    this.state = this.makeInitialState(level);
+    this.loadLevel(level);
+  }
+
+  private makeInitialState(level: BalanceLevelDefinition): RobotPhysicsState {
+    return {
+      x: level.spawn.x,
+      y: level.spawn.y,
+      z: level.spawn.z,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      mass: 1.0,
+      rollAngle: 0,
+      rollVelocity: 0,
+      pitchAngle: 0,
+      pitchVelocity: 0,
+      grounded: false,
+      standingPlatformId: null,
+      surfaceFriction: 0.85,
+      coyoteTimer: 0,
+    };
+  }
+
+  public loadLevel(level: BalanceLevelDefinition): void {
+    this.level = level;
+    this.simTime = 0;
+    this.accumulator = 0;
+    this.balance.reset();
+    this.state = this.makeInitialState(level);
+    this.platforms = level.platforms.map((spec) => ({
+      spec,
+      x: spec.position.x,
+      y: spec.position.y,
+      z: spec.position.z,
+      prevX: spec.position.x,
+      prevY: spec.position.y,
+      prevZ: spec.position.z,
+      pitchRad: ((spec.slopePitchDeg ?? 0) * Math.PI) / 180,
+      rollRad: 0,
+      yawRad: 0,
+      prevYawRad: 0,
+      collapseTriggered: false,
+      collapseTimer: 0,
+      collapsed: false,
+    }));
+  }
+
+  public respawnAt(x: number, y: number, z: number): void {
+    this.balance.reset();
+    this.state = {
+      ...this.makeInitialState(this.level),
+      x,
+      y,
+      z,
+    };
+    // Restore any collapsed platforms so checkpoint recovery is always fair
+    for (const p of this.platforms) {
+      p.collapseTriggered = false;
+      p.collapseTimer = 0;
+      p.collapsed = false;
+    }
+  }
+
+  public stepFrame(frameDt: number, input: PhysicsStepInput): PhysicsStepEvents {
+    const clampedDt = Math.min(Math.max(frameDt, 0), 0.05);
+    this.accumulator += clampedDt;
+
+    let latestEvents: PhysicsStepEvents = {
+      landed: false,
+      jumped: false,
+      sprung: false,
+      standingPlatform: null,
+      telemetry: {
+        stabilityPct: 100,
+        status: 'stable',
+        rollAngle: this.state.rollAngle,
+        centerOfMassOffset: 0,
+        tippingOver: false,
+      },
+      fellOutOfBounds: false,
+    };
+
+    let jumpConsumed = false;
+    while (this.accumulator >= FIXED_DT) {
+      const sub = this.stepFixed(FIXED_DT, {
+        ...input,
+        jumpRequested: input.jumpRequested && !jumpConsumed,
+      });
+      if (sub.jumped) jumpConsumed = true;
+      latestEvents = {
+        ...sub,
+        landed: latestEvents.landed || sub.landed,
+        jumped: latestEvents.jumped || sub.jumped,
+        sprung: latestEvents.sprung || sub.sprung,
+      };
+      this.accumulator -= FIXED_DT;
+    }
+
+    return latestEvents;
+  }
+
+  public stepFixed(dt: number, input: PhysicsStepInput): PhysicsStepEvents {
+    this.simTime += dt;
+    const s = this.state;
+    const prevY = s.y;
+
+    // 1. Update all kinematic / dynamic platform transforms
+    for (const p of this.platforms) {
+      p.prevX = p.x;
+      p.prevY = p.y;
+      p.prevZ = p.z;
+      p.prevYawRad = p.yawRad;
+
+      const sp = p.spec;
+      if (sp.moveOffset && sp.moveSpeed) {
+        const sVal = Math.sin(this.simTime * sp.moveSpeed);
+        p.x = sp.position.x + sp.moveOffset.x * sVal;
+        p.y = sp.position.y + sp.moveOffset.y * sVal;
+        p.z = sp.position.z + sp.moveOffset.z * sVal;
+      }
+      if (sp.rotateSpeed) {
+        p.yawRad = this.simTime * sp.rotateSpeed;
+      }
+      if (sp.tiltAmplitudeDeg && sp.tiltSpeed) {
+        const rad = (sp.tiltAmplitudeDeg * Math.PI) / 180;
+        const osc = Math.sin(this.simTime * sp.tiltSpeed) * rad;
+        if (sp.tiltAxis === 'x') p.pitchRad = ((sp.slopePitchDeg ?? 0) * Math.PI) / 180 + osc;
+        else p.rollRad = osc;
+      }
+      if (sp.swingAmplitudeDeg && sp.swingSpeed) {
+        const rad = (sp.swingAmplitudeDeg * Math.PI) / 180;
+        p.rollRad = Math.sin(this.simTime * sp.swingSpeed) * rad;
+      }
+      if (sp.kind === 'floating' && !sp.moveOffset) {
+        p.y = sp.position.y + Math.sin(this.simTime * 1.4 + sp.position.x * 0.3) * 0.14;
+      }
+      if (sp.kind === 'collapsing' && p.collapseTriggered && !p.collapsed) {
+        p.collapseTimer += dt;
+        const limit = sp.collapseDelaySec ?? 1.05;
+        if (p.collapseTimer >= limit) {
+          p.collapsed = true;
+        }
+      }
+    }
+
+    // 2. Carry robot with currently standing moving/rotating platform
+    if (s.grounded && s.standingPlatformId) {
+      const host = this.platforms.find((p) => p.spec.id === s.standingPlatformId);
+      if (host && !host.collapsed) {
+        s.x += host.x - host.prevX;
+        s.y += host.y - host.prevY;
+        s.z += host.z - host.prevZ;
+        const dYaw = host.yawRad - host.prevYawRad;
+        if (Math.abs(dYaw) > 1e-7) {
+          const rx = s.x - host.x;
+          const rz = s.z - host.z;
+          const cos = Math.cos(dYaw);
+          const sin = Math.sin(dYaw);
+          s.x = host.x + rx * cos + rz * sin;
+          s.z = host.z - rx * sin + rz * cos;
+        }
+      }
+    }
+
+    // 3. Horizontal acceleration, friction & momentum
+    const friction = s.grounded ? s.surfaceFriction : 0.32;
+    const targetVx = input.moveX * MAX_WALK_SPEED;
+    const targetVz = input.moveZ * MAX_WALK_SPEED;
+    const accelRate = (s.grounded ? 26 : 11) * (0.35 + friction * 0.65);
+
+    const dvx = targetVx - s.vx;
+    const dvz = targetVz - s.vz;
+    const maxStepV = accelRate * dt;
+    s.vx += Math.abs(dvx) <= maxStepV ? dvx : Math.sign(dvx) * maxStepV;
+    s.vz += Math.abs(dvz) <= maxStepV ? dvz : Math.sign(dvz) * maxStepV;
+
+    // Wind force (e.g. Sky Islands Wind Challenge)
+    if (this.level.windForceX !== 0) {
+      s.vx += (this.level.windForceX / s.mass) * dt;
+    }
+
+    // Slope downhill pull
+    const currentHost = s.standingPlatformId
+      ? this.platforms.find((p) => p.spec.id === s.standingPlatformId) ?? null
+      : null;
+    if (s.grounded && currentHost) {
+      if (Math.abs(currentHost.pitchRad) > 0.01) {
+        s.vz -= Math.sin(currentHost.pitchRad) * 9.5 * dt;
+      }
+      if (Math.abs(currentHost.rollRad) > 0.01) {
+        s.vx += Math.sin(currentHost.rollRad) * 7.2 * dt;
+      }
+    }
+
+    // Linear damping when no input
+    if (Math.abs(input.moveX) < 0.05 && s.grounded) {
+      s.vx *= Math.max(0, 1 - friction * 7.5 * dt);
+    }
+    if (Math.abs(input.moveZ) < 0.05 && s.grounded) {
+      s.vz *= Math.max(0, 1 - friction * 7.5 * dt);
+    }
+
+    // 4. Jump with brief coyote-time forgiveness
+    let jumped = false;
+    if (s.grounded) s.coyoteTimer = 0.1;
+    else s.coyoteTimer = Math.max(0, s.coyoteTimer - dt);
+
+    if (input.jumpRequested && s.coyoteTimer > 0) {
+      s.vy = JUMP_SPEED;
+      s.grounded = false;
+      s.standingPlatformId = null;
+      s.coyoteTimer = 0;
+      jumped = true;
+    }
+
+    // 5. Gravity integration
+    s.vy += this.level.gravity * dt;
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+    s.z += s.vz * dt;
+
+    // 6. Ground contact & swept platform collision
+    let landed = false;
+    let sprung = false;
+    let standingPlatform: PlatformRuntime | null = null;
+    let edgeOverhangRatio = 0;
+    const wasGrounded = s.grounded;
+
+    s.grounded = false;
+    s.standingPlatformId = null;
+
+    for (const p of this.platforms) {
+      if (p.collapsed) continue;
+
+      // Map robot XZ into platform's local rotated frame
+      const dx = s.x - p.x;
+      const dz = s.z - p.z;
+      const cos = Math.cos(-p.yawRad);
+      const sin = Math.sin(-p.yawRad);
+      const localX = dx * cos + dz * sin;
+      const localZ = -dx * sin + dz * cos;
+
+      const halfW = p.spec.size.x * 0.5 + ROBOT_HALF_RADIUS * 0.65;
+      const halfL = p.spec.size.z * 0.5 + ROBOT_HALF_RADIUS * 0.65;
+
+      if (Math.abs(localX) <= halfW && Math.abs(localZ) <= halfL) {
+        // Compute exact top surface Y accounting for slope/tilt
+        const topY =
+          p.y +
+          p.spec.size.y * 0.5 +
+          Math.tan(p.pitchRad) * localZ -
+          Math.tan(p.rollRad) * localX;
+
+        if (s.vy <= 0.6 && prevY >= topY - 0.24 && s.y <= topY + 0.06) {
+          s.y = topY;
+          if (!wasGrounded && s.vy < -2.2) landed = true;
+
+          if (p.spec.kind === 'spring') {
+            s.vy = p.spec.springImpulse ?? 15.2;
+            s.grounded = false;
+            sprung = true;
+          } else {
+            s.vy = 0;
+            s.grounded = true;
+            s.standingPlatformId = p.spec.id;
+            s.surfaceFriction = p.spec.friction ?? (p.spec.kind === 'ice' ? 0.16 : 0.85);
+            standingPlatform = p;
+
+            if (p.spec.kind === 'collapsing' && !p.collapseTriggered) {
+              p.collapseTriggered = true;
+            }
+            // Measure how close robot is to left/right edge for balance torque
+            edgeOverhangRatio = Math.max(-1, Math.min(1, localX / Math.max(0.25, p.spec.size.x * 0.5)));
+            if (Math.abs(edgeOverhangRatio) < 0.55) edgeOverhangRatio = 0;
+          }
+          break;
+        }
+      }
+    }
+
+    // 7. Smooth visual pitch response to forward/backward movement
+    const targetPitch = input.moveZ * 0.12;
+    s.pitchAngle += (targetPitch - s.pitchAngle) * Math.min(1, dt * 10);
+
+    // 8. Balance physics step
+    const telemetry = this.balance.step(s, {
+      dt,
+      moveInputX: input.moveX,
+      balanceInput: input.balanceInput,
+      platformRollRad: standingPlatform?.rollRad ?? 0,
+      edgeOverhangRatio,
+      windForceX: this.level.windForceX,
+      instabilityFactor: this.level.instabilityFactor,
+    });
+
+    return {
+      landed,
+      jumped,
+      sprung,
+      standingPlatform,
+      telemetry,
+      fellOutOfBounds: s.y < this.level.fallLimitY,
+    };
+  }
+}

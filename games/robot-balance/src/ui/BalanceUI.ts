@@ -1,0 +1,701 @@
+import { BALANCE_LEVELS, BALANCE_WORLDS, getBalanceLevelsByWorld } from '../config/levels.js';
+import type {
+  BalanceLevelDefinition,
+  BalanceProgressState,
+  BalanceStatus,
+  BalanceWorldDefinition,
+  LevelCompletionResult,
+} from '../types.js';
+
+export interface BalanceHudData {
+  level: BalanceLevelDefinition;
+  world: BalanceWorldDefinition;
+  checkpointIdx: number;
+  totalCheckpoints: number;
+  progressPct: number;
+  distanceRemaining: number;
+  stabilityPct: number;
+  balanceStatus: BalanceStatus;
+  crystals: number;
+  totalCrystals: number;
+  muted: boolean;
+}
+
+export interface BalanceUICallbacks {
+  onSelectWorld(worldId: number): void;
+  onSelectLevel(levelId: number): void;
+  onPlayLevel(level: BalanceLevelDefinition): void;
+  onTogglePause(): void;
+  onToggleSound(): void;
+  onVolumeChange(vol: number): void;
+  onOpenSettings(): void;
+  onRetryCheckpoint(): void;
+  onRestartLevel(): void;
+  onBackToLevels(): void;
+  onNextLevel(level: BalanceLevelDefinition): void;
+  onDismissTutorial(): void;
+  onTouchMove(x: number, z: number): void;
+  onTouchBalance(dir: -1 | 0 | 1): void;
+  onTouchJump(): void;
+  onUserInteract(): void;
+}
+
+const STYLE_ID = 'robot-balance-ui-styles-v1';
+
+function injectStyles(): void {
+  if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return;
+  const s = document.createElement('style');
+  s.id = STYLE_ID;
+  s.textContent = `
+    .rb-overlay {
+      position: absolute; inset: 0; pointer-events: none; z-index: 16;
+      font-family: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+      color: #F8FAFC; display: flex; flex-direction: column; overflow: hidden;
+      user-select: none; -webkit-user-select: none;
+    }
+    .rb-pe { pointer-events: auto; }
+    .rb-glass {
+      background: rgba(8, 14, 28, 0.84);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 18px 44px -14px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .rb-btn {
+      pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 10px 16px; border-radius: 12px; border: 1px solid rgba(148, 163, 184, 0.28);
+      font-weight: 800; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase;
+      cursor: pointer; transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .rb-btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.08); }
+    .rb-btn:active:not(:disabled) { transform: translateY(1px); }
+    .rb-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .rb-btn-primary {
+      background: linear-gradient(180deg, #0EA5E9 0%, #0284C7 100%);
+      color: #FFFFFF; border-color: rgba(125, 211, 252, 0.65);
+    }
+    .rb-btn-success {
+      background: linear-gradient(180deg, #10B981 0%, #059669 100%);
+      color: #FFFFFF; border-color: rgba(110, 231, 183, 0.65);
+    }
+    .rb-btn-danger {
+      background: linear-gradient(180deg, #EF4444 0%, #B91C1C 100%);
+      color: #FFFFFF; border-color: rgba(252, 165, 165, 0.55);
+    }
+    .rb-btn-slate {
+      background: rgba(15, 23, 42, 0.9); color: #E2E8F0;
+      border-color: rgba(148, 163, 184, 0.3);
+    }
+    .rb-btn-icon {
+      padding: 7px 10px; min-width: 36px; border-radius: 10px;
+      background: rgba(15, 23, 42, 0.85); color: #E2E8F0;
+      border: 1px solid rgba(148, 163, 184, 0.28); font-size: 12px;
+    }
+    .rb-pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 10px;
+      background: rgba(15, 23, 42, 0.86); border: 1px solid rgba(148, 163, 184, 0.22);
+      font-size: 11px; font-weight: 800; color: #E2E8F0;
+    }
+    .rb-scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(148,163,184,0.3) transparent; }
+    .rb-world-card {
+      text-align: left; padding: 10px 12px; border-radius: 12px; cursor: pointer;
+      background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(148, 163, 184, 0.18);
+      transition: transform 0.14s ease, border-color 0.14s ease;
+    }
+    .rb-world-card.is-active { background: rgba(14, 28, 52, 0.94); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .rb-world-card.is-locked { opacity: 0.5; cursor: not-allowed; }
+    .rb-lvl-node {
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      padding: 10px 6px; border-radius: 12px; cursor: pointer;
+      background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(148, 163, 184, 0.22);
+    }
+    .rb-lvl-node.is-selected { border-color: var(--accent); background: rgba(14, 28, 52, 0.96); box-shadow: 0 0 0 1px var(--accent); }
+    .rb-lvl-node.is-done { border-color: rgba(16, 185, 129, 0.55); }
+    .rb-lvl-node.is-locked { opacity: 0.45; cursor: not-allowed; }
+    .rb-touch-pad {
+      pointer-events: auto; position: relative; width: 104px; height: 104px; border-radius: 999px;
+      background: rgba(8, 14, 28, 0.72); border: 1px solid rgba(148, 163, 184, 0.32);
+      touch-action: none;
+    }
+    .rb-touch-knob {
+      position: absolute; left: 50%; top: 50%; width: 40px; height: 40px;
+      margin-left: -20px; margin-top: -20px; border-radius: 999px;
+      background: rgba(14, 165, 233, 0.85); border: 2px solid #BAE6FD;
+      pointer-events: none;
+    }
+    .rb-touch-btn {
+      pointer-events: auto; width: 52px; height: 48px; border-radius: 12px;
+      background: rgba(8, 14, 28, 0.78); border: 1px solid rgba(148, 163, 184, 0.35);
+      color: #F8FAFC; font-weight: 800; font-size: 12px; cursor: pointer;
+    }
+    .rb-touch-btn:active { background: rgba(14, 165, 233, 0.55); }
+    @keyframes rbToast {
+      0% { opacity: 0; transform: translate(-50%, -8px); }
+      15% { opacity: 1; transform: translate(-50%, 0); }
+      85% { opacity: 1; transform: translate(-50%, 0); }
+      100% { opacity: 0; transform: translate(-50%, -8px); }
+    }
+    .rb-toast {
+      position: absolute; top: 76px; left: 50%; transform: translateX(-50%); z-index: 30;
+      padding: 8px 16px; border-radius: 999px; font-size: 11px; font-weight: 800;
+      letter-spacing: 0.06em; text-transform: uppercase;
+      background: rgba(16, 185, 129, 0.92); color: #FFFFFF; border: 1px solid #A7F3D0;
+      animation: rbToast 2.2s ease forwards; pointer-events: none;
+    }
+    @media (max-width: 760px) {
+      .rb-map-grid { grid-template-columns: 1fr !important; }
+    }
+  `;
+  document.head.appendChild(s);
+}
+
+function starSvg(filled: boolean, size = 14): string {
+  const fill = filled ? '#FACC15' : 'rgba(148,163,184,0.28)';
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.3l-5.9 3.2 1.2-6.5-4.8-4.6 6.6-.9z"/></svg>`;
+}
+
+function esc(raw: string): string {
+  return raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+export class BalanceUI {
+  private root: HTMLDivElement;
+  private cb: BalanceUICallbacks;
+  private toastTimer: number | null = null;
+  private hudRefs: {
+    cp?: HTMLElement | null;
+    prog?: HTMLElement | null;
+    dist?: HTMLElement | null;
+    balBar?: HTMLElement | null;
+    balPct?: HTMLElement | null;
+    balStatus?: HTMLElement | null;
+    crystals?: HTMLElement | null;
+    mute?: HTMLElement | null;
+  } = {};
+
+  constructor(parent: HTMLElement, callbacks: BalanceUICallbacks) {
+    injectStyles();
+    this.cb = callbacks;
+    this.root = document.createElement('div');
+    this.root.className = 'rb-overlay';
+    parent.appendChild(this.root);
+  }
+
+  public showToast(msg: string): void {
+    this.root.querySelector('.rb-toast')?.remove();
+    const el = document.createElement('div');
+    el.className = 'rb-toast';
+    el.textContent = msg;
+    this.root.appendChild(el);
+    if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => {
+      el.remove();
+      this.toastTimer = null;
+    }, 2200);
+  }
+
+  public renderWorldSelect(
+    progress: BalanceProgressState,
+    selectedWorld: BalanceWorldDefinition,
+    selectedLevel: BalanceLevelDefinition,
+    isWorldUnlocked: (id: number) => boolean,
+    isLevelUnlocked: (id: number) => boolean,
+    muted: boolean
+  ): void {
+    this.hudRefs = {};
+    const totalStars = Object.values(progress.levels).reduce((s, r) => s + (r.stars ?? 0), 0);
+    const completedTotal = Object.values(progress.levels).filter((r) => r.completed).length;
+    const worldLevels = getBalanceLevelsByWorld(selectedWorld.id);
+    const lvlRec = progress.levels[selectedLevel.id];
+    const canLaunch = isLevelUnlocked(selectedLevel.id);
+
+    const worldsHtml = BALANCE_WORLDS.map((w) => {
+      const unlocked = isWorldUnlocked(w.id);
+      const wLvls = getBalanceLevelsByWorld(w.id);
+      const wStars = wLvls.reduce((s, l) => s + (progress.levels[l.id]?.stars ?? 0), 0);
+      const wDone = wLvls.filter((l) => progress.levels[l.id]?.completed).length;
+      const active = w.id === selectedWorld.id;
+      return `
+        <button type="button" data-world-id="${w.id}"
+          class="rb-world-card rb-pe ${active ? 'is-active' : ''} ${!unlocked ? 'is-locked' : ''}"
+          style="--accent:${w.accentHex};" ${!unlocked ? 'disabled' : ''}>
+          <div style="display:flex;justify-content:space-between;font-size:10px;font-weight:800;color:${unlocked ? w.accentHex : '#64748B'};text-transform:uppercase;">
+            <span>World ${w.id}</span>
+            <span>${unlocked ? `${wDone}/5` : 'LOCKED'}</span>
+          </div>
+          <div style="font-size:14px;font-weight:800;margin-top:2px;">${esc(w.name)}</div>
+          <div style="display:flex;justify-content:space-between;margin-top:5px;font-size:10px;color:#94A3B8;">
+            <span>${esc(w.difficultyLabel)}</span>
+            <span style="color:#FACC15;font-weight:800;">${wStars}/15 ★</span>
+          </div>
+        </button>
+      `;
+    }).join('');
+
+    const levelsHtml = worldLevels
+      .map((l) => {
+        const unlocked = isLevelUnlocked(l.id);
+        const rec = progress.levels[l.id];
+        const selected = l.id === selectedLevel.id;
+        const stars = rec?.stars ?? 0;
+        return `
+          <button type="button" data-level-id="${l.id}"
+            class="rb-lvl-node rb-pe ${selected ? 'is-selected' : ''} ${rec?.completed ? 'is-done' : ''} ${!unlocked ? 'is-locked' : ''}"
+            style="--accent:${selectedWorld.accentHex};" ${!unlocked ? 'disabled' : ''}>
+            <span style="font-size:10px;font-weight:800;color:${selected ? selectedWorld.accentHex : '#94A3B8'};">LVL ${l.id}</span>
+            <span style="font-size:13px;font-weight:900;">${unlocked ? l.orderInWorld : '🔒'}</span>
+            <span style="display:inline-flex;gap:1px;">${starSvg(stars >= 1, 11)}${starSvg(stars >= 2, 11)}${starSvg(stars >= 3, 11)}</span>
+          </button>
+        `;
+      })
+      .join('');
+
+    this.root.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;gap:10px;flex-wrap:wrap;background:linear-gradient(180deg,rgba(6,11,22,0.92),transparent);">
+        <div>
+          <div style="font-size:15px;font-weight:900;letter-spacing:0.08em;text-transform:uppercase;">Robot Balance 3D</div>
+          <div style="font-size:10px;font-weight:700;color:#94A3B8;text-transform:uppercase;letter-spacing:0.08em;">30 Physics Balance Courses</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <span class="rb-pill">LV ${progress.playerLevel} &middot; ${progress.xp} XP</span>
+          <span class="rb-pill" style="color:#FDE047;">★ ${totalStars}/90</span>
+          <span class="rb-pill" style="color:#FCD34D;">${progress.walletCoins} COINS</span>
+          <span class="rb-pill" style="color:#94A3B8;">${completedTotal}/30 CLEARED</span>
+          <button type="button" id="rb-mute-btn" class="rb-btn rb-btn-icon">${muted ? 'MUTE' : 'SFX'}</button>
+        </div>
+      </div>
+
+      <div class="rb-scroll" style="flex:1;display:flex;align-items:flex-end;padding:12px 16px 16px;">
+        <div class="rb-map-grid rb-pe" style="width:100%;max-width:1160px;margin:0 auto;display:grid;grid-template-columns:1.05fr 1fr;gap:14px;align-items:end;">
+          <div class="rb-glass" style="border-radius:16px;padding:14px;">
+            <div style="display:flex;justify-content:space-between;margin-bottom:10px;">
+              <span style="font-size:11px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;color:#94A3B8;">6 Balance Worlds</span>
+              <span style="font-size:11px;font-weight:700;color:${selectedWorld.accentHex};">${esc(selectedWorld.subtitle)}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;">
+              ${worldsHtml}
+            </div>
+          </div>
+
+          <div class="rb-glass" style="border-radius:16px;padding:16px;border-color:${selectedWorld.accentHex}44;">
+            <div style="font-size:10px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;color:${selectedWorld.accentHex};">
+              World ${selectedWorld.id} &middot; ${esc(selectedWorld.name)} &middot; Level ${selectedLevel.id}/30
+            </div>
+            <div style="font-size:21px;font-weight:900;margin:2px 0 10px;">${esc(selectedLevel.name)}</div>
+
+            <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:12px;">
+              ${levelsHtml}
+            </div>
+
+            <div style="font-size:12px;color:#CBD5E1;line-height:1.45;margin-bottom:12px;">${esc(selectedLevel.description)}</div>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:10px;border-top:1px solid rgba(148,163,184,0.16);">
+              <div style="display:flex;gap:14px;font-size:11px;color:#94A3B8;font-weight:700;">
+                <span>BEST TIME <strong style="color:#F8FAFC;">${lvlRec?.bestTimeSec ? `${lvlRec.bestTimeSec.toFixed(1)}s` : '—'}</strong></span>
+                <span>PAR <strong style="color:${selectedWorld.accentHex};">${selectedLevel.parTimeSec}s</strong></span>
+                <span>CRYSTALS <strong style="color:#67E8F9;">${selectedLevel.crystals.length}</strong></span>
+              </div>
+              <button type="button" id="rb-launch-btn" class="rb-btn rb-btn-primary"
+                style="background:${selectedWorld.accentHex};color:#04101B;border-color:${selectedWorld.accentHex};"
+                ${!canLaunch ? 'disabled' : ''}>
+                ${canLaunch ? `Start Level ${selectedLevel.id}` : 'Locked'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.root.querySelector('#rb-mute-btn')?.addEventListener('click', () => {
+      this.cb.onUserInteract();
+      this.cb.onToggleSound();
+    });
+    this.root.querySelector('#rb-launch-btn')?.addEventListener('click', () => {
+      this.cb.onUserInteract();
+      if (canLaunch) this.cb.onPlayLevel(selectedLevel);
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-world-id]').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.cb.onUserInteract();
+        this.cb.onSelectWorld(Number(b.dataset.worldId));
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-level-id]').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.cb.onUserInteract();
+        this.cb.onSelectLevel(Number(b.dataset.levelId));
+      });
+    });
+  }
+
+  public mountHud(data: BalanceHudData, showTutorial: boolean): void {
+    this.root.innerHTML = `
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:12px 16px;">
+        <!-- Top Left: Level, Checkpoint, Progress -->
+        <div class="rb-glass" style="border-radius:12px;padding:8px 13px;min-width:165px;">
+          <div style="font-size:10px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:${data.world.accentHex};">
+            LVL ${data.level.id} &middot; ${esc(data.level.name)}
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:800;margin-top:3px;">
+            <span id="rb-hud-cp">CP ${data.checkpointIdx}/${data.totalCheckpoints}</span>
+            <span id="rb-hud-prog" style="color:${data.world.accentHex};">${data.progressPct}%</span>
+          </div>
+        </div>
+
+        <!-- Top Center: Balance Meter -->
+        <div class="rb-glass" style="border-radius:12px;padding:8px 14px;min-width:190px;text-align:center;">
+          <div style="display:flex;justify-content:space-between;font-size:10px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;">
+            <span id="rb-hud-bal-status" style="color:#10B981;">STABLE</span>
+            <span id="rb-hud-bal-pct">${data.stabilityPct}%</span>
+          </div>
+          <div style="height:6px;border-radius:99px;background:rgba(148,163,184,0.22);margin-top:5px;overflow:hidden;">
+            <div id="rb-hud-bal-bar" style="height:100%;width:${data.stabilityPct}%;background:#10B981;transition:width 0.08s linear,background 0.12s;"></div>
+          </div>
+        </div>
+
+        <!-- Top Right: Crystals, Sound, Settings, Pause -->
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span id="rb-hud-crystals" class="rb-pill" style="color:#67E8F9;">💎 ${data.crystals}/${data.totalCrystals}</span>
+          <button type="button" id="rb-hud-mute" class="rb-btn rb-btn-icon">${data.muted ? 'MUTE' : 'SFX'}</button>
+          <button type="button" id="rb-hud-settings" class="rb-btn rb-btn-icon">⚙</button>
+          <button type="button" id="rb-hud-pause" class="rb-btn rb-btn-icon">II</button>
+        </div>
+      </div>
+
+      ${
+        showTutorial
+          ? `<div id="rb-tutorial" class="rb-pe" style="margin:auto;max-width:420px;padding:18px;border-radius:16px;background:rgba(8,14,28,0.94);border:1px solid rgba(56,189,248,0.5);text-align:center;">
+               <div style="font-size:11px;font-weight:800;letter-spacing:0.12em;color:#38BDF8;text-transform:uppercase;">First-Time Calibration</div>
+               <div style="font-size:18px;font-weight:900;margin:4px 0 8px;">Keep Your Balance!</div>
+               <p style="font-size:12px;color:#CBD5E1;line-height:1.5;margin:0 0 12px;">
+                 Move with <strong>WASD / Arrow Keys</strong>, jump with <strong>Space</strong>, and counter-lean with <strong>Q / E</strong> when beams tilt or crosswinds hit. Press <strong>R</strong> to retry your last checkpoint.
+               </p>
+               <button type="button" id="rb-tut-ok" class="rb-btn rb-btn-primary">Got It, Let's Go</button>
+             </div>`
+          : '<div style="flex:1;"></div>'
+      }
+
+      <!-- Bottom Objective + Mobile Touch Controls -->
+      <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:12px 16px 16px;">
+        <div id="rb-joy-pad" class="rb-touch-pad" aria-label="Movement Joystick">
+          <div id="rb-joy-knob" class="rb-touch-knob"></div>
+        </div>
+
+        <div class="rb-glass" style="flex:1;max-width:430px;border-radius:12px;padding:8px 14px;text-align:center;">
+          <div style="font-size:11px;font-weight:800;color:#E2E8F0;">Reach the Finish Beacon &middot; <span id="rb-hud-dist">${data.distanceRemaining.toFixed(1)}m</span> remaining</div>
+          <div style="font-size:10px;color:#94A3B8;margin-top:2px;">WASD/Arrows Move &middot; Q/E Balance &middot; Space Jump &middot; R Checkpoint</div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;">
+          <div style="display:flex;gap:6px;">
+            <button type="button" id="rb-t-bal-l" class="rb-touch-btn">Q ⟲</button>
+            <button type="button" id="rb-t-bal-r" class="rb-touch-btn">⟳ E</button>
+          </div>
+          <button type="button" id="rb-t-jump" class="rb-touch-btn" style="width:110px;background:rgba(14,165,233,0.35);border-color:#38BDF8;">JUMP</button>
+        </div>
+      </div>
+    `;
+
+    this.hudRefs = {
+      cp: this.root.querySelector<HTMLElement>('#rb-hud-cp'),
+      prog: this.root.querySelector<HTMLElement>('#rb-hud-prog'),
+      dist: this.root.querySelector<HTMLElement>('#rb-hud-dist'),
+      balBar: this.root.querySelector<HTMLElement>('#rb-hud-bal-bar'),
+      balPct: this.root.querySelector<HTMLElement>('#rb-hud-bal-pct'),
+      balStatus: this.root.querySelector<HTMLElement>('#rb-hud-bal-status'),
+      crystals: this.root.querySelector<HTMLElement>('#rb-hud-crystals'),
+      mute: this.root.querySelector<HTMLElement>('#rb-hud-mute'),
+    };
+
+    this.root.querySelector('#rb-tut-ok')?.addEventListener('click', () => {
+      this.cb.onUserInteract();
+      this.root.querySelector('#rb-tutorial')?.remove();
+      this.cb.onDismissTutorial();
+    });
+    this.root.querySelector('#rb-hud-pause')?.addEventListener('click', () => {
+      this.cb.onUserInteract();
+      this.cb.onTogglePause();
+    });
+    this.root.querySelector('#rb-hud-mute')?.addEventListener('click', () => {
+      this.cb.onUserInteract();
+      this.cb.onToggleSound();
+    });
+    this.root.querySelector('#rb-hud-settings')?.addEventListener('click', () => {
+      this.cb.onUserInteract();
+      this.cb.onOpenSettings();
+    });
+
+    // Virtual Joystick
+    const pad = this.root.querySelector<HTMLElement>('#rb-joy-pad');
+    const knob = this.root.querySelector<HTMLElement>('#rb-joy-knob');
+    if (pad && knob) {
+      let activeId: number | null = null;
+      const updateJoy = (clientX: number, clientY: number) => {
+        const rect = pad.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const maxR = rect.width * 0.36;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+        knob.style.transform = `translate(${dx}px, ${dy}px)`;
+        this.cb.onTouchMove(dx / maxR, -dy / maxR);
+      };
+      pad.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.cb.onUserInteract();
+        activeId = e.pointerId;
+        pad.setPointerCapture(e.pointerId);
+        updateJoy(e.clientX, e.clientY);
+      });
+      pad.addEventListener('pointermove', (e) => {
+        if (activeId !== e.pointerId) return;
+        updateJoy(e.clientX, e.clientY);
+      });
+      const endJoy = (e: PointerEvent) => {
+        if (activeId !== e.pointerId) return;
+        activeId = null;
+        knob.style.transform = 'translate(0px, 0px)';
+        this.cb.onTouchMove(0, 0);
+      };
+      pad.addEventListener('pointerup', endJoy);
+      pad.addEventListener('pointercancel', endJoy);
+    }
+
+    const bindHold = (sel: string, dir: -1 | 1) => {
+      const btn = this.root.querySelector(sel);
+      btn?.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.cb.onUserInteract();
+        this.cb.onTouchBalance(dir);
+      });
+      btn?.addEventListener('pointerup', () => this.cb.onTouchBalance(0));
+      btn?.addEventListener('pointerleave', () => this.cb.onTouchBalance(0));
+    };
+    bindHold('#rb-t-bal-l', -1);
+    bindHold('#rb-t-bal-r', 1);
+
+    this.root.querySelector('#rb-t-jump')?.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.cb.onUserInteract();
+      this.cb.onTouchJump();
+    });
+
+    this.updateHud(data);
+  }
+
+  public updateHud(data: BalanceHudData): void {
+    const r = this.hudRefs;
+    if (r.cp) r.cp.textContent = `CP ${data.checkpointIdx}/${data.totalCheckpoints}`;
+    if (r.prog) r.prog.textContent = `${data.progressPct}%`;
+    if (r.dist) r.dist.textContent = `${Math.max(0, data.distanceRemaining).toFixed(1)}m`;
+    if (r.crystals) r.crystals.textContent = `💎 ${data.crystals}/${data.totalCrystals}`;
+    if (r.mute) r.mute.textContent = data.muted ? 'MUTE' : 'SFX';
+
+    const color =
+      data.balanceStatus === 'stable'
+        ? '#10B981'
+        : data.balanceStatus === 'warning'
+          ? '#F59E0B'
+          : '#EF4444';
+    const label =
+      data.balanceStatus === 'stable'
+        ? 'STABLE'
+        : data.balanceStatus === 'warning'
+          ? 'LOSING BALANCE'
+          : 'CRITICAL!';
+    if (r.balPct) r.balPct.textContent = `${data.stabilityPct}%`;
+    if (r.balStatus) {
+      r.balStatus.textContent = label;
+      r.balStatus.style.color = color;
+    }
+    if (r.balBar) {
+      r.balBar.style.width = `${data.stabilityPct}%`;
+      r.balBar.style.background = color;
+    }
+  }
+
+  public renderPause(muted: boolean, volume: number): void {
+    this.hudRefs = {};
+    this.root.innerHTML = `
+      <div class="rb-pe" style="position:absolute;inset:0;background:rgba(4,8,18,0.68);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px;">
+        <div class="rb-glass" style="width:100%;max-width:340px;border-radius:18px;padding:22px;text-align:center;">
+          <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;color:#38BDF8;text-transform:uppercase;">Gyro Suspended</div>
+          <div style="font-size:22px;font-weight:900;margin:4px 0 14px;">PAUSED &amp; SETTINGS</div>
+          <div style="text-align:left;margin-bottom:14px;padding:10px;border-radius:12px;background:rgba(15,23,42,0.8);border:1px solid rgba(148,163,184,0.16);">
+            <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-bottom:6px;">
+              <span>Audio Volume</span>
+              <span id="rb-vol-val">${Math.round(volume * 100)}%</span>
+            </div>
+            <input id="rb-vol-range" type="range" min="0" max="100" value="${Math.round(volume * 100)}" style="width:100%;accent-color:#06B6D4;" />
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <button type="button" id="rb-p-resume" class="rb-btn rb-btn-primary">Resume</button>
+            <button type="button" id="rb-p-cp" class="rb-btn rb-btn-slate">Retry Checkpoint</button>
+            <button type="button" id="rb-p-restart" class="rb-btn rb-btn-slate">Restart Level</button>
+            <button type="button" id="rb-p-mute" class="rb-btn rb-btn-slate">Sound: ${muted ? 'Off' : 'On'}</button>
+            <button type="button" id="rb-p-levels" class="rb-btn rb-btn-slate">Back to Levels</button>
+          </div>
+        </div>
+      </div>
+    `;
+    this.root.querySelector('#rb-p-resume')?.addEventListener('click', () => {
+      this.cb.onUserInteract();
+      this.cb.onTogglePause();
+    });
+    this.root.querySelector('#rb-p-cp')?.addEventListener('click', () => {
+      this.cb.onUserInteract();
+      this.cb.onRetryCheckpoint();
+    });
+    this.root.querySelector('#rb-p-restart')?.addEventListener('click', () => {
+      this.cb.onUserInteract();
+      this.cb.onRestartLevel();
+    });
+    this.root.querySelector('#rb-p-mute')?.addEventListener('click', () => {
+      this.cb.onUserInteract();
+      this.cb.onToggleSound();
+    });
+    this.root.querySelector('#rb-p-levels')?.addEventListener('click', () => {
+      this.cb.onUserInteract();
+      this.cb.onBackToLevels();
+    });
+    this.root.querySelector<HTMLInputElement>('#rb-vol-range')?.addEventListener('input', (e) => {
+      const val = Number((e.target as HTMLInputElement).value);
+      const lbl = this.root.querySelector('#rb-vol-val');
+      if (lbl) lbl.textContent = `${val}%`;
+      this.cb.onVolumeChange(val / 100);
+    });
+  }
+
+  public renderVictory(params: {
+    level: BalanceLevelDefinition;
+    world: BalanceWorldDefinition;
+    elapsedSec: number;
+    avgStabilityPct: number;
+    falls: number;
+    crystals: number;
+    totalCrystals: number;
+    result: LevelCompletionResult;
+  }): void {
+    this.hudRefs = {};
+    const { level, world, elapsedSec, avgStabilityPct, falls, crystals, totalCrystals, result } = params;
+    const starsHtml = [1, 2, 3].map((n) => starSvg(result.starsEarned >= n, 34)).join('');
+
+    this.root.innerHTML = `
+      <div class="rb-pe" style="position:absolute;inset:0;background:rgba(4,8,18,0.7);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px;">
+        <div class="rb-glass" style="width:100%;max-width:440px;border-radius:20px;padding:22px;text-align:center;border-color:${world.accentHex}77;">
+          <div style="font-size:38px;margin-bottom:4px;">🏆</div>
+          <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;color:${world.accentHex};text-transform:uppercase;">
+            World ${world.id} &middot; Level ${level.id}: ${esc(level.name)}
+          </div>
+          <h2 style="font-size:26px;font-weight:900;margin:4px 0 8px;">BALANCE MASTER!</h2>
+          <div style="display:flex;justify-content:center;gap:8px;margin-bottom:14px;">${starsHtml}</div>
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px;">
+            <div style="padding:10px;border-radius:12px;background:rgba(15,23,42,0.82);">
+              <div style="font-size:10px;color:#94A3B8;font-weight:800;">TIME</div>
+              <div style="font-size:18px;font-weight:900;">${elapsedSec.toFixed(1)}s</div>
+            </div>
+            <div style="padding:10px;border-radius:12px;background:rgba(15,23,42,0.82);">
+              <div style="font-size:10px;color:#94A3B8;font-weight:800;">STABILITY SCORE</div>
+              <div style="font-size:18px;font-weight:900;">${result.stabilityScore} (${Math.round(avgStabilityPct)}%)</div>
+            </div>
+            <div style="padding:10px;border-radius:12px;background:rgba(15,23,42,0.82);">
+              <div style="font-size:10px;color:#94A3B8;font-weight:800;">CRYSTALS &middot; FALLS</div>
+              <div style="font-size:16px;font-weight:800;">💎 ${crystals}/${totalCrystals} &middot; ${falls} Falls</div>
+            </div>
+            <div style="padding:10px;border-radius:12px;background:rgba(15,23,42,0.82);">
+              <div style="font-size:10px;color:#94A3B8;font-weight:800;">REWARDS</div>
+              <div style="font-size:15px;font-weight:800;color:#FCD34D;">+${result.coinsAwarded}c &middot; +${result.xpAwarded} XP</div>
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            ${
+              result.unlockedNextLevel
+                ? `<button type="button" id="rb-v-next" class="rb-btn rb-btn-success" style="flex:1;min-width:140px;">Next Level &rarr;</button>`
+                : ''
+            }
+            <button type="button" id="rb-v-replay" class="rb-btn rb-btn-slate">Replay</button>
+            <button type="button" id="rb-v-world" class="rb-btn rb-btn-slate">Back to World</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.root.querySelector('#rb-v-next')?.addEventListener('click', () => {
+      this.cb.onUserInteract();
+      if (result.unlockedNextLevel) this.cb.onNextLevel(result.unlockedNextLevel);
+    });
+    this.root.querySelector('#rb-v-replay')?.addEventListener('click', () => {
+      this.cb.onUserInteract();
+      this.cb.onRestartLevel();
+    });
+    this.root.querySelector('#rb-v-world')?.addEventListener('click', () => {
+      this.cb.onUserInteract();
+      this.cb.onBackToLevels();
+    });
+  }
+
+  public renderGameOver(params: {
+    level: BalanceLevelDefinition;
+    checkpointIdx: number;
+    totalCheckpoints: number;
+    falls: number;
+    progressPct: number;
+  }): void {
+    this.hudRefs = {};
+    const { level, checkpointIdx, totalCheckpoints, falls, progressPct } = params;
+
+    this.root.innerHTML = `
+      <div class="rb-pe" style="position:absolute;inset:0;background:rgba(4,8,18,0.72);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px;">
+        <div class="rb-glass" style="width:100%;max-width:410px;border-radius:20px;padding:22px;text-align:center;border-color:rgba(239,68,68,0.5);">
+          <div style="font-size:32px;margin-bottom:4px;">🤖💨</div>
+          <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;color:#F87171;text-transform:uppercase;">
+            Level ${level.id} &middot; ${esc(level.name)}
+          </div>
+          <h2 style="font-size:23px;font-weight:900;margin:4px 0 12px;">WHOOPS! LOST YOUR BALANCE!</h2>
+          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:16px;">
+            <div style="padding:9px;border-radius:10px;background:rgba(15,23,42,0.82);">
+              <div style="font-size:9px;color:#94A3B8;font-weight:800;">CHECKPOINT</div>
+              <div style="font-size:15px;font-weight:900;">${checkpointIdx}/${totalCheckpoints}</div>
+            </div>
+            <div style="padding:9px;border-radius:10px;background:rgba(15,23,42,0.82);">
+              <div style="font-size:9px;color:#94A3B8;font-weight:800;">FALLS</div>
+              <div style="font-size:15px;font-weight:900;">${falls}</div>
+            </div>
+            <div style="padding:9px;border-radius:10px;background:rgba(15,23,42,0.82);">
+              <div style="font-size:9px;color:#94A3B8;font-weight:800;">PROGRESS</div>
+              <div style="font-size:15px;font-weight:900;">${progressPct}%</div>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <button type="button" id="rb-f-cp" class="rb-btn rb-btn-primary">Retry Checkpoint</button>
+            <button type="button" id="rb-f-restart" class="rb-btn rb-btn-danger">Restart Level</button>
+            <button type="button" id="rb-f-levels" class="rb-btn rb-btn-slate">Back to Levels</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.root.querySelector('#rb-f-cp')?.addEventListener('click', () => {
+      this.cb.onUserInteract();
+      this.cb.onRetryCheckpoint();
+    });
+    this.root.querySelector('#rb-f-restart')?.addEventListener('click', () => {
+      this.cb.onUserInteract();
+      this.cb.onRestartLevel();
+    });
+    this.root.querySelector('#rb-f-levels')?.addEventListener('click', () => {
+      this.cb.onUserInteract();
+      this.cb.onBackToLevels();
+    });
+  }
+
+  public dispose(): void {
+    if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
+    this.root.remove();
+  }
+}

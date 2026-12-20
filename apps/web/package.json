@@ -15,6 +15,7 @@
     "@playgrid/game-multiplayer-arena": "workspace:*",
     "@playgrid/game-racing-3d": "workspace:*",
     "@playgrid/game-registry": "workspace:*",
+    "@playgrid/game-robot-balance": "workspace:*",
     "@playgrid/game-sdk": "workspace:*",
     "@playgrid/shared-types": "workspace:*",
     "@playgrid/ui": "workspace:*",

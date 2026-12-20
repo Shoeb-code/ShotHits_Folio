@@ -10,6 +10,7 @@ import { GameCard } from '@/components/GameCard';
 import { ApexCircuitExperience } from '@/components/racing/ApexCircuitExperience';
 import { StratosRunnerExperience } from '@/components/runner/StratosRunnerExperience';
 import { HexGridVaultExperience } from '@/components/vault/HexGridVaultExperience';
+import { RobotBalanceExperience } from '@/components/balance/RobotBalanceExperience';
 import { apiFetch } from '@/lib/api-client';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -35,6 +36,9 @@ export function GameDetailsClient({
   }
   if (game.slug === 'hexgrid-vault') {
     return <HexGridVaultExperience game={game} similar={similar} />;
+  }
+  if (game.slug === 'robot-balance-3d') {
+    return <RobotBalanceExperience game={game} similar={similar} />;
   }
 
   const isMultiplayer = game.playerMode === 'multiplayer' || game.playerMode === 'both';

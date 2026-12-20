@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="640" y2="400" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#040914"/>
+      <stop offset="1" stop-color="#0B1930"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="120" y1="280" x2="520" y2="280" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0891B2"/>
+      <stop offset="0.5" stop-color="#22D3EE"/>
+      <stop offset="1" stop-color="#0891B2"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" fill="url(#bg)"/>
+  <circle cx="320" cy="170" r="145" stroke="#06B6D4" stroke-opacity="0.22" stroke-width="2" stroke-dasharray="10 8"/>
+  <circle cx="320" cy="170" r="110" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="1.5"/>
+  <!-- Narrow Balancing Beam -->
+  <rect x="95" y="282" width="450" height="22" rx="6" fill="#172338" stroke="url(#beam)" stroke-width="2"/>
+  <rect x="105" y="284" width="430" height="5" rx="2" fill="#22D3EE" fill-opacity="0.65"/>
+  <!-- Balancing Robot -->
+  <g transform="translate(320 205) rotate(-6)">
+    <!-- Legs -->
+    <rect x="-24" y="34" width="14" height="34" rx="5" fill="#1E293B" stroke="#38BDF8" stroke-width="1.5"/>
+    <rect x="10" y="34" width="14" height="34" rx="5" fill="#1E293B" stroke="#38BDF8" stroke-width="1.5"/>
+    <rect x="-28" y="64" width="22" height="10" rx="4" fill="#64748B"/>
+    <rect x="6" y="64" width="22" height="10" rx="4" fill="#64748B"/>
+    <!-- Arms outstretched for balance -->
+    <rect x="-66" y="-8" width="40" height="12" rx="6" transform="rotate(-14 -46 -2)" fill="#0284C7"/>
+    <circle cx="-68" cy="4" r="8" fill="#22D3EE"/>
+    <rect x="26" y="-8" width="40" height="12" rx="6" transform="rotate(14 46 -2)" fill="#0284C7"/>
+    <circle cx="68" cy="4" r="8" fill="#22D3EE"/>
+    <!-- Torso -->
+    <rect x="-30" y="-20" width="60" height="58" rx="14" fill="#0F172A" stroke="#38BDF8" stroke-width="2"/>
+    <circle cx="0" cy="8" r="12" fill="#06B6D4"/>
+    <circle cx="0" cy="8" r="6" fill="#E0F2FE"/>
+    <!-- Head & Visor -->
+    <rect x="-28" y="-66" width="56" height="40" rx="16" fill="#0284C7" stroke="#7DD3FC" stroke-width="2"/>
+    <rect x="-21" y="-56" width="42" height="20" rx="9" fill="#050A14"/>
+    <circle cx="-9" cy="-46" r="4.5" fill="#22D3EE"/>
+    <circle cx="9" cy="-46" r="4.5" fill="#22D3EE"/>
+    <line x1="0" y1="-66" x2="0" y2="-80" stroke="#94A3B8" stroke-width="3"/>
+    <circle cx="0" cy="-83" r="5" fill="#22D3EE"/>
+  </g>
+  <!-- Energy Crystal -->
+  <polygon points="480,210 495,232 480,254 465,232" fill="#22D3EE" stroke="#ECFEFF" stroke-width="1.5"/>
+  <text x="320" y="362" text-anchor="middle" fill="#E2E8F0" font-family="system-ui,sans-serif" font-size="22" font-weight="900" letter-spacing="4">ROBOT BALANCE 3D</text>
+</svg>

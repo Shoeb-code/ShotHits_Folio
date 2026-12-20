@@ -1,0 +1,597 @@
+import {
+  Engine,
+  FreeCamera,
+  Scene,
+  Vector3,
+  WebGPUEngine,
+} from '@babylonjs/core';
+import {
+  PerformanceMonitor,
+  type GameContext,
+  type GameInstance,
+  type GraphicsSettings,
+  type TouchInputState,
+} from '@playgrid/game-sdk';
+import { AudioManager } from './audio/AudioManager.js';
+import { BALANCE_LEVELS, BALANCE_WORLDS, getBalanceLevelsByWorld } from './config/levels.js';
+import { CheckpointManager } from './managers/CheckpointManager.js';
+import { CollectibleManager } from './managers/CollectibleManager.js';
+import { ProgressManager } from './managers/ProgressManager.js';
+import { PhysicsManager } from './physics/PhysicsManager.js';
+import { PlatformManager } from './scene/PlatformManager.js';
+import { RobotController } from './scene/RobotController.js';
+import type { BalanceLevelDefinition, BalanceWorldDefinition } from './types.js';
+import { BalanceUI, type BalanceHudData } from './ui/BalanceUI.js';
+
+export * from './types.js';
+export { BALANCE_WORLDS, BALANCE_LEVELS, getBalanceLevelsByWorld } from './config/levels.js';
+export { PhysicsManager, FIXED_DT } from './physics/PhysicsManager.js';
+export { BalanceController } from './physics/BalanceController.js';
+export { CheckpointManager } from './managers/CheckpointManager.js';
+export { CollectibleManager } from './managers/CollectibleManager.js';
+export { ProgressManager } from './managers/ProgressManager.js';
+
+export class RobotBalance3DGame implements GameInstance {
+  public readonly id = 'robot-balance-3d';
+  private canvas: HTMLCanvasElement | null = null;
+  private engine: Engine | WebGPUEngine | null = null;
+  private scene: Scene | null = null;
+  private camera: FreeCamera | null = null;
+  private context: GameContext | null = null;
+  private graphicsSettings!: GraphicsSettings;
+
+  private audio = new AudioManager();
+  private perf = new PerformanceMonitor('webgl2');
+  private progress = new ProgressManager();
+  private ui: BalanceUI | null = null;
+
+  private physics: PhysicsManager | null = null;
+  private checkpoints: CheckpointManager | null = null;
+  private collectibles = new CollectibleManager();
+  private platformMgr: PlatformManager | null = null;
+  private robot: RobotController | null = null;
+
+  private activeWorld: BalanceWorldDefinition = BALANCE_WORLDS[0];
+  private activeLevel: BalanceLevelDefinition = BALANCE_LEVELS[0];
+
+  private screen: 'map' | 'playing' | 'paused' | 'victory' | 'gameover' = 'map';
+  private disposed = false;
+
+  // Input state
+  private keys = new Set<string>();
+  private jumpQueued = false;
+  private touchMoveX = 0;
+  private touchMoveZ = 0;
+  private touchBalance: -1 | 0 | 1 = 0;
+
+  // Run telemetry
+  private elapsedSec = 0;
+  private falls = 0;
+  private stabilitySamples = 0;
+  private stabilitySum = 0;
+  private lastHudEmit = 0;
+
+  private keyDownHandler: ((e: KeyboardEvent) => void) | null = null;
+  private keyUpHandler: ((e: KeyboardEvent) => void) | null = null;
+  private resizeHandler: (() => void) | null = null;
+
+  public async init(context: GameContext): Promise<void> {
+    this.disposed = false;
+    this.context = context;
+    this.graphicsSettings = context.graphics;
+    this.progress.load();
+    this.audio.configure(context.muted, context.volume);
+
+    const pState = this.progress.getState();
+    const startLvl =
+      BALANCE_LEVELS.find((l) => l.id === pState.highestUnlockedLevel) ?? BALANCE_LEVELS[0];
+    this.activeLevel = startLvl;
+    this.activeWorld = BALANCE_WORLDS.find((w) => w.id === startLvl.worldId) ?? BALANCE_WORLDS[0];
+
+    const canvas = document.createElement('canvas');
+    canvas.className = 'w-full h-full block outline-none';
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    canvas.tabIndex = 0;
+    context.container.innerHTML = '';
+    context.container.appendChild(canvas);
+    this.canvas = canvas;
+
+    let useWebGPU = false;
+    if (context.graphics.preferredBackend === 'webgpu' && (await WebGPUEngine.IsSupportedAsync)) {
+      try {
+        const gpu = new WebGPUEngine(canvas, { antialias: context.graphics.quality !== 'low' });
+        await gpu.initAsync();
+        this.engine = gpu;
+        useWebGPU = true;
+      } catch {
+        useWebGPU = false;
+      }
+    }
+
+    if (!this.engine) {
+      this.engine = new Engine(canvas, context.graphics.quality !== 'low', {
+        preserveDrawingBuffer: false,
+        powerPreference: 'high-performance',
+      });
+    }
+
+    this.perf = new PerformanceMonitor(
+      useWebGPU ? 'webgpu' : 'webgl2',
+      context.graphics.hardwareScalingLevel
+    );
+    this.engine.setHardwareScalingLevel(context.graphics.hardwareScalingLevel);
+
+    const scene = new Scene(this.engine);
+    this.scene = scene;
+    const cam = new FreeCamera('balanceCam', new Vector3(0, 4.5, -7.5), scene);
+    cam.fov = 0.85;
+    cam.minZ = 0.2;
+    cam.maxZ = 320;
+    this.camera = cam;
+
+    this.buildSceneForLevel(this.activeLevel);
+
+    this.ui = new BalanceUI(context.container, {
+      onSelectWorld: (id) => this.selectWorld(id),
+      onSelectLevel: (id) => this.selectLevel(id),
+      onPlayLevel: (lvl) => this.beginLevel(lvl),
+      onTogglePause: () => {
+        if (this.screen === 'playing') this.pause();
+        else if (this.screen === 'paused') this.resume();
+      },
+      onToggleSound: () => {
+        const nextMuted = !this.audio.isMuted();
+        this.audio.configure(nextMuted, this.audio.getVolume());
+        if (this.screen === 'map') this.openWorldMap();
+        else if (this.screen === 'paused') this.ui?.renderPause(nextMuted, this.audio.getVolume());
+        else if (this.screen === 'playing') this.ui?.updateHud(this.buildHudData());
+      },
+      onVolumeChange: (vol) => {
+        this.audio.configure(this.audio.isMuted(), vol);
+      },
+      onOpenSettings: () => this.pause(),
+      onRetryCheckpoint: () => this.retryCheckpoint(),
+      onRestartLevel: () => this.beginLevel(this.activeLevel),
+      onBackToLevels: () => this.openWorldMap(),
+      onNextLevel: (lvl) => this.beginLevel(lvl),
+      onDismissTutorial: () => this.progress.markTutorialSeen(),
+      onTouchMove: (x, z) => {
+        this.touchMoveX = x;
+        this.touchMoveZ = z;
+      },
+      onTouchBalance: (dir) => {
+        this.touchBalance = dir;
+      },
+      onTouchJump: () => {
+        this.jumpQueued = true;
+      },
+      onUserInteract: () => this.audio.unlock(),
+    });
+
+    this.bindInputs();
+    this.openWorldMap();
+    this.context?.onReady?.();
+
+    this.engine.runRenderLoop(() => {
+      if (this.disposed || !this.scene || !this.engine) return;
+      const dt = Math.min(this.engine.getDeltaTime() / 1000, 0.05);
+      const metrics = this.perf.recordFrame(dt * 1000, this.graphicsSettings.adaptiveResolution);
+      if (metrics) {
+        this.engine.setHardwareScalingLevel(metrics.adaptiveScale);
+        this.context?.onMetrics?.(metrics);
+      }
+      this.tick(dt);
+      this.scene.render();
+    });
+  }
+
+  private buildSceneForLevel(level: BalanceLevelDefinition): void {
+    if (!this.scene) return;
+    this.activeLevel = level;
+    this.activeWorld = BALANCE_WORLDS.find((w) => w.id === level.worldId) ?? BALANCE_WORLDS[0];
+
+    this.platformMgr?.dispose();
+    this.robot?.dispose();
+
+    this.physics = new PhysicsManager(level);
+    this.checkpoints = new CheckpointManager(level);
+    this.collectibles.load(level.crystals);
+
+    this.platformMgr = new PlatformManager(
+      this.scene,
+      this.activeWorld,
+      level,
+      this.physics.platforms,
+      this.collectibles.getItems()
+    );
+    this.robot = new RobotController(this.scene);
+    this.robot.updateVisual(
+      0,
+      this.physics.state,
+      { stabilityPct: 100, status: 'stable', rollAngle: 0, centerOfMassOffset: 0, tippingOver: false },
+      'idle'
+    );
+  }
+
+  private selectWorld(worldId: number): void {
+    if (!this.progress.isWorldUnlocked(worldId)) return;
+    const w = BALANCE_WORLDS.find((item) => item.id === worldId);
+    if (!w) return;
+    this.audio.playClick();
+    const lvls = getBalanceLevelsByWorld(worldId);
+    const pState = this.progress.getState();
+    const pick =
+      lvls.find((l) => this.progress.isLevelUnlocked(l.id) && !pState.levels[l.id]?.completed) ??
+      lvls[0];
+    if (pick) this.buildSceneForLevel(pick);
+    this.openWorldMap();
+  }
+
+  private selectLevel(levelId: number): void {
+    if (!this.progress.isLevelUnlocked(levelId)) return;
+    const lvl = BALANCE_LEVELS.find((l) => l.id === levelId);
+    if (!lvl) return;
+    this.audio.playClick();
+    this.buildSceneForLevel(lvl);
+    this.openWorldMap();
+  }
+
+  private openWorldMap(): void {
+    this.screen = 'map';
+    this.keys.clear();
+    this.ui?.renderWorldSelect(
+      this.progress.getState(),
+      this.activeWorld,
+      this.activeLevel,
+      (id) => this.progress.isWorldUnlocked(id),
+      (id) => this.progress.isLevelUnlocked(id),
+      this.audio.isMuted()
+    );
+  }
+
+  private beginLevel(level: BalanceLevelDefinition): void {
+    this.buildSceneForLevel(level);
+    this.screen = 'playing';
+    this.elapsedSec = 0;
+    this.falls = 0;
+    this.stabilitySamples = 0;
+    this.stabilitySum = 0;
+    this.lastHudEmit = 0;
+    this.jumpQueued = false;
+    this.touchMoveX = 0;
+    this.touchMoveZ = 0;
+    this.touchBalance = 0;
+
+    const showTut = level.id === 1 && !this.progress.getState().tutorialSeen;
+    this.ui?.mountHud(this.buildHudData(), showTut);
+    this.canvas?.focus();
+    this.audio.playClick();
+  }
+
+  private retryCheckpoint(): void {
+    if (!this.physics || !this.checkpoints) return;
+    const pos = this.checkpoints.getRespawnPosition();
+    this.physics.respawnAt(pos.x, pos.y, pos.z);
+    this.screen = 'playing';
+    this.jumpQueued = false;
+    this.ui?.mountHud(this.buildHudData(), false);
+    this.canvas?.focus();
+    this.audio.playClick();
+  }
+
+  private bindInputs(): void {
+    this.keyDownHandler = (e: KeyboardEvent) => {
+      if (this.disposed) return;
+      this.audio.unlock();
+      this.keys.add(e.code);
+
+      if (e.code === 'Escape') {
+        if (this.screen === 'playing') this.pause();
+        else if (this.screen === 'paused') this.resume();
+        return;
+      }
+      if (e.code === 'KeyR' && (this.screen === 'playing' || this.screen === 'gameover')) {
+        this.retryCheckpoint();
+        return;
+      }
+      if (e.code === 'Space' && this.screen === 'playing') {
+        e.preventDefault();
+        this.jumpQueued = true;
+      }
+    };
+
+    this.keyUpHandler = (e: KeyboardEvent) => {
+      this.keys.delete(e.code);
+    };
+
+    this.resizeHandler = () => {
+      this.engine?.resize();
+    };
+
+    window.addEventListener('keydown', this.keyDownHandler);
+    window.addEventListener('keyup', this.keyUpHandler);
+    window.addEventListener('resize', this.resizeHandler);
+  }
+
+  private getFinishZ(): number {
+    const fin = this.activeLevel.platforms.find((p) => p.isFinish);
+    return fin ? fin.position.z : 32;
+  }
+
+  private buildHudData(stabilityPct = 100, status: BalanceHudData['balanceStatus'] = 'stable'): BalanceHudData {
+    const finZ = this.getFinishZ();
+    const curZ = this.physics?.state.z ?? 0;
+    const progressPct = Math.max(0, Math.min(100, Math.round((curZ / Math.max(1, finZ)) * 100)));
+
+    return {
+      level: this.activeLevel,
+      world: this.activeWorld,
+      checkpointIdx: this.checkpoints?.getActiveIndex() ?? 0,
+      totalCheckpoints: this.checkpoints?.getTotalCheckpoints() ?? 0,
+      progressPct,
+      distanceRemaining: Math.max(0, finZ - curZ),
+      stabilityPct,
+      balanceStatus: status,
+      crystals: this.collectibles.getCollectedCount(),
+      totalCrystals: this.collectibles.getTotalCount(),
+      muted: this.audio.isMuted(),
+    };
+  }
+
+  private tick(dt: number): void {
+    if (this.screen === 'map') {
+      const t = performance.now() * 0.0004;
+      this.camera?.position.set(Math.sin(t) * 3.2, 4.2, -6.8);
+      this.camera?.setTarget(new Vector3(0, 1.2, 4));
+      this.platformMgr?.sync(dt, this.elapsedSec, this.physics?.platforms ?? [], this.collectibles.getItems());
+      return;
+    }
+
+    if (this.screen === 'victory' || this.screen === 'gameover') {
+      if (this.robot && this.physics) {
+        this.robot.updateVisual(
+          dt,
+          this.physics.state,
+          { stabilityPct: 100, status: 'stable', rollAngle: 0, centerOfMassOffset: 0, tippingOver: false },
+          this.screen === 'victory' ? 'celebrate' : 'fall'
+        );
+      }
+      return;
+    }
+
+    if (this.screen !== 'playing' || !this.physics || !this.robot || !this.platformMgr || !this.checkpoints) {
+      return;
+    }
+
+    this.elapsedSec += dt;
+
+    // Gather keyboard + touch input
+    let moveX = this.touchMoveX;
+    let moveZ = this.touchMoveZ;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveX -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveX += 1;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveZ += 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveZ -= 1;
+    moveX = Math.max(-1, Math.min(1, moveX));
+    moveZ = Math.max(-1, Math.min(1, moveZ));
+
+    let bal = this.touchBalance;
+    if (this.keys.has('KeyQ')) bal -= 1;
+    if (this.keys.has('KeyE')) bal += 1;
+    bal = Math.max(-1, Math.min(1, bal)) as -1 | 0 | 1;
+
+    const jumpNow = this.jumpQueued;
+    this.jumpQueued = false;
+
+    // Fixed-timestep physics step
+    const events = this.physics.stepFrame(dt, {
+      moveX,
+      moveZ,
+      balanceInput: bal,
+      jumpRequested: jumpNow,
+    });
+
+    this.stabilitySamples += 1;
+    this.stabilitySum += events.telemetry.stabilityPct;
+
+    if (events.jumped) this.audio.playJump();
+    if (events.landed) {
+      this.robot.triggerLand();
+      this.audio.playLand();
+    }
+    if (events.sprung) this.audio.playSpring();
+    if (events.telemetry.status === 'critical') this.audio.playBalanceWarning();
+
+    const horizSpeed = Math.hypot(this.physics.state.vx, this.physics.state.vz);
+    if (this.physics.state.grounded && horizSpeed > 0.6) {
+      this.audio.playFootstep(horizSpeed);
+    }
+
+    // Check collectible pickups
+    const picked = this.collectibles.checkPickup(
+      this.physics.state.x,
+      this.physics.state.y,
+      this.physics.state.z
+    );
+    if (picked) {
+      this.audio.playCrystal();
+      this.ui?.showToast(`+1 Crystal (${this.collectibles.getCollectedCount()}/${this.collectibles.getTotalCount()})`);
+    }
+
+    // Check checkpoints & finish platform
+    const standing = events.standingPlatform;
+    if (standing?.spec.isCheckpoint) {
+      const activated = this.checkpoints.tryActivate(standing.spec.id, standing.spec.position);
+      if (activated) {
+        this.platformMgr.activateCheckpointVisual(standing.spec.id);
+        this.audio.playCheckpoint();
+        this.ui?.showToast('Checkpoint Saved!');
+      }
+    }
+
+    if (standing?.spec.isFinish) {
+      this.handleVictory();
+      return;
+    }
+
+    // Check fall below platform floor
+    if (events.fellOutOfBounds) {
+      this.handleFall();
+      return;
+    }
+
+    // Sync 3D visual meshes & robot animations
+    const animState = this.robot.resolveAnimState(this.physics.state, events.telemetry, 'playing');
+    this.robot.updateVisual(dt, this.physics.state, events.telemetry, animState);
+    this.platformMgr.sync(dt, this.elapsedSec, this.physics.platforms, this.collectibles.getItems());
+
+    // Smooth camera follow behind robot
+    if (this.camera) {
+      const tx = this.physics.state.x * 0.65;
+      const ty = Math.max(-2, this.physics.state.y) + 4.3;
+      const tz = this.physics.state.z - 7.8;
+      this.camera.position.x += (tx - this.camera.position.x) * Math.min(1, dt * 7);
+      this.camera.position.y += (ty - this.camera.position.y) * Math.min(1, dt * 6);
+      this.camera.position.z += (tz - this.camera.position.z) * Math.min(1, dt * 7);
+      this.camera.setTarget(
+        new Vector3(this.physics.state.x * 0.75, this.physics.state.y + 1.1, this.physics.state.z + 3.2)
+      );
+    }
+
+    const now = performance.now();
+    if (now - this.lastHudEmit > 60) {
+      this.lastHudEmit = now;
+      this.ui?.updateHud(this.buildHudData(events.telemetry.stabilityPct, events.telemetry.status));
+    }
+  }
+
+  private handleFall(): void {
+    this.falls += 1;
+    this.screen = 'gameover';
+    this.audio.playFall();
+    const finZ = this.getFinishZ();
+    const progressPct = Math.max(
+      0,
+      Math.min(99, Math.round(((this.physics?.state.z ?? 0) / Math.max(1, finZ)) * 100))
+    );
+    this.ui?.renderGameOver({
+      level: this.activeLevel,
+      checkpointIdx: this.checkpoints?.getActiveIndex() ?? 0,
+      totalCheckpoints: this.checkpoints?.getTotalCheckpoints() ?? 0,
+      falls: this.falls,
+      progressPct,
+    });
+  }
+
+  private handleVictory(): void {
+    this.screen = 'victory';
+    this.audio.playVictory();
+    const avgStabilityPct =
+      this.stabilitySamples > 0 ? this.stabilitySum / this.stabilitySamples : 100;
+    const crystals = this.collectibles.getCollectedCount();
+    const totalCrystals = this.collectibles.getTotalCount();
+
+    const result = this.progress.recordLevelCompletion({
+      level: this.activeLevel,
+      elapsedSec: this.elapsedSec,
+      avgStabilityPct,
+      falls: this.falls,
+      crystalsCollected: crystals,
+      totalCrystals,
+    });
+
+    const meta = {
+      levelId: this.activeLevel.id,
+      worldId: this.activeWorld.id,
+      stars: result.starsEarned,
+      crystals,
+      falls: this.falls,
+    };
+    this.context?.onScore?.(result.stabilityScore, meta);
+    this.context?.onGameOver?.(result.stabilityScore, meta);
+
+    this.ui?.renderVictory({
+      level: this.activeLevel,
+      world: this.activeWorld,
+      elapsedSec: this.elapsedSec,
+      avgStabilityPct,
+      falls: this.falls,
+      crystals,
+      totalCrystals,
+      result,
+    });
+  }
+
+  public start(): void {
+    this.openWorldMap();
+  }
+
+  public pause(): void {
+    if (this.screen === 'playing') {
+      this.screen = 'paused';
+      this.ui?.renderPause(this.audio.isMuted(), this.audio.getVolume());
+    }
+  }
+
+  public resume(): void {
+    if (this.screen === 'paused') {
+      this.screen = 'playing';
+      this.ui?.mountHud(this.buildHudData(), false);
+      this.canvas?.focus();
+    }
+  }
+
+  public restart(): void {
+    this.beginLevel(this.activeLevel);
+  }
+
+  public setGraphics(settings: Partial<GraphicsSettings>): void {
+    this.graphicsSettings = { ...this.graphicsSettings, ...settings };
+    if (this.engine && settings.hardwareScalingLevel) {
+      this.engine.setHardwareScalingLevel(settings.hardwareScalingLevel);
+    }
+  }
+
+  public setMuted(muted: boolean, volume = 0.75): void {
+    this.audio.configure(muted, volume);
+  }
+
+  public setTouchInput(input: Partial<TouchInputState>): void {
+    this.touchMoveX = input.moveX ?? 0;
+    this.touchMoveZ = input.moveY ?? 0;
+    if (input.jump) this.jumpQueued = true;
+  }
+
+  public dispose(): void {
+    this.disposed = true;
+    this.screen = 'map';
+    if (this.keyDownHandler) window.removeEventListener('keydown', this.keyDownHandler);
+    if (this.keyUpHandler) window.removeEventListener('keyup', this.keyUpHandler);
+    if (this.resizeHandler) window.removeEventListener('resize', this.resizeHandler);
+    this.ui?.dispose();
+    this.ui = null;
+    this.robot?.dispose();
+    this.robot = null;
+    this.platformMgr?.dispose();
+    this.platformMgr = null;
+    this.audio.dispose();
+    this.scene?.dispose();
+    this.engine?.stopRenderLoop();
+    this.engine?.dispose();
+    this.scene = null;
+    this.engine = null;
+    this.camera = null;
+    if (this.context) this.context.container.innerHTML = '';
+    this.canvas = null;
+    this.context = null;
+  }
+
+  public isDisposed(): boolean {
+    return this.disposed;
+  }
+}
+
+export function createRobotBalanceGame(): GameInstance {
+  return new RobotBalance3DGame();
+}
