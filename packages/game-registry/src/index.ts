@@ -231,6 +231,42 @@ export const CORE_GAME_REGISTRY: GameRegistryEntry[] = [
     playCount: 3120,
     createdAt: '2026-12-20T10:00:00.000Z',
   },
+  {
+    id: 'game-mathbot-rush-3d',
+    title: 'MathBot Rush 3D',
+    slug: 'mathbot-rush-3d',
+    shortDescription: '30-level futuristic 3D mental math runner with portals, boss cores & 4 modes.',
+    description:
+      'Control MathBot across 6 themed 3D worlds and 30 stages! Solve rapid mental math equations across 3-lane glowing portals, unlock bonus shortcut rails, shatter mathematical Boss Cores, or practice 11 topics with step-by-step explanations.',
+    instructions:
+      'Switch lanes with A/D or Left/Right Arrows, press 1/2/3 or click portals to lock answers, and jump over energy barriers with Space or W.',
+    thumbnail: '/thumbnails/mathbot-rush-3d.svg',
+    bannerImage: '/thumbnails/mathbot-rush-3d.svg',
+    engine: 'babylonjs',
+    gameType: '3d',
+    playerMode: 'singleplayer',
+    launchConfig: {
+      entryModule: '@playgrid/game-mathbot-rush',
+      allowFullscreen: true,
+    },
+    assetLocation: '/games/mathbot-rush-3d',
+    controls: [
+      { action: 'Switch Lane', keys: ['A', 'D'], touchLabel: 'LEFT / RIGHT' },
+      { action: 'Select Portal', keys: ['1', '2', '3'], touchLabel: 'TAP PORTAL' },
+      { action: 'Jump Barrier', keys: ['Space', 'W'], touchLabel: 'JUMP' },
+      { action: 'Pause / Settings', keys: ['P', 'Esc'], touchLabel: 'PAUSE' },
+    ],
+    categories: ['puzzle', 'arcade', 'adventure', '3d-games', 'casual-games'],
+    primaryCategory: 'puzzle',
+    supportedDevices: ['desktop', 'mobile', 'tablet'],
+    version: '1.0.0',
+    status: 'published',
+    featured: true,
+    trending: true,
+    rating: 4.9,
+    playCount: 1450,
+    createdAt: '2026-12-20T23:45:00.000Z',
+  },
 ];
 
 export const LEGACY_GAME_SLUG_REDIRECTS: Record<string, string> = {

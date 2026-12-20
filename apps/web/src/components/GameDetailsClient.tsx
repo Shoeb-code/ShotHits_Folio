@@ -11,6 +11,7 @@ import { ApexCircuitExperience } from '@/components/racing/ApexCircuitExperience
 import { StratosRunnerExperience } from '@/components/runner/StratosRunnerExperience';
 import { HexGridVaultExperience } from '@/components/vault/HexGridVaultExperience';
 import { RobotBalanceExperience } from '@/components/balance/RobotBalanceExperience';
+import { MathBotRushExperience } from '@/components/mathbot/MathBotRushExperience';
 import { apiFetch } from '@/lib/api-client';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -39,6 +40,9 @@ export function GameDetailsClient({
   }
   if (game.slug === 'robot-balance-3d') {
     return <RobotBalanceExperience game={game} similar={similar} />;
+  }
+  if (game.slug === 'mathbot-rush-3d') {
+    return <MathBotRushExperience game={game} similar={similar} />;
   }
 
   const isMultiplayer = game.playerMode === 'multiplayer' || game.playerMode === 'both';

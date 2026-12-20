@@ -55,6 +55,10 @@ function createConfiguredLoader(): GameLoader {
     const mod = await import('@playgrid/game-robot-balance');
     return mod.createRobotBalanceGame;
   });
+  loader.registerInternal('mathbot-rush-3d', async () => {
+    const mod = await import('@playgrid/game-mathbot-rush');
+    return mod.createMathBotRushGame;
+  });
   loader.registerInternal('strike-sector-arena', async () => {
     const mod = await import('@playgrid/game-multiplayer-arena');
     return mod.createMultiplayerArenaGame;
@@ -400,7 +404,8 @@ export function GamePlayerClient({
           !errorMsg &&
           game.slug !== 'apex-circuit-3d' &&
           game.slug !== 'stratos-runner-3d' &&
-          game.slug !== 'robot-balance-3d' && (
+          game.slug !== 'robot-balance-3d' &&
+          game.slug !== 'mathbot-rush-3d' && (
           <div className="pointer-events-none absolute top-3 left-3 right-3 flex items-start justify-between gap-4">
             <div className="flex flex-wrap items-center gap-2">
               {typeof hud.score === 'number' && (
@@ -484,7 +489,8 @@ export function GamePlayerClient({
           !errorMsg &&
           game.slug !== 'apex-circuit-3d' &&
           game.slug !== 'stratos-runner-3d' &&
-          game.slug !== 'robot-balance-3d' && (
+          game.slug !== 'robot-balance-3d' &&
+          game.slug !== 'mathbot-rush-3d' && (
           <div className="absolute inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-6">
             <SurfaceCard className="p-6 max-w-sm w-full text-center space-y-4">
               <h2 className="text-2xl font-extrabold text-[#1E1B4B]">
@@ -517,7 +523,8 @@ export function GamePlayerClient({
           !errorMsg &&
           game.slug !== 'apex-circuit-3d' &&
           game.slug !== 'stratos-runner-3d' &&
-          game.slug !== 'robot-balance-3d' && (
+          game.slug !== 'robot-balance-3d' &&
+          game.slug !== 'mathbot-rush-3d' && (
           <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between pointer-events-auto">
             {game.slug === 'apex-circuit-3d' ? (
               <>

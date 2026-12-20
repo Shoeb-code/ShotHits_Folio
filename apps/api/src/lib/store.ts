@@ -246,6 +246,7 @@ export class LocalDataStore {
         const raw = readFileSync(this.filePath, 'utf8');
         this.data = JSON.parse(raw) as StoredStoreData;
         this.migrateDuplicateGames();
+        this.syncCoreRegistryGames();
       } catch {
         this.data = createInitialStoreData();
         this.persist();
@@ -254,6 +255,33 @@ export class LocalDataStore {
       this.data = createInitialStoreData();
       this.persist();
     }
+  }
+
+  /**
+   * Ensures new entries from CORE_GAME_REGISTRY are added cleanly when loading
+   * an existing local store file without ever introducing bundle duplicates.
+   */
+  public syncCoreRegistryGames(): number {
+    const existingIds = new Set(this.data.games.map((g) => g.id));
+    const existingSlugs = new Set(this.data.games.map((g) => g.slug));
+    const existingKeys = new Set(this.data.games.map((g) => getCanonicalGameKey(g)));
+    let added = 0;
+
+    for (const coreGame of CORE_GAME_REGISTRY) {
+      const key = getCanonicalGameKey(coreGame);
+      if (existingIds.has(coreGame.id) || existingSlugs.has(coreGame.slug) || existingKeys.has(key)) {
+        continue;
+      }
+      this.data.games.push(structuredClone(coreGame));
+      existingIds.add(coreGame.id);
+      existingSlugs.add(coreGame.slug);
+      existingKeys.add(key);
+      added += 1;
+    }
+    if (added > 0) {
+      this.persist();
+    }
+    return added;
   }
 
   /**
