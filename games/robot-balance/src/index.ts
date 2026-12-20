@@ -433,7 +433,7 @@ export class RobotBalance3DGame implements GameInstance {
 
     const route = this.physics.getRouteProgress();
 
-    // Fixed-timestep physics step relative to active platform path tangent (independent of camera orbit!)
+    // Fixed-timestep physics step using unified path + camera-relative directional controller
     const events = this.physics.stepFrame(dt, {
       moveX,
       moveZ,
@@ -441,6 +441,7 @@ export class RobotBalance3DGame implements GameInstance {
       jumpRequested: jumpNow,
       controlSensitivity: this.settings.controlSensitivity,
       courseYawRad: route.courseYawRad,
+      cameraYawRad: this.cameraCtrl?.getSmoothedYaw() ?? 0,
     });
 
     this.stabilitySamples += 1;
@@ -512,11 +513,12 @@ export class RobotBalance3DGame implements GameInstance {
       this.physics.creatures
     );
 
-    // Smooth multi-directional follow camera
+    // Smooth multi-directional follow camera (blends path tangent & robot heading calmly)
+    const camGuideYaw = route.courseYawRad * 0.72 + this.physics.state.facingYaw * 0.28;
     this.cameraCtrl?.updateFollow(
       dt,
       this.physics.state,
-      route.courseYawRad,
+      camGuideYaw,
       this.settings.cameraSensitivity,
       !this.physics.state.grounded && this.physics.state.vy < -5
     );

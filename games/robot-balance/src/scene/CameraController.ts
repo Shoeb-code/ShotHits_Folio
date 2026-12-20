@@ -14,7 +14,7 @@ export class CameraController {
 
   public resetHeading(yawRad = 0): void {
     // Clamp camera baseline yaw gently so horizon never spins wildly on zigzags
-    this.smoothYaw = Math.max(-0.55, Math.min(0.55, yawRad * 0.35));
+    this.smoothYaw = Math.max(-0.68, Math.min(0.68, yawRad * 0.45));
   }
 
   public updateIdle(timeSec: number): void {
@@ -29,9 +29,10 @@ export class CameraController {
     sensitivity = 1.0,
     falling = false
   ): void {
-    // Gentle horizon framing (max ±30°) so turns stay visible WITHOUT rotating the whole world 1:1
-    const desiredCamYaw = Math.max(-0.52, Math.min(0.52, courseYawRad * 0.32));
-    this.smoothYaw += (desiredCamYaw - this.smoothYaw) * Math.min(1, dt * (1.4 * sensitivity));
+    // Gentle horizon framing toward robot/path heading (up to ±39° at calm rate)
+    // so world objects remain rock-solid while turns remain well-framed ahead.
+    const desiredCamYaw = Math.max(-0.68, Math.min(0.68, courseYawRad * 0.45));
+    this.smoothYaw += (desiredCamYaw - this.smoothYaw) * Math.min(1, dt * (1.6 * sensitivity));
 
     const damp = Math.min(1, dt * (7.5 * sensitivity));
     const backDist = falling ? 9.8 : 8.6;

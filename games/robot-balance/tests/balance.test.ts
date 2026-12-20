@@ -1,4 +1,4 @@
-import { FreeCamera, NullEngine, Scene, Vector3 } from '@babylonjs/core';
+import { FreeCamera, Matrix, NullEngine, Scene, Vector3 } from '@babylonjs/core';
 import { describe, expect, it } from 'vitest';
 import {
   BALANCE_LEVELS,
@@ -309,7 +309,46 @@ describe('Robot Balance 3D — Long Multi-Directional 30-Level Courses, Hazards 
 
     // Camera stays independent (does NOT rotate 1:1 with robot or parent world)
     expect(cam.parent).toBeNull();
-    expect(Math.abs(camCtrl.getSmoothedYaw())).toBeLessThanOrEqual(0.55);
+    expect(Math.abs(camCtrl.getSmoothedYaw())).toBeLessThanOrEqual(0.7);
+
+    // Explicitly verify RIGHT / LEFT turning from standstill & retaining direction on release
+    phys.respawnAt(0, 0.48, 0);
+    for (let i = 0; i < 40; i++) {
+      const ev = phys.stepFixed(FIXED_DT, { moveX: 1, moveZ: 0, balanceInput: 0, jumpRequested: false, courseYawRad: 0, cameraYawRad: 0 });
+      robot.updateVisual(FIXED_DT, phys.state, ev.telemetry, 'walk');
+    }
+    const rightYaw = phys.state.facingYaw;
+    expect(rightYaw).toBeGreaterThan(1.3); // ~ +PI/2 (Right)
+    // Release D -> robot MUST retain rightward facing instead of snapping back to 0!
+    for (let i = 0; i < 30; i++) {
+      const ev = phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false, courseYawRad: 0, cameraYawRad: 0 });
+      robot.updateVisual(FIXED_DT, phys.state, ev.telemetry, 'idle');
+    }
+    expect(phys.state.facingYaw).toBeGreaterThan(1.2);
+    // Verify Babylon world forward vector of robot visual root points +X (Right)
+    const mRight = new Matrix();
+    robot.root.rotationQuaternion!.toRotationMatrix(mRight);
+    const visualFwdRight = Vector3.TransformNormal(new Vector3(0, 0, 1), mRight);
+    expect(visualFwdRight.x).toBeGreaterThan(0.85);
+
+    // Stand still & press LEFT -> robot faces -X (Left) and retains facing on release
+    phys.respawnAt(0, 0.48, 0);
+    for (let i = 0; i < 40; i++) {
+      const ev = phys.stepFixed(FIXED_DT, { moveX: -1, moveZ: 0, balanceInput: 0, jumpRequested: false, courseYawRad: 0, cameraYawRad: 0 });
+      robot.updateVisual(FIXED_DT, phys.state, ev.telemetry, 'walk');
+    }
+    expect(phys.state.facingYaw).toBeLessThan(-1.3);
+    const mLeft = new Matrix();
+    robot.root.rotationQuaternion!.toRotationMatrix(mLeft);
+    const visualFwdLeft = Vector3.TransformNormal(new Vector3(0, 0, 1), mLeft);
+    expect(visualFwdLeft.x).toBeLessThan(-0.85);
+
+    // Path tangent smoothly turns toward seg-2 (+35° right) as robot approaches front edge of seg-1
+    const seg1 = phys.platforms[1];
+    phys.respawnAt(seg1.x, seg1.y + seg1.spec.size.y * 0.5 + 0.05, seg1.z + seg1.spec.size.z * 0.35);
+    phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false });
+    const edgeRoute = phys.getRouteProgress();
+    expect(edgeRoute.courseYawRad).toBeGreaterThan(0.15);
 
     robot.dispose();
     platMgr.dispose();

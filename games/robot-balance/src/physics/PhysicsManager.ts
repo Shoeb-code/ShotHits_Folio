@@ -51,12 +51,20 @@ export interface CreatureRuntime {
 }
 
 export interface PhysicsStepInput {
-  moveX: number; // camera-relative right (-1..1)
-  moveZ: number; // camera-relative forward (-1..1)
+  moveX: number; // -1 (left) .. +1 (right)
+  moveZ: number; // -1 (backward) .. +1 (forward)
   balanceInput: number; // -1..1 (Q/E)
   jumpRequested: boolean;
   controlSensitivity?: number;
-  courseYawRad?: number; // active camera/course heading
+  courseYawRad?: number; // path tangent direction
+  cameraYawRad?: number; // camera viewing yaw for screen-relative left/right
+}
+
+export interface MovementVectorResult {
+  worldDirX: number;
+  worldDirZ: number;
+  desiredYawRad: number | null;
+  backingStraight: boolean;
 }
 
 export interface PhysicsStepEvents {
@@ -81,6 +89,9 @@ export interface PhysicsDiagnostics {
   roll: number;
   angularVelocity: number;
   linearVelocity: { x: number; y: number; z: number };
+  facingYaw: number;
+  worldMoveDir: { x: number; z: number };
+  courseYaw: number;
   grounded: boolean;
   leftFootContact: boolean;
   rightFootContact: boolean;
@@ -142,6 +153,9 @@ export class PhysicsManager {
     centerOfMassOffset: 0,
     tippingOver: false,
   };
+  private lastWorldDirX = 0;
+  private lastWorldDirZ = 0;
+  private lastCourseYaw = 0;
 
   constructor(level: BalanceLevelDefinition) {
     this.state = this.makeInitialState(level);
@@ -290,6 +304,41 @@ export class PhysicsManager {
     return latestEvents;
   }
 
+  /**
+   * Single shared movement-direction controller used by keyboard, joystick & touch inputs:
+   * - Forward (moveZ > 0) follows the path tangent (courseYawRad) so turns guide naturally along connected platforms.
+   * - Left/Right (moveX) follows camera-right perpendicular vector so pressing D/Right ALWAYS turns & moves visibly right,
+   *   and pressing A/Left ALWAYS turns & moves visibly left.
+   */
+  public computeMovementDirection(
+    moveX: number,
+    moveZ: number,
+    courseYawRad: number,
+    cameraYawRad: number
+  ): MovementVectorResult {
+    const inputMag = Math.hypot(moveX, moveZ);
+    if (inputMag <= 0.05) {
+      return { worldDirX: 0, worldDirZ: 0, desiredYawRad: null, backingStraight: false };
+    }
+
+    const fwdX = Math.sin(courseYawRad);
+    const fwdZ = Math.cos(courseYawRad);
+    const rightX = Math.cos(cameraYawRad);
+    const rightZ = -Math.sin(cameraYawRad);
+
+    const rawX = fwdX * moveZ + rightX * moveX;
+    const rawZ = fwdZ * moveZ + rightZ * moveX;
+    const rawLen = Math.hypot(rawX, rawZ);
+    const worldDirX = rawLen > 1e-4 ? rawX / rawLen : 0;
+    const worldDirZ = rawLen > 1e-4 ? rawZ / rawLen : 0;
+
+    const backingStraight = moveZ < -0.15 && Math.abs(moveX) < 0.2;
+    const desiredYawRad =
+      !backingStraight && rawLen > 1e-4 ? Math.atan2(worldDirX, worldDirZ) : null;
+
+    return { worldDirX, worldDirZ, desiredYawRad, backingStraight };
+  }
+
   public stepFixed(dt: number, input: PhysicsStepInput): PhysicsStepEvents {
     this.simTime += dt;
     if (this.hitCooldown > 0) this.hitCooldown = Math.max(0, this.hitCooldown - dt);
@@ -414,13 +463,18 @@ export class PhysicsManager {
       }
     }
 
-    // 3. Transform course-relative input into world XZ velocities
+    // 3. Unified Movement-Direction calculation (shared for keyboard, joystick & touch)
     const sens = input.controlSensitivity ?? 1.0;
     const courseYaw = input.courseYawRad ?? 0;
-    const cy = Math.cos(courseYaw);
-    const sy = Math.sin(courseYaw);
-    const worldMoveX = input.moveX * cy + input.moveZ * sy;
-    const worldMoveZ = -input.moveX * sy + input.moveZ * cy;
+    const cameraYaw = input.cameraYawRad ?? courseYaw * 0.45;
+    this.lastCourseYaw = courseYaw;
+
+    const moveVec = this.computeMovementDirection(input.moveX, input.moveZ, courseYaw, cameraYaw);
+    const mag = Math.min(1, Math.hypot(input.moveX, input.moveZ));
+    const worldMoveX = moveVec.worldDirX * mag;
+    const worldMoveZ = moveVec.worldDirZ * mag;
+    this.lastWorldDirX = worldMoveX;
+    this.lastWorldDirZ = worldMoveZ;
 
     const friction = s.grounded ? s.surfaceFriction : 0.34;
     const targetVx = worldMoveX * MAX_WALK_SPEED * sens;
@@ -661,20 +715,11 @@ export class PhysicsManager {
       }
     }
 
-    // Update world-space facingYaw smoothly along actual travel direction
-    // (When backing straight up with S without turning sideways, preserve forward orientation to avoid 180° flip)
-    const horizVel = Math.hypot(s.vx, s.vz);
-    const backingStraight = input.moveZ < -0.15 && Math.abs(input.moveX) < 0.2;
-    if (horizVel > 0.35 && Math.hypot(input.moveX, input.moveZ) > 0.05 && !backingStraight) {
-      const desiredYaw = Math.atan2(s.vx, s.vz);
-      const diff = wrapAngle(desiredYaw - s.facingYaw);
-      s.facingYaw = wrapAngle(s.facingYaw + diff * Math.min(1, dt * 12));
-    } else if (standingPlatform && Math.hypot(input.moveX, input.moveZ) <= 0.05 && s.grounded) {
-      const segYaw = ((standingPlatform.spec.yawDeg ?? 0) * Math.PI) / 180;
-      const diff = wrapAngle(segYaw - s.facingYaw);
-      if (Math.abs(diff) < Math.PI * 0.65) {
-        s.facingYaw = wrapAngle(s.facingYaw + diff * Math.min(1, dt * 4));
-      }
+    // Update world-space facingYaw smoothly directly toward intended world travel vector
+    // Does NOT snap back when input is released — robot retains its facing direction naturally!
+    if (moveVec.desiredYawRad !== null) {
+      const diff = wrapAngle(moveVec.desiredYawRad - s.facingYaw);
+      s.facingYaw = wrapAngle(s.facingYaw + diff * Math.min(1, dt * 14));
     }
 
     // Slope-aware forward pitch + natural lean while moving
@@ -773,9 +818,23 @@ export class PhysicsManager {
     const rem = Math.max(0, totalLen - cumLen[bestIdx]);
     const pct = totalLen > 0 ? Math.max(0, Math.min(100, Math.round((cumLen[bestIdx] / totalLen) * 100))) : 0;
 
-    // Use standing platform heading smoothly blended with next segment when near its front edge
+    // Compute smooth path tangent blending from standing platform toward the next connected platform
+    // as the robot moves across the platform toward its forward edge.
     const curr = plats[bestIdx];
-    const courseYawRad = ((curr.spec.yawDeg ?? 0) * Math.PI) / 180;
+    const currYaw = ((curr.spec.yawDeg ?? 0) * Math.PI) / 180;
+    let courseYawRad = currYaw;
+    if (bestIdx + 1 < plats.length) {
+      const next = plats[bestIdx + 1];
+      const toNextX = next.x - curr.x;
+      const toNextZ = next.z - curr.z;
+      const toNextYaw = Math.hypot(toNextX, toNextZ) > 0.3 ? Math.atan2(toNextX, toNextZ) : currYaw;
+      // How far along curr's forward axis the robot has progressed (0 = back edge, 1 = front edge)
+      const fwdDot = (s.x - curr.x) * Math.sin(currYaw) + (s.z - curr.z) * Math.cos(currYaw);
+      const halfL = Math.max(0.5, curr.spec.size.z * 0.5);
+      const blend = Math.max(0, Math.min(1, (fwdDot + halfL * 0.2) / (halfL * 1.1)));
+      const diff = wrapAngle(toNextYaw - currYaw);
+      courseYawRad = wrapAngle(currYaw + diff * blend * 0.85);
+    }
 
     return {
       progressPct: pct,
@@ -793,6 +852,9 @@ export class PhysicsManager {
       roll: s.rollAngle,
       angularVelocity: s.rollVelocity,
       linearVelocity: { x: s.vx, y: s.vy, z: s.vz },
+      facingYaw: s.facingYaw,
+      worldMoveDir: { x: this.lastWorldDirX, z: this.lastWorldDirZ },
+      courseYaw: this.lastCourseYaw,
       grounded: s.grounded,
       leftFootContact: s.leftFootContact,
       rightFootContact: s.rightFootContact,
