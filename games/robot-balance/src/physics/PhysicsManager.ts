@@ -1,6 +1,8 @@
 import type {
   BalanceLevelDefinition,
   BalanceTelemetry,
+  CreatureSpec,
+  ObstacleSpec,
   PlatformSpec,
   RobotPhysicsState,
 } from '../types.js';
@@ -26,18 +28,43 @@ export interface PlatformRuntime {
   collapseFallOffset: number;
 }
 
+export interface ObstacleRuntime {
+  spec: ObstacleSpec;
+  x: number;
+  y: number;
+  z: number;
+  angle: number;
+  angle2: number;
+  pendulumAngle: number;
+}
+
+export interface CreatureRuntime {
+  spec: CreatureSpec;
+  x: number;
+  y: number;
+  z: number;
+  facingYaw: number;
+  rollAngle: number;
+  squashY: number;
+  isWarning: boolean;
+  tNorm: number;
+}
+
 export interface PhysicsStepInput {
-  moveX: number; // -1..1
-  moveZ: number; // -1..1
+  moveX: number; // camera-relative right (-1..1)
+  moveZ: number; // camera-relative forward (-1..1)
   balanceInput: number; // -1..1 (Q/E)
   jumpRequested: boolean;
   controlSensitivity?: number;
+  courseYawRad?: number; // active camera/course heading
 }
 
 export interface PhysicsStepEvents {
   landed: boolean;
   jumped: boolean;
   sprung: boolean;
+  hitHazard: boolean;
+  hitLabel?: string;
   standingPlatform: PlatformRuntime | null;
   telemetry: BalanceTelemetry;
   fellOutOfBounds: boolean;
@@ -63,15 +90,42 @@ export interface PhysicsDiagnostics {
   appliedTorque: number;
 }
 
+function pointToSegmentDistXZ(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number
+): { dist: number; nx: number; nz: number } {
+  const abx = bx - ax;
+  const abz = bz - az;
+  const lenSq = abx * abx + abz * abz;
+  const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / lenSq)) : 0;
+  const cx = ax + abx * t;
+  const cz = az + abz * t;
+  const dx = px - cx;
+  const dz = pz - cz;
+  const dist = Math.hypot(dx, dz);
+  return {
+    dist,
+    nx: dist > 1e-4 ? dx / dist : 0,
+    nz: dist > 1e-4 ? dz / dist : 1,
+  };
+}
+
 export class PhysicsManager {
   public readonly balance = new BalanceController();
   public platforms: PlatformRuntime[] = [];
+  public obstacles: ObstacleRuntime[] = [];
+  public creatures: CreatureRuntime[] = [];
   public state: RobotPhysicsState;
   private level!: BalanceLevelDefinition;
   private simTime = 0;
   private accumulator = 0;
   private landedTimer = 0;
   private respawnTimer = 0;
+  private hitCooldown = 0;
   private lastTelemetry: BalanceTelemetry = {
     stabilityPct: 100,
     status: 'stable',
@@ -114,6 +168,7 @@ export class PhysicsManager {
     this.level = level;
     this.simTime = 0;
     this.accumulator = 0;
+    this.hitCooldown = 0;
     this.balance.reset();
     this.state = this.makeInitialState(level);
     this.platforms = level.platforms.map((spec) => ({
@@ -126,8 +181,8 @@ export class PhysicsManager {
       prevZ: spec.position.z,
       pitchRad: ((spec.slopePitchDeg ?? 0) * Math.PI) / 180,
       rollRad: 0,
-      yawRad: 0,
-      prevYawRad: 0,
+      yawRad: ((spec.yawDeg ?? 0) * Math.PI) / 180,
+      prevYawRad: ((spec.yawDeg ?? 0) * Math.PI) / 180,
       weightRollRad: 0,
       weightRollVel: 0,
       collapseTriggered: false,
@@ -135,12 +190,35 @@ export class PhysicsManager {
       collapsed: false,
       collapseFallOffset: 0,
     }));
+    this.obstacles = level.obstacles.map((spec) => ({
+      spec,
+      x: spec.position.x,
+      y: spec.position.y,
+      z: spec.position.z,
+      angle: spec.phase ?? 0,
+      angle2: -(spec.phase ?? 0),
+      pendulumAngle: 0,
+    }));
+    this.creatures = level.creatures.map((spec) => ({
+      spec,
+      x: spec.patrolStart.x,
+      y: spec.patrolStart.y,
+      z: spec.patrolStart.z,
+      facingYaw: Math.atan2(spec.patrolEnd.x - spec.patrolStart.x, spec.patrolEnd.z - spec.patrolStart.z),
+      rollAngle: 0,
+      squashY: 1,
+      isWarning: false,
+      tNorm: 0,
+    }));
   }
 
   public respawnAt(x: number, y: number, z: number): void {
     this.balance.reset();
-    this.respawnTimer = 0.2;
+    this.respawnTimer = 0.25;
+    this.hitCooldown = 1.0;
     this.landedTimer = 0;
+    // Reset dynamic phase cleanly so player never respawns inside a sweeping hazard
+    this.simTime = 0;
     this.state = {
       ...this.makeInitialState(this.level),
       x,
@@ -148,7 +226,6 @@ export class PhysicsManager {
       z,
       physicalState: 'RESPAWNING',
     };
-    // Restore any collapsed platforms so checkpoint recovery is always fair
     for (const p of this.platforms) {
       p.collapseTriggered = false;
       p.collapseTimer = 0;
@@ -167,6 +244,7 @@ export class PhysicsManager {
       landed: false,
       jumped: false,
       sprung: false,
+      hitHazard: false,
       standingPlatform: null,
       telemetry: {
         stabilityPct: 100,
@@ -192,6 +270,8 @@ export class PhysicsManager {
         landed: latestEvents.landed || sub.landed,
         jumped: latestEvents.jumped || sub.jumped,
         sprung: latestEvents.sprung || sub.sprung,
+        hitHazard: latestEvents.hitHazard || sub.hitHazard,
+        hitLabel: sub.hitLabel ?? latestEvents.hitLabel,
       };
       this.accumulator -= FIXED_DT;
     }
@@ -201,10 +281,11 @@ export class PhysicsManager {
 
   public stepFixed(dt: number, input: PhysicsStepInput): PhysicsStepEvents {
     this.simTime += dt;
+    if (this.hitCooldown > 0) this.hitCooldown = Math.max(0, this.hitCooldown - dt);
     const s = this.state;
     const prevY = s.y;
 
-    // 1. Update all kinematic / dynamic platform transforms
+    // 1. Update platforms
     for (const p of this.platforms) {
       p.prevX = p.x;
       p.prevY = p.y;
@@ -212,6 +293,7 @@ export class PhysicsManager {
       p.prevYawRad = p.yawRad;
 
       const sp = p.spec;
+      const baseYaw = ((sp.yawDeg ?? 0) * Math.PI) / 180;
       if (sp.moveOffset && sp.moveSpeed) {
         const sVal = Math.sin(this.simTime * sp.moveSpeed);
         p.x = sp.position.x + sp.moveOffset.x * sVal;
@@ -219,7 +301,9 @@ export class PhysicsManager {
         p.z = sp.position.z + sp.moveOffset.z * sVal;
       }
       if (sp.rotateSpeed) {
-        p.yawRad = this.simTime * sp.rotateSpeed;
+        p.yawRad = baseYaw + this.simTime * sp.rotateSpeed;
+      } else {
+        p.yawRad = baseYaw;
       }
       if (sp.tiltAmplitudeDeg && sp.tiltSpeed) {
         const rad = (sp.tiltAmplitudeDeg * Math.PI) / 180;
@@ -248,6 +332,58 @@ export class PhysicsManager {
       }
     }
 
+    // 1b. Update rotating rods, hammers, pendulums, moving walls
+    for (const o of this.obstacles) {
+      const sp = o.spec;
+      const ph = sp.phase ?? 0;
+      o.angle = ph + this.simTime * sp.speed;
+      o.angle2 = -ph - this.simTime * (sp.speed * 1.28);
+      o.pendulumAngle = Math.sin(this.simTime * sp.speed + ph) * 1.05;
+      if (sp.moveOffset) {
+        const osc = Math.sin(this.simTime * sp.speed + ph);
+        o.x = sp.position.x + sp.moveOffset.x * osc;
+        o.y = sp.position.y + sp.moveOffset.y * osc;
+        o.z = sp.position.z + sp.moveOffset.z * osc;
+      } else {
+        o.x = sp.position.x;
+        o.y = sp.position.y;
+        o.z = sp.position.z;
+      }
+    }
+
+    // 1c. Update 3D creature patrols
+    for (const c of this.creatures) {
+      const sp = c.spec;
+      const phase = sp.phase ?? 0;
+      const rawCos = Math.cos(this.simTime * sp.speed + phase);
+      const t = (1 - rawCos) * 0.5;
+      c.tNorm = t;
+      c.isWarning = sp.kind === 'rock_beast' && (t < 0.08 || t > 0.92);
+      const nx = sp.patrolStart.x + (sp.patrolEnd.x - sp.patrolStart.x) * t;
+      const nz = sp.patrolStart.z + (sp.patrolEnd.z - sp.patrolStart.z) * t;
+      const baseY = sp.patrolStart.y + (sp.patrolEnd.y - sp.patrolStart.y) * t;
+      const jumpArc =
+        sp.kind === 'jumping_blob'
+          ? Math.abs(Math.sin(this.simTime * sp.speed * 2 + phase)) * (sp.jumpHeight ?? 1.9)
+          : sp.kind === 'flying_drone'
+            ? Math.sin(this.simTime * 2.4 + phase) * 0.35
+            : 0;
+      const dx = nx - c.x;
+      const dz = nz - c.z;
+      if (Math.hypot(dx, dz) > 1e-4) {
+        c.facingYaw = Math.atan2(dx, dz);
+      }
+      c.x = nx;
+      c.y = baseY + jumpArc;
+      c.z = nz;
+      if (sp.kind === 'rock_beast') {
+        c.rollAngle += Math.sin(this.simTime * sp.speed + phase) >= 0 ? dt * 4.8 : -dt * 4.8;
+      }
+      if (sp.kind === 'jumping_blob') {
+        c.squashY = jumpArc < 0.25 ? 0.72 : 1.14;
+      }
+    }
+
     // 2. Carry robot with currently standing moving/rotating platform
     if (s.grounded && s.standingPlatformId) {
       const host = this.platforms.find((p) => p.spec.id === s.standingPlatformId);
@@ -267,12 +403,18 @@ export class PhysicsManager {
       }
     }
 
-    // 3. Horizontal acceleration, friction & momentum
+    // 3. Transform course-relative input into world XZ velocities
     const sens = input.controlSensitivity ?? 1.0;
-    const friction = s.grounded ? s.surfaceFriction : 0.32;
-    const targetVx = input.moveX * MAX_WALK_SPEED * sens;
-    const targetVz = input.moveZ * MAX_WALK_SPEED * sens;
-    const accelRate = (s.grounded ? 26 : 11) * (0.35 + friction * 0.65);
+    const courseYaw = input.courseYawRad ?? 0;
+    const cy = Math.cos(courseYaw);
+    const sy = Math.sin(courseYaw);
+    const worldMoveX = input.moveX * cy + input.moveZ * sy;
+    const worldMoveZ = -input.moveX * sy + input.moveZ * cy;
+
+    const friction = s.grounded ? s.surfaceFriction : 0.34;
+    const targetVx = worldMoveX * MAX_WALK_SPEED * sens;
+    const targetVz = worldMoveZ * MAX_WALK_SPEED * sens;
+    const accelRate = (s.grounded ? 26 : 12) * (0.35 + friction * 0.65);
 
     const dvx = targetVx - s.vx;
     const dvz = targetVz - s.vz;
@@ -280,33 +422,37 @@ export class PhysicsManager {
     s.vx += Math.abs(dvx) <= maxStepV ? dvx : Math.sign(dvx) * maxStepV;
     s.vz += Math.abs(dvz) <= maxStepV ? dvz : Math.sign(dvz) * maxStepV;
 
-    // Wind force (e.g. Sky Islands Wind Challenge)
     if (this.level.windForceX !== 0) {
       s.vx += (this.level.windForceX / s.mass) * dt;
     }
 
-    // Slope downhill pull
     const currentHost = s.standingPlatformId
       ? this.platforms.find((p) => p.spec.id === s.standingPlatformId) ?? null
       : null;
     if (s.grounded && currentHost) {
       if (Math.abs(currentHost.pitchRad) > 0.01) {
-        s.vz -= Math.sin(currentHost.pitchRad) * 9.5 * dt;
+        const slopeDirX = Math.sin(currentHost.yawRad);
+        const slopeDirZ = Math.cos(currentHost.yawRad);
+        const pull = Math.sin(currentHost.pitchRad) * 9.5 * dt;
+        s.vx -= slopeDirX * pull;
+        s.vz -= slopeDirZ * pull;
       }
       if (Math.abs(currentHost.rollRad) > 0.01) {
-        s.vx += Math.sin(currentHost.rollRad) * 7.2 * dt;
+        const rollDirX = Math.cos(currentHost.yawRad);
+        const rollDirZ = -Math.sin(currentHost.yawRad);
+        const pull = Math.sin(currentHost.rollRad) * 7.2 * dt;
+        s.vx += rollDirX * pull;
+        s.vz += rollDirZ * pull;
       }
     }
 
-    // Linear damping when no input
-    if (Math.abs(input.moveX) < 0.05 && s.grounded) {
-      s.vx *= Math.max(0, 1 - friction * 7.5 * dt);
-    }
-    if (Math.abs(input.moveZ) < 0.05 && s.grounded) {
-      s.vz *= Math.max(0, 1 - friction * 7.5 * dt);
+    if (Math.hypot(input.moveX, input.moveZ) < 0.05 && s.grounded) {
+      const damp = Math.max(0, 1 - friction * 7.5 * dt);
+      s.vx *= damp;
+      s.vz *= damp;
     }
 
-    // 4. Jump with brief coyote-time forgiveness
+    // 4. Jump with coyote-time forgiveness
     let jumped = false;
     if (s.grounded) s.coyoteTimer = 0.1;
     else s.coyoteTimer = Math.max(0, s.coyoteTimer - dt);
@@ -339,8 +485,6 @@ export class PhysicsManager {
 
     for (const p of this.platforms) {
       if (p.collapsed) continue;
-
-      // Map robot XZ into platform's local rotated frame
       const dx = s.x - p.x;
       const dz = s.z - p.z;
       const cos = Math.cos(-p.yawRad);
@@ -354,14 +498,13 @@ export class PhysicsManager {
       const halfL = platHalfL + ROBOT_HALF_RADIUS * 0.55;
 
       if (Math.abs(localX) <= halfW && Math.abs(localZ) <= halfL) {
-        // Compute exact top surface Y accounting for slope/tilt
         const topY =
           p.y +
           p.spec.size.y * 0.5 +
           Math.tan(p.pitchRad) * localZ -
           Math.tan(p.rollRad) * localX;
 
-        if (s.vy <= 0.6 && prevY >= topY - 0.24 && s.y <= topY + 0.06) {
+        if (s.vy <= 0.6 && prevY >= topY - 0.26 && s.y <= topY + 0.08) {
           s.y = topY;
           if (!wasGrounded && s.vy < -2.2) {
             landed = true;
@@ -384,13 +527,11 @@ export class PhysicsManager {
             if (p.spec.kind === 'collapsing' && !p.collapseTriggered) {
               p.collapseTriggered = true;
             }
-            // Weight-reactive tilting when standing off-center on tilting platforms
             if (p.spec.kind === 'tilting') {
               const weightOffset = Math.max(-1, Math.min(1, localX / Math.max(0.3, platHalfW)));
               p.weightRollVel += (weightOffset * 1.9 - p.weightRollRad * 4.5 - p.weightRollVel * 3.2) * dt;
               p.weightRollRad = Math.max(-0.28, Math.min(0.28, p.weightRollRad + p.weightRollVel * dt));
             }
-            // Edge overhang only applies when a foot actually overhangs the platform edge
             if (!s.leftFootContact || !s.rightFootContact) {
               edgeOverhangRatio = Math.max(-1, Math.min(1, localX / Math.max(0.25, platHalfW)));
             }
@@ -400,7 +541,6 @@ export class PhysicsManager {
       }
     }
 
-    // Spring unloaded tilting platforms gently back to level
     for (const p of this.platforms) {
       if (p.spec.kind === 'tilting' && p.spec.id !== s.standingPlatformId) {
         p.weightRollVel += (-p.weightRollRad * 4.5 - p.weightRollVel * 3.2) * dt;
@@ -408,7 +548,108 @@ export class PhysicsManager {
       }
     }
 
-    // 7. Smooth visual pitch response to forward/backward movement
+    // 7. Obstacle & Creature Collisions (physical knockback + balance disturbance)
+    let hitHazard = false;
+    let hitLabel: string | undefined;
+
+    if (this.hitCooldown <= 0) {
+      for (const o of this.obstacles) {
+        const sp = o.spec;
+        const botMinY = s.y;
+        const botMaxY = s.y + 1.55;
+        const hazY = o.y + sp.height;
+
+        if (sp.kind === 'spinning_rod' || sp.kind === 'double_rods' || sp.kind === 'spinning_hammer') {
+          const checkArm = (ang: number, yCenter: number, rad: number, armThickness: number) => {
+            if (botMaxY < yCenter - 0.35 || botMinY > yCenter + 0.42) return false;
+            const cx = Math.cos(ang) * rad;
+            const cz = Math.sin(ang) * rad;
+            const ax = sp.kind === 'spinning_hammer' ? o.x : o.x - cx;
+            const az = sp.kind === 'spinning_hammer' ? o.z : o.z - cz;
+            const hit = pointToSegmentDistXZ(s.x, s.z, ax, az, o.x + cx, o.z + cz);
+            if (hit.dist < armThickness + ROBOT_HALF_RADIUS) {
+              s.vx += hit.nx * 5.8;
+              s.vz += hit.nz * 5.8;
+              s.vy = Math.max(s.vy, 3.2);
+              s.rollVelocity += (hit.nx >= 0 ? 1 : -1) * 2.8;
+              return true;
+            }
+            return false;
+          };
+          if (checkArm(o.angle, hazY, sp.radius, 0.24)) {
+            hitHazard = true;
+            hitLabel = sp.kind === 'spinning_hammer' ? 'Struck by Rotating Hammer!' : 'Struck by Spinning Rod!';
+          } else if (sp.kind === 'double_rods' && checkArm(o.angle2, hazY + 0.52, sp.radius * 0.9, 0.22)) {
+            hitHazard = true;
+            hitLabel = 'Struck by Double Spinning Rods!';
+          }
+        } else if (sp.kind === 'pendulum') {
+          const yaw = ((sp.yawDeg ?? 0) * Math.PI) / 180;
+          const swingX = Math.sin(o.pendulumAngle) * sp.radius;
+          const ballX = o.x + Math.cos(yaw) * swingX;
+          const ballZ = o.z - Math.sin(yaw) * swingX;
+          const ballY = o.y + sp.height - Math.cos(o.pendulumAngle) * sp.radius * 0.35;
+          if (Math.abs(ballY - (s.y + 0.8)) < 0.85) {
+            const dx = s.x - ballX;
+            const dz = s.z - ballZ;
+            const d = Math.hypot(dx, dz);
+            if (d < 0.72) {
+              const nx = d > 1e-4 ? dx / d : 1;
+              const nz = d > 1e-4 ? dz / d : 0;
+              s.vx += nx * 6.5;
+              s.vz += nz * 6.5;
+              s.vy = Math.max(s.vy, 3.5);
+              s.rollVelocity += (nx >= 0 ? 1 : -1) * 3.1;
+              hitHazard = true;
+              hitLabel = 'Knocked by Swinging Pendulum!';
+            }
+          }
+        } else {
+          // vertical_bar / moving_wall / laser_gate
+          if (Math.abs(o.y + sp.height * 0.5 - (s.y + 0.8)) < sp.height * 0.55 + 0.5) {
+            const dx = s.x - o.x;
+            const dz = s.z - o.z;
+            const d = Math.hypot(dx, dz);
+            if (d < sp.radius + ROBOT_HALF_RADIUS) {
+              const nx = d > 1e-4 ? dx / d : 0;
+              const nz = d > 1e-4 ? dz / d : -1;
+              s.vx += nx * 5.2;
+              s.vz += nz * 5.2;
+              s.vy = Math.max(s.vy, 2.6);
+              s.rollVelocity += (nx >= 0 ? 1 : -1) * 2.4;
+              hitHazard = true;
+              hitLabel = 'Hit Moving Barrier!';
+            }
+          }
+        }
+        if (hitHazard) break;
+      }
+
+      if (!hitHazard) {
+        for (const c of this.creatures) {
+          const dy = Math.abs(c.y + 0.45 - (s.y + 0.75));
+          const dx = s.x - c.x;
+          const dz = s.z - c.z;
+          const dist = Math.hypot(dx, dz);
+          if (dy < 0.95 && dist < c.spec.radius + ROBOT_HALF_RADIUS) {
+            const nx = dist > 1e-4 ? dx / dist : 1;
+            const nz = dist > 1e-4 ? dz / dist : 0;
+            s.vx += nx * 5.4;
+            s.vz += nz * 5.4;
+            s.vy = Math.max(s.vy, 3.0);
+            s.rollVelocity += (nx >= 0 ? 1 : -1) * 2.6;
+            hitHazard = true;
+            hitLabel = `Bumped by ${c.spec.kind.replace('_', ' ')}!`;
+            break;
+          }
+        }
+      }
+
+      if (hitHazard) {
+        this.hitCooldown = 0.75;
+      }
+    }
+
     const targetPitch = input.moveZ * 0.12;
     s.pitchAngle += (targetPitch - s.pitchAngle) * Math.min(1, dt * 10);
 
@@ -446,9 +687,70 @@ export class PhysicsManager {
       landed,
       jumped,
       sprung,
+      hitHazard,
+      hitLabel,
       standingPlatform,
       telemetry,
       fellOutOfBounds: s.y < this.level.fallLimitY,
+    };
+  }
+
+  public getRouteProgress(): {
+    progressPct: number;
+    distanceRemaining: number;
+    sectionName: string;
+    hintText?: string;
+    courseYawRad: number;
+  } {
+    const s = this.state;
+    const plats = this.platforms;
+    if (plats.length === 0) {
+      return { progressPct: 0, distanceRemaining: 0, sectionName: 'Start', courseYawRad: 0 };
+    }
+
+    // Find closest platform along the multi-directional route
+    let bestIdx = 0;
+    let bestDistSq = Infinity;
+    for (let i = 0; i < plats.length; i++) {
+      const p = plats[i];
+      const dx = p.x - s.x;
+      const dy = p.y - s.y;
+      const dz = p.z - s.z;
+      const dSq = dx * dx + dy * dy + dz * dz;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestIdx = i;
+      }
+    }
+
+    // Compute cumulative route arc length remaining from bestIdx to finish
+    let totalLen = 0;
+    const cumLen: number[] = [0];
+    for (let i = 1; i < plats.length; i++) {
+      const a = plats[i - 1];
+      const b = plats[i];
+      totalLen += Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+      cumLen.push(totalLen);
+    }
+    const rem = Math.max(0, totalLen - cumLen[bestIdx]);
+    const pct = totalLen > 0 ? Math.max(0, Math.min(100, Math.round((cumLen[bestIdx] / totalLen) * 100))) : 0;
+
+    // Look ahead one platform for smooth upcoming path heading
+    const curr = plats[bestIdx];
+    const next = plats[Math.min(plats.length - 1, bestIdx + 1)];
+    const lookDx = next.x - curr.x;
+    const lookDz = next.z - curr.z;
+    const courseYawRad =
+      Math.hypot(lookDx, lookDz) > 0.5
+        ? Math.atan2(lookDx, lookDz)
+        : ((curr.spec.yawDeg ?? 0) * Math.PI) / 180;
+
+    return {
+      progressPct: pct,
+      distanceRemaining: rem,
+      sectionName: curr.spec.sectionName ?? `Section ${bestIdx + 1}`,
+      hintText: curr.spec.hintText,
+      courseYawRad,
     };
   }
 

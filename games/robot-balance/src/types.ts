@@ -67,11 +67,53 @@ export interface Vec3Tuple {
   z: number;
 }
 
+export type HazardKind =
+  | 'spinning_rod'
+  | 'spinning_hammer'
+  | 'double_rods'
+  | 'vertical_bar'
+  | 'moving_wall'
+  | 'pendulum'
+  | 'laser_gate';
+
+export type CreatureKind =
+  | 'rock_beast'
+  | 'mech_spider'
+  | 'flying_drone'
+  | 'jumping_blob'
+  | 'guardian_bot';
+
+export interface ObstacleSpec {
+  id: string;
+  kind: HazardKind;
+  position: Vec3Tuple;
+  radius: number;
+  height: number;
+  speed: number;
+  phase?: number;
+  yawDeg?: number;
+  moveOffset?: Vec3Tuple;
+}
+
+export interface CreatureSpec {
+  id: string;
+  kind: CreatureKind;
+  patrolStart: Vec3Tuple;
+  patrolEnd: Vec3Tuple;
+  speed: number;
+  radius: number;
+  phase?: number;
+  jumpHeight?: number;
+}
+
 export interface PlatformSpec {
   id: string;
   kind: PlatformKind;
   position: Vec3Tuple;
   size: Vec3Tuple; // width (x), thickness (y), length (z)
+  yawDeg?: number; // static course heading
+  sectionName?: string;
+  hintText?: string;
   friction?: number; // 0.14 (ice) .. 0.92 (grip)
   slopePitchDeg?: number; // static incline along Z
   tiltAmplitudeDeg?: number; // dynamic tilting / rocking amplitude
@@ -124,6 +166,8 @@ export interface BalanceLevelDefinition {
   spawn: Vec3Tuple;
   fallLimitY: number;
   platforms: PlatformSpec[];
+  obstacles: ObstacleSpec[];
+  creatures: CreatureSpec[];
   crystals: CrystalSpec[];
   rewards: {
     xp: number;

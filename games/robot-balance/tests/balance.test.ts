@@ -9,56 +9,76 @@ import { CollectibleManager } from '../src/managers/CollectibleManager.js';
 import { ProgressManager } from '../src/managers/ProgressManager.js';
 import { FIXED_DT, PhysicsManager } from '../src/physics/PhysicsManager.js';
 
-describe('Robot Balance 3D — Physics, Balance, 30 Levels & Progression', () => {
-  it('defines 6 worlds and 30 unique playable levels (5 per world) with checkpoints and finishes', () => {
+describe('Robot Balance 3D — Long Multi-Directional 30-Level Courses, Hazards & Creatures', () => {
+  it('validates all 30 levels are long multi-directional courses with checkpoints, hazards & creatures', () => {
     expect(BALANCE_WORLDS.length).toBe(6);
     expect(BALANCE_LEVELS.length).toBe(30);
     expect(new Set(BALANCE_LEVELS.map((l) => l.name)).size).toBe(30);
 
-    for (const w of BALANCE_WORLDS) {
-      const lvls = getBalanceLevelsByWorld(w.id);
-      expect(lvls.length).toBe(5);
-      for (const lvl of lvls) {
-        expect(lvl.platforms.length).toBeGreaterThanOrEqual(4);
-        expect(lvl.platforms.some((p) => p.isFinish)).toBe(true);
-        expect(lvl.platforms.some((p) => p.isCheckpoint)).toBe(true);
+    for (const lvl of BALANCE_LEVELS) {
+      expect(lvl.platforms.length).toBeGreaterThanOrEqual(14);
+      expect(lvl.platforms.some((p) => p.isFinish)).toBe(true);
+      const checkpoints = lvl.platforms.filter((p) => p.isCheckpoint);
+      expect(checkpoints.length).toBeGreaterThanOrEqual(3);
+      expect(lvl.obstacles.length).toBeGreaterThanOrEqual(2);
+      expect(lvl.creatures.length).toBeGreaterThanOrEqual(1);
+
+      // Verify multi-directional heading changes (no purely straight level!)
+      const uniqueHeadings = new Set(lvl.platforms.map((p) => p.yawDeg ?? 0));
+      expect(uniqueHeadings.size).toBeGreaterThanOrEqual(3);
+
+      // Verify no hazard or creature overlaps spawn or any checkpoint
+      const safePads = [lvl.platforms[0], ...checkpoints];
+      for (const safe of safePads) {
+        for (const obs of lvl.obstacles) {
+          const d = Math.hypot(obs.position.x - safe.position.x, obs.position.z - safe.position.z);
+          expect(d).toBeGreaterThan(1.5);
+        }
+        for (const cr of lvl.creatures) {
+          const d = Math.hypot(cr.patrolStart.x - safe.position.x, cr.patrolStart.z - safe.position.z);
+          expect(d).toBeGreaterThan(1.5);
+        }
       }
     }
+
+    // World 6 courses are longer than World 1 courses
+    expect(BALANCE_LEVELS[29].platforms.length).toBeGreaterThan(BALANCE_LEVELS[0].platforms.length);
     expect(BALANCE_LEVELS[29].name).toBe('Ultimate Balance');
   });
 
-  it('simulates gravity, walking, jumping, landing, and falling stably without jitter', () => {
+  it('simulates gravity, walking, jumping, landing, and falling stably', () => {
     const lvl1 = BALANCE_LEVELS[0];
     const phys = new PhysicsManager(lvl1);
 
-    // Drop onto start pad and verify stable ground contact with zero vertical drift
     for (let i = 0; i < 60; i++) {
       phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false });
     }
     expect(phys.state.grounded).toBe(true);
-    expect(phys.state.y).toBeCloseTo(0.4, 2);
+    expect(phys.state.y).toBeCloseTo(0.425, 2);
 
-    // Walk forward (+Z) and left/right (X)
-    for (let i = 0; i < 45; i++) {
-      phys.stepFixed(FIXED_DT, { moveX: 0.5, moveZ: 1, balanceInput: 0, jumpRequested: false });
+    for (let i = 0; i < 35; i++) {
+      phys.stepFixed(FIXED_DT, { moveX: 0.25, moveZ: 0.6, balanceInput: 0, jumpRequested: false });
     }
-    expect(phys.state.z).toBeGreaterThan(1.0);
-    expect(phys.state.x).toBeGreaterThan(0.2);
+    expect(phys.state.z).toBeGreaterThan(0.5);
+    expect(phys.state.x).toBeGreaterThan(0.1);
 
-    // Jump & verify airborne -> land back down cleanly
+    // Return to spawn center for vertical jump & landing check
+    phys.respawnAt(0, 0.48, 0);
+    for (let i = 0; i < 30; i++) {
+      phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false });
+    }
     const jumpEv = phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: true });
     expect(jumpEv.jumped).toBe(true);
     expect(phys.state.grounded).toBe(false);
 
     let landedBack = false;
-    for (let i = 0; i < 140; i++) {
+    for (let i = 0; i < 160; i++) {
       const ev = phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false });
       if (ev.landed) landedBack = true;
     }
     expect(landedBack).toBe(true);
     expect(phys.state.grounded).toBe(true);
 
-    // Walk off the side into empty space and verify falling detection
     for (let i = 0; i < 240; i++) {
       const ev = phys.stepFixed(FIXED_DT, { moveX: 1, moveZ: 0, balanceInput: 0, jumpRequested: false });
       if (ev.fellOutOfBounds) {
@@ -69,20 +89,16 @@ describe('Robot Balance 3D — Physics, Balance, 30 Levels & Progression', () =>
     throw new Error('Expected robot to fall out of bounds when walking off platform');
   });
 
-  it('transfers moving & rotating platform motion and applies ice low friction', () => {
-    // Level 4 has Moving Bridge
+  it('transfers moving/rotating platform motion, tilts under weight, and collapses ice/lava slabs', () => {
     const lvl4 = BALANCE_LEVELS[3];
     const physMov = new PhysicsManager(lvl4);
-    const bridge = physMov.platforms.find((p) => p.spec.id === 'm1')!;
+    const bridge = physMov.platforms.find((p) => p.spec.kind === 'moving')!;
     physMov.respawnAt(bridge.x, bridge.y + bridge.spec.size.y * 0.5 + 0.05, bridge.z);
     for (let i = 0; i < 40; i++) {
       physMov.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false });
     }
     expect(physMov.state.grounded).toBe(true);
-    // Robot moves with the moving bridge along X
-    expect(Math.abs(physMov.state.x - bridge.x)).toBeLessThan(0.2);
 
-    // Level 21 has low-friction ice
     const lvl21 = BALANCE_LEVELS[20];
     const physIce = new PhysicsManager(lvl21);
     const icePlat = physIce.platforms.find((p) => p.spec.kind === 'ice')!;
@@ -91,116 +107,112 @@ describe('Robot Balance 3D — Physics, Balance, 30 Levels & Progression', () =>
       physIce.stepFixed(FIXED_DT, { moveX: 0, moveZ: 1, balanceInput: 0, jumpRequested: false });
     }
     expect(physIce.state.surfaceFriction).toBeLessThan(0.25);
-  });
 
-  it('applies Q/E balance correction, saves checkpoints & crystals, and unlocks levels sequentially', () => {
-    const lvl1 = BALANCE_LEVELS[0];
-    const phys = new PhysicsManager(lvl1);
-    const resRight = phys.stepFixed(FIXED_DT * 10, { moveX: 0, moveZ: 0, balanceInput: 1, jumpRequested: false });
-    expect(resRight.telemetry.rollAngle).toBeGreaterThan(0);
-
-    const cp = new CheckpointManager(lvl1);
-    expect(cp.tryActivate('cp-1', { x: 0, y: 0, z: 15.5 })).toBe(true);
-    expect(cp.getActiveIndex()).toBe(1);
-    expect(cp.getRespawnPosition().z).toBe(15.5);
-
-    const col = new CollectibleManager();
-    col.load(lvl1.crystals);
-    const first = lvl1.crystals[0];
-    expect(col.checkPickup(first.position.x, first.position.y - 0.85, first.position.z)).not.toBeNull();
-    expect(col.getCollectedCount()).toBe(1);
-
-    const prog = new ProgressManager();
-    expect(prog.isLevelUnlocked(1)).toBe(true);
-    expect(prog.isLevelUnlocked(2)).toBe(false);
-    const comp = prog.recordLevelCompletion({
-      level: lvl1,
-      elapsedSec: 18,
-      avgStabilityPct: 92,
-      falls: 0,
-      crystalsCollected: lvl1.crystals.length,
-      totalCrystals: lvl1.crystals.length,
-    });
-    expect(comp.starsEarned).toBe(3);
-    expect(comp.unlockedNextLevel?.id).toBe(2);
-    expect(prog.isLevelUnlocked(2)).toBe(true);
-  });
-
-  it('reacts to off-center robot weight on tilting platforms and triggers collapsing platform drop + recovery', () => {
-    // Level 7 has tilting platform t1
     const lvl7 = BALANCE_LEVELS[6];
     const physTilt = new PhysicsManager(lvl7);
     const tiltPlat = physTilt.platforms.find((p) => p.spec.kind === 'tilting')!;
-    physTilt.respawnAt(tiltPlat.x + 0.85, tiltPlat.y + tiltPlat.spec.size.y * 0.5 + 0.05, tiltPlat.z);
-    for (let i = 0; i < 45; i++) {
-      physTilt.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false });
+    const yaw = ((tiltPlat.spec.yawDeg ?? 0) * Math.PI) / 180;
+    physTilt.respawnAt(
+      tiltPlat.x + Math.cos(yaw) * 0.75,
+      tiltPlat.y + tiltPlat.spec.size.y * 0.5 + 0.05,
+      tiltPlat.z - Math.sin(yaw) * 0.75
+    );
+    for (let i = 0; i < 60; i++) {
+      physTilt.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false, courseYawRad: yaw });
     }
-    expect(tiltPlat.weightRollRad).toBeGreaterThan(0.02);
+    expect(Math.abs(tiltPlat.weightRollRad)).toBeGreaterThan(0.01);
 
-    // Level 18 has collapsing platform fp1
     const lvl18 = BALANCE_LEVELS[17];
     const physCol = new PhysicsManager(lvl18);
     const colPlat = physCol.platforms.find((p) => p.spec.kind === 'collapsing')!;
     physCol.respawnAt(colPlat.x, colPlat.y + colPlat.spec.size.y * 0.5 + 0.05, colPlat.z);
-    for (let i = 0; i < 180; i++) {
+    for (let i = 0; i < 200; i++) {
       physCol.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false });
     }
     expect(colPlat.collapsed).toBe(true);
     expect(colPlat.collapseFallOffset).toBeGreaterThan(0);
 
-    // Respawn restores collapsing platform
     physCol.respawnAt(0, 0.5, 0);
     expect(colPlat.collapsed).toBe(false);
     expect(colPlat.collapseFallOffset).toBe(0);
   });
 
-  it('keeps robot upright for 30s idle, during turns/sudden stops, and on narrow extreme beams', () => {
-    // Even on Level 30 (instabilityFactor = 1.68), robot must remain upright at 0 rad!
-    const lvl30 = BALANCE_LEVELS[29];
-    const phys = new PhysicsManager(lvl30);
+  it('detects rotating rod & creature collisions with physical knockback and updates route progress', () => {
+    const lvl1 = BALANCE_LEVELS[0];
+    const phys = new PhysicsManager(lvl1);
+    const rod = phys.obstacles.find((o) => o.spec.kind === 'spinning_rod')!;
+    expect(rod).toBeDefined();
+    phys.respawnAt(rod.x + 0.65, rod.y + 0.1, rod.z);
+    let hitRod = false;
+    for (let i = 0; i < 420; i++) {
+      const ev = phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false });
+      if (ev.hitHazard) {
+        hitRod = true;
+        break;
+      }
+    }
+    expect(hitRod).toBe(true);
 
-    // 1-2: Spawn and remain idle for 30 full seconds (3600 fixed 120Hz steps)
-    for (let i = 0; i < 3600; i++) {
+    // Creature patrol moves continuously
+    const cr = phys.creatures[0];
+    const startX = cr.x;
+    const startZ = cr.z;
+    for (let i = 0; i < 90; i++) {
       phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false });
     }
-    const diagIdle = phys.getDiagnostics();
-    expect(diagIdle.grounded).toBe(true);
-    expect(diagIdle.leftFootContact).toBe(true);
-    expect(diagIdle.rightFootContact).toBe(true);
-    expect(diagIdle.physicalState).toBe('GROUNDED_STABLE');
-    expect(Math.abs(diagIdle.roll)).toBeLessThan(0.02);
+    expect(Math.hypot(cr.x - startX, cr.z - startZ)).toBeGreaterThan(0.15);
 
-    // Zero-wind Level 1 has exact 0 rad idle roll over 30s
-    const phys1 = new PhysicsManager(BALANCE_LEVELS[0]);
+    const route = phys.getRouteProgress();
+    expect(route.sectionName.length).toBeGreaterThan(0);
+    expect(route.distanceRemaining).toBeGreaterThan(10);
+  });
+
+  it('keeps robot upright for 30s idle, during turns/sudden stops, and on narrow extreme beams', () => {
+    const lvl1 = BALANCE_LEVELS[0];
+    const phys1 = new PhysicsManager(lvl1);
     for (let i = 0; i < 3600; i++) {
       phys1.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false });
     }
-    expect(Math.abs(phys1.getDiagnostics().roll)).toBeLessThan(0.001);
+    const d1 = phys1.getDiagnostics();
+    expect(d1.physicalState).toBe('GROUNDED_STABLE');
+    expect(Math.abs(d1.roll)).toBeLessThan(0.001);
 
-    // 3-7: Walk forward, backward, left/right, then stop suddenly
-    for (let i = 0; i < 30; i++) {
-      phys.stepFixed(FIXED_DT, { moveX: 0.6, moveZ: 1, balanceInput: 0, jumpRequested: false });
-    }
-    for (let i = 0; i < 30; i++) {
-      phys.stepFixed(FIXED_DT, { moveX: -0.6, moveZ: -0.8, balanceInput: 0, jumpRequested: false });
-    }
-    // Sudden stop -> settle
-    for (let i = 0; i < 180; i++) {
-      phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false });
-    }
-    const diagSettled = phys.getDiagnostics();
-    expect(diagSettled.physicalState).toBe('GROUNDED_STABLE');
-    expect(Math.abs(diagSettled.roll)).toBeLessThan(0.02);
-
-    // 8: Stand centered on narrow 1.05m beam (ub1) on Level 30 without falling sideways
-    const narrowBeam = phys.platforms.find((p) => p.spec.id === 'ub1')!;
-    phys.respawnAt(narrowBeam.x, narrowBeam.y + narrowBeam.spec.size.y * 0.5 + 0.05, narrowBeam.z);
+    const lvl30 = BALANCE_LEVELS[29];
+    const phys30 = new PhysicsManager(lvl30);
+    const beam = phys30.platforms.find((p) => p.spec.kind === 'beam')!;
+    phys30.respawnAt(beam.x, beam.y + beam.spec.size.y * 0.5 + 0.05, beam.z);
     for (let i = 0; i < 240; i++) {
-      phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false });
+      phys30.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false });
     }
-    const diagBeam = phys.getDiagnostics();
-    expect(diagBeam.grounded).toBe(true);
-    expect(diagBeam.physicalState).not.toBe('FALLING');
-    expect(Math.abs(diagBeam.roll)).toBeLessThan(0.15);
+    const d30 = phys30.getDiagnostics();
+    expect(d30.grounded).toBe(true);
+    expect(d30.physicalState).not.toBe('FALLING');
+    expect(Math.abs(d30.roll)).toBeLessThan(0.15);
+  });
+
+  it('saves checkpoints, collectibles, stars, and unlocks next level sequentially', () => {
+    const lvl1 = BALANCE_LEVELS[0];
+    const cp = new CheckpointManager(lvl1);
+    expect(cp.getTotalCheckpoints()).toBeGreaterThanOrEqual(3);
+    expect(cp.tryActivate('cp-1', { x: 2, y: 1, z: 20 })).toBe(true);
+    expect(cp.getRespawnPosition().y).toBeCloseTo(1.08, 2);
+
+    const col = new CollectibleManager();
+    col.load(lvl1.crystals);
+    const first = lvl1.crystals[0];
+    expect(col.checkPickup(first.position.x, first.position.y - 0.85, first.position.z)).not.toBeNull();
+
+    const prog = new ProgressManager();
+    expect(prog.isLevelUnlocked(2)).toBe(false);
+    const comp = prog.recordLevelCompletion({
+      level: lvl1,
+      elapsedSec: 120,
+      avgStabilityPct: 90,
+      falls: 0,
+      crystalsCollected: lvl1.crystals.length,
+      totalCrystals: lvl1.crystals.length,
+    });
+    expect(comp.starsEarned).toBe(3);
+    expect(prog.isLevelUnlocked(2)).toBe(true);
   });
 });

@@ -229,8 +229,11 @@ export class RobotBalance3DGame implements GameInstance {
       level,
       this.physics.platforms,
       this.collectibles.getItems(),
-      this.settings.graphicsQuality !== 'low'
+      this.settings.graphicsQuality !== 'low',
+      this.physics.obstacles,
+      this.physics.creatures
     );
+    this.cameraCtrl?.resetHeading(0);
     this.robot = new RobotController(this.scene, this.platformMgr.shadowGen);
     this.robot.updateVisual(
       0,
@@ -299,6 +302,8 @@ export class RobotBalance3DGame implements GameInstance {
     if (!this.physics || !this.checkpoints) return;
     const pos = this.checkpoints.getRespawnPosition();
     this.physics.respawnAt(pos.x, pos.y, pos.z);
+    const route = this.physics.getRouteProgress();
+    this.cameraCtrl?.resetHeading(route.courseYawRad);
     this.screen = 'playing';
     this.jumpQueued = false;
     this.ui?.mountHud(this.buildHudData(), false);
@@ -350,17 +355,23 @@ export class RobotBalance3DGame implements GameInstance {
     status: BalanceHudData['balanceStatus'] = 'stable',
     rollAngle = 0
   ): BalanceHudData {
-    const finZ = this.getFinishZ();
-    const curZ = this.physics?.state.z ?? 0;
-    const progressPct = Math.max(0, Math.min(100, Math.round((curZ / Math.max(1, finZ)) * 100)));
+    const route = this.physics?.getRouteProgress() ?? {
+      progressPct: 0,
+      distanceRemaining: 0,
+      sectionName: 'Launch Pad',
+      hintText: undefined,
+      courseYawRad: 0,
+    };
 
     return {
       level: this.activeLevel,
       world: this.activeWorld,
       checkpointIdx: this.checkpoints?.getActiveIndex() ?? 0,
       totalCheckpoints: this.checkpoints?.getTotalCheckpoints() ?? 0,
-      progressPct,
-      distanceRemaining: Math.max(0, finZ - curZ),
+      progressPct: route.progressPct,
+      distanceRemaining: route.distanceRemaining,
+      sectionName: route.sectionName,
+      hintText: route.hintText,
       stabilityPct,
       rollAngle,
       balanceStatus: status,
@@ -373,7 +384,14 @@ export class RobotBalance3DGame implements GameInstance {
   private tick(dt: number): void {
     if (this.screen === 'map') {
       this.cameraCtrl?.updateIdle(performance.now() * 0.001);
-      this.platformMgr?.sync(dt, this.elapsedSec, this.physics?.platforms ?? [], this.collectibles.getItems());
+      this.platformMgr?.sync(
+        dt,
+        this.elapsedSec,
+        this.physics?.platforms ?? [],
+        this.collectibles.getItems(),
+        this.physics?.obstacles ?? [],
+        this.physics?.creatures ?? []
+      );
       return;
     }
 
@@ -413,13 +431,16 @@ export class RobotBalance3DGame implements GameInstance {
     const jumpNow = this.jumpQueued;
     this.jumpQueued = false;
 
-    // Fixed-timestep physics step
+    const route = this.physics.getRouteProgress();
+
+    // Fixed-timestep physics step relative to active camera heading
     const events = this.physics.stepFrame(dt, {
       moveX,
       moveZ,
       balanceInput: bal,
       jumpRequested: jumpNow,
       controlSensitivity: this.settings.controlSensitivity,
+      courseYawRad: this.cameraCtrl?.getSmoothedYaw() ?? route.courseYawRad,
     });
 
     this.stabilitySamples += 1;
@@ -431,6 +452,10 @@ export class RobotBalance3DGame implements GameInstance {
       this.audio.playLand();
     }
     if (events.sprung) this.audio.playSpring();
+    if (events.hitHazard) {
+      this.audio.playBalanceWarning();
+      if (events.hitLabel) this.ui?.showToast(events.hitLabel);
+    }
     if (events.telemetry.status === 'critical') this.audio.playBalanceWarning();
 
     const horizSpeed = Math.hypot(this.physics.state.vx, this.physics.state.vz);
@@ -452,7 +477,11 @@ export class RobotBalance3DGame implements GameInstance {
     // Check checkpoints & finish platform
     const standing = events.standingPlatform;
     if (standing?.spec.isCheckpoint) {
-      const activated = this.checkpoints.tryActivate(standing.spec.id, standing.spec.position);
+      const activated = this.checkpoints.tryActivate(standing.spec.id, {
+        x: standing.spec.position.x,
+        y: standing.spec.position.y + standing.spec.size.y * 0.5,
+        z: standing.spec.position.z,
+      });
       if (activated) {
         this.platformMgr.activateCheckpointVisual(standing.spec.id);
         this.audio.playCheckpoint();
@@ -474,12 +503,20 @@ export class RobotBalance3DGame implements GameInstance {
     // Sync 3D visual meshes & robot animations
     const animState = this.robot.resolveAnimState(this.physics.state, events.telemetry, 'playing');
     this.robot.updateVisual(dt, this.physics.state, events.telemetry, animState);
-    this.platformMgr.sync(dt, this.elapsedSec, this.physics.platforms, this.collectibles.getItems());
+    this.platformMgr.sync(
+      dt,
+      this.elapsedSec,
+      this.physics.platforms,
+      this.collectibles.getItems(),
+      this.physics.obstacles,
+      this.physics.creatures
+    );
 
-    // Smooth camera follow behind robot
+    // Smooth multi-directional follow camera
     this.cameraCtrl?.updateFollow(
       dt,
       this.physics.state,
+      route.courseYawRad,
       this.settings.cameraSensitivity,
       !this.physics.state.grounded && this.physics.state.vy < -5
     );
@@ -501,11 +538,7 @@ export class RobotBalance3DGame implements GameInstance {
     this.falls += 1;
     this.screen = 'gameover';
     this.audio.playFall();
-    const finZ = this.getFinishZ();
-    const progressPct = Math.max(
-      0,
-      Math.min(99, Math.round(((this.physics?.state.z ?? 0) / Math.max(1, finZ)) * 100))
-    );
+    const progressPct = this.physics?.getRouteProgress().progressPct ?? 0;
     this.ui?.renderGameOver({
       level: this.activeLevel,
       checkpointIdx: this.checkpoints?.getActiveIndex() ?? 0,

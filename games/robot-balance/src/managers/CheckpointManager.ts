@@ -16,12 +16,12 @@ export class CheckpointManager {
     this.totalCheckpoints = level.platforms.filter((p) => p.isCheckpoint).length;
   }
 
-  public tryActivate(platformId: string, spawnPos: Vec3Tuple): boolean {
+  public tryActivate(platformId: string, spawnSurfacePos: Vec3Tuple): boolean {
     const idxMatch = /^cp-(\d+)/.exec(platformId);
     const cpNum = idxMatch ? Number(idxMatch[1]) : this.activeIndex + 1;
     if (cpNum <= this.activeIndex) return false;
     this.activeIndex = cpNum;
-    this.checkpointPos = { x: spawnPos.x, y: spawnPos.y + 0.35, z: spawnPos.z };
+    this.checkpointPos = { x: spawnSurfacePos.x, y: spawnSurfacePos.y + 0.08, z: spawnSurfacePos.z };
     return true;
   }
 

@@ -15,6 +15,8 @@ export interface BalanceHudData {
   totalCheckpoints: number;
   progressPct: number;
   distanceRemaining: number;
+  sectionName?: string;
+  hintText?: string;
   stabilityPct: number;
   rollAngle?: number;
   balanceStatus: BalanceStatus;
@@ -174,6 +176,8 @@ export class BalanceUI {
     cp?: HTMLElement | null;
     prog?: HTMLElement | null;
     dist?: HTMLElement | null;
+    sec?: HTMLElement | null;
+    hint?: HTMLElement | null;
     balBar?: HTMLElement | null;
     balNeedle?: HTMLElement | null;
     balLed?: HTMLElement | null;
@@ -400,9 +404,14 @@ export class BalanceUI {
           <div id="rb-joy-knob" class="rb-touch-knob"></div>
         </div>
 
-        <div class="rb-glass" style="flex:1;max-width:430px;border-radius:12px;padding:8px 14px;text-align:center;">
-          <div style="font-size:11px;font-weight:800;color:#E2E8F0;">Reach the Finish Beacon &middot; <span id="rb-hud-dist">${data.distanceRemaining.toFixed(1)}m</span> remaining</div>
-          <div style="font-size:10px;color:#94A3B8;margin-top:2px;">WASD/Arrows Move &middot; Q/E Balance &middot; Space Jump &middot; R Checkpoint</div>
+        <div class="rb-glass" style="flex:1;max-width:440px;border-radius:12px;padding:8px 14px;text-align:center;">
+          <div style="font-size:11px;font-weight:800;color:#E2E8F0;">
+            <span id="rb-hud-sec" style="color:${data.world.accentHex};">${esc(data.sectionName ?? 'Course')}</span>
+            &middot; <span id="rb-hud-dist">${data.distanceRemaining.toFixed(1)}m</span> left
+          </div>
+          <div id="rb-hud-hint" style="font-size:10px;font-weight:800;color:#FDE047;margin-top:2px;letter-spacing:0.06em;">
+            ${esc(data.hintText ?? 'WASD Move · Q/E Balance · Space Jump')}
+          </div>
         </div>
 
         <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;">
@@ -419,6 +428,8 @@ export class BalanceUI {
       cp: this.root.querySelector<HTMLElement>('#rb-hud-cp'),
       prog: this.root.querySelector<HTMLElement>('#rb-hud-prog'),
       dist: this.root.querySelector<HTMLElement>('#rb-hud-dist'),
+      sec: this.root.querySelector<HTMLElement>('#rb-hud-sec'),
+      hint: this.root.querySelector<HTMLElement>('#rb-hud-hint'),
       balBar: this.root.querySelector<HTMLElement>('#rb-hud-bal-bar'),
       balNeedle: this.root.querySelector<HTMLElement>('#rb-hud-bal-needle'),
       balLed: this.root.querySelector<HTMLElement>('#rb-hud-bal-led'),
@@ -514,6 +525,8 @@ export class BalanceUI {
     if (r.cp) r.cp.textContent = `CP ${data.checkpointIdx}/${data.totalCheckpoints}`;
     if (r.prog) r.prog.textContent = `${data.progressPct}%`;
     if (r.dist) r.dist.textContent = `${Math.max(0, data.distanceRemaining).toFixed(1)}m`;
+    if (r.sec && data.sectionName) r.sec.textContent = data.sectionName;
+    if (r.hint) r.hint.textContent = data.hintText ?? 'WASD Move · Q/E Balance · Space Jump';
     if (r.crystals) r.crystals.textContent = `💎 ${data.crystals}/${data.totalCrystals}`;
     if (r.mute) r.mute.textContent = data.muted ? 'MUTE' : 'SFX';
 

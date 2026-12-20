@@ -15,7 +15,11 @@ import {
   Vector3,
 } from '@babylonjs/core';
 import type { ActiveCrystal } from '../managers/CollectibleManager.js';
-import type { PlatformRuntime } from '../physics/PhysicsManager.js';
+import type {
+  CreatureRuntime,
+  ObstacleRuntime,
+  PlatformRuntime,
+} from '../physics/PhysicsManager.js';
 import type { BalanceLevelDefinition, BalanceWorldDefinition } from '../types.js';
 
 function createEnvCube(scene: Scene, world: BalanceWorldDefinition): RawCubeTexture {
@@ -65,6 +69,14 @@ export class PlatformManager {
   private envTex: RawCubeTexture;
   private skyTex: DynamicTexture;
   private platformMeshes = new Map<string, TransformNode>();
+  private obstacleMeshes = new Map<
+    string,
+    { root: TransformNode; arm1: TransformNode; arm2?: TransformNode; swingPivot?: TransformNode }
+  >();
+  private creatureMeshes = new Map<
+    string,
+    { root: TransformNode; body: TransformNode; rotorOrLegs?: TransformNode[] }
+  >();
   private checkpointRings = new Map<string, StandardMaterial>();
   private crystalMeshes = new Map<string, Mesh>();
   private scenerySpinNodes: TransformNode[] = [];
@@ -76,7 +88,9 @@ export class PlatformManager {
     level: BalanceLevelDefinition,
     platforms: PlatformRuntime[],
     crystals: ActiveCrystal[],
-    shadowsEnabled = true
+    shadowsEnabled = true,
+    obstacles: ObstacleRuntime[] = [],
+    creatures: CreatureRuntime[] = []
   ) {
     this.root = new TransformNode(`balanceWorld-${world.slug}`, scene);
 
@@ -383,6 +397,184 @@ export class PlatformManager {
       this.crystalMeshes.set(c.spec.id, m);
     }
 
+    // Hazard Materials & 3D Mechanical Obstacles
+    const dangerMat = new StandardMaterial('rbDangerMat', scene);
+    dangerMat.diffuseColor = new Color3(1.0, 0.28, 0.24);
+    dangerMat.emissiveColor = new Color3(0.82, 0.16, 0.14);
+
+    const metalHazMat = new PBRMaterial('rbMetalHazMat', scene);
+    metalHazMat.albedoColor = new Color3(0.32, 0.36, 0.44);
+    metalHazMat.metallic = 0.9;
+    metalHazMat.roughness = 0.22;
+
+    for (const o of obstacles) {
+      const sp = o.spec;
+      const root = new TransformNode(`hzRoot-${sp.id}`, scene);
+      root.parent = this.root;
+      root.position.set(o.x, o.y, o.z);
+      const arm1 = new TransformNode(`hzArm1-${sp.id}`, scene);
+      arm1.parent = root;
+
+      if (sp.kind === 'spinning_rod' || sp.kind === 'double_rods') {
+        const post = MeshBuilder.CreateCylinder(`hzPost-${sp.id}`, { diameter: 0.42, height: sp.height + 0.75, tessellation: 12 }, scene);
+        post.parent = root;
+        post.position.y = (sp.height + 0.75) * 0.5;
+        post.material = metalHazMat;
+
+        const rod = MeshBuilder.CreateCylinder(`hzRod1-${sp.id}`, { diameter: 0.26, height: sp.radius * 2, tessellation: 12 }, scene);
+        rod.rotation.z = Math.PI / 2;
+        rod.parent = arm1;
+        arm1.position.y = sp.height;
+        rod.material = dangerMat;
+
+        let arm2: TransformNode | undefined;
+        if (sp.kind === 'double_rods') {
+          arm2 = new TransformNode(`hzArm2-${sp.id}`, scene);
+          arm2.parent = root;
+          arm2.position.y = sp.height + 0.52;
+          const rod2 = MeshBuilder.CreateCylinder(`hzRod2-${sp.id}`, { diameter: 0.24, height: sp.radius * 1.8, tessellation: 12 }, scene);
+          rod2.rotation.z = Math.PI / 2;
+          rod2.parent = arm2;
+          rod2.material = trimMat;
+        }
+        this.obstacleMeshes.set(sp.id, { root, arm1, arm2 });
+      } else if (sp.kind === 'spinning_hammer') {
+        const hub = MeshBuilder.CreateCylinder(`hmHub-${sp.id}`, { diameter: 0.55, height: 1.2, tessellation: 12 }, scene);
+        hub.parent = root;
+        hub.position.y = 0.6;
+        hub.material = metalHazMat;
+
+        arm1.position.y = sp.height;
+        const shaft = MeshBuilder.CreateBox(`hmShaft-${sp.id}`, { width: sp.radius, height: 0.18, depth: 0.18 }, scene);
+        shaft.parent = arm1;
+        shaft.position.x = sp.radius * 0.5;
+        shaft.material = metalHazMat;
+
+        const head = MeshBuilder.CreateBox(`hmHead-${sp.id}`, { width: 0.55, height: 0.65, depth: 0.72 }, scene);
+        head.parent = arm1;
+        head.position.x = sp.radius;
+        head.material = dangerMat;
+        this.obstacleMeshes.set(sp.id, { root, arm1 });
+      } else if (sp.kind === 'pendulum') {
+        const crossbar = MeshBuilder.CreateBox(`penFrame-${sp.id}`, { width: sp.radius * 2.2, height: 0.24, depth: 0.24 }, scene);
+        crossbar.parent = root;
+        crossbar.position.y = sp.height + 0.8;
+        crossbar.material = metalHazMat;
+        crossbar.rotation.y = ((sp.yawDeg ?? 0) * Math.PI) / 180;
+
+        const swingPivot = new TransformNode(`penSw-${sp.id}`, scene);
+        swingPivot.parent = crossbar;
+        const cable = MeshBuilder.CreateCylinder(`penCab-${sp.id}`, { diameter: 0.09, height: sp.radius * 0.85, tessellation: 8 }, scene);
+        cable.parent = swingPivot;
+        cable.position.y = -sp.radius * 0.42;
+        cable.material = metalHazMat;
+
+        const ball = MeshBuilder.CreateSphere(`penBall-${sp.id}`, { diameter: 0.92, segments: 14 }, scene);
+        ball.parent = swingPivot;
+        ball.position.y = -sp.radius * 0.85;
+        ball.material = dangerMat;
+        this.obstacleMeshes.set(sp.id, { root, arm1, swingPivot });
+      } else {
+        const wall = MeshBuilder.CreateBox(`barWall-${sp.id}`, { width: 0.55, height: sp.height, depth: 1.2 }, scene);
+        wall.parent = arm1;
+        wall.position.y = sp.height * 0.5;
+        wall.material = sp.kind === 'laser_gate' ? dangerMat : metalHazMat;
+        root.rotation.y = ((sp.yawDeg ?? 0) * Math.PI) / 180;
+        this.obstacleMeshes.set(sp.id, { root, arm1 });
+      }
+    }
+
+    // 3D Stylized Animated Creatures
+    const stoneMat = new PBRMaterial('rbStoneMat', scene);
+    stoneMat.albedoColor = new Color3(0.32, 0.24, 0.22);
+    stoneMat.metallic = 0.25;
+    stoneMat.roughness = 0.72;
+
+    const blobMat = new PBRMaterial('rbBlobMat', scene);
+    blobMat.albedoColor = new Color3(0.18, 0.92, 0.65);
+    blobMat.emissiveColor = new Color3(0.08, 0.45, 0.3);
+    blobMat.metallic = 0.2;
+    blobMat.roughness = 0.14;
+
+    for (const c of creatures) {
+      const sp = c.spec;
+      const root = new TransformNode(`crRoot-${sp.id}`, scene);
+      root.parent = this.root;
+      const body = new TransformNode(`crBody-${sp.id}`, scene);
+      body.parent = root;
+      const parts: TransformNode[] = [];
+
+      if (sp.kind === 'rock_beast') {
+        const boulder = MeshBuilder.CreateIcoSphere(`crRock-${sp.id}`, { radius: 0.58, subdivisions: 1, flat: true }, scene);
+        boulder.parent = body;
+        boulder.position.y = 0.58;
+        boulder.material = stoneMat;
+        const eye = MeshBuilder.CreateBox(`crRockEye-${sp.id}`, { width: 0.48, height: 0.14, depth: 0.2 }, scene);
+        eye.parent = body;
+        eye.position.set(0, 0.66, 0.46);
+        eye.material = dangerMat;
+      } else if (sp.kind === 'mech_spider') {
+        const dome = MeshBuilder.CreateSphere(`crSpider-${sp.id}`, { diameter: 0.68, segments: 12 }, scene);
+        dome.parent = body;
+        dome.position.y = 0.45;
+        dome.scaling.set(1.2, 0.75, 1.35);
+        dome.material = metalHazMat;
+        const visor = MeshBuilder.CreateBox(`crSpVis-${sp.id}`, { width: 0.4, height: 0.14, depth: 0.18 }, scene);
+        visor.parent = body;
+        visor.position.set(0, 0.5, 0.38);
+        visor.material = dangerMat;
+        for (let l = 0; l < 6; l++) {
+          const legP = new TransformNode(`crLegP-${sp.id}-${l}`, scene);
+          legP.parent = body;
+          const side = l < 3 ? -1 : 1;
+          const row = (l % 3) - 1;
+          legP.position.set(side * 0.3, 0.4, row * 0.26);
+          const leg = MeshBuilder.CreateBox(`crLeg-${l}`, { width: 0.48, height: 0.1, depth: 0.1 }, scene);
+          leg.parent = legP;
+          leg.position.set(side * 0.22, -0.14, 0);
+          leg.rotation.z = side * -0.45;
+          leg.material = dangerMat;
+          parts.push(legP);
+        }
+      } else if (sp.kind === 'flying_drone') {
+        const pod = MeshBuilder.CreateSphere(`crDrone-${sp.id}`, { diameter: 0.65, segments: 12 }, scene);
+        pod.parent = body;
+        pod.position.y = 0.3;
+        pod.scaling.set(1.3, 0.7, 1.1);
+        pod.material = metalHazMat;
+        const eye = MeshBuilder.CreateSphere(`crDrEye-${sp.id}`, { diameter: 0.24, segments: 8 }, scene);
+        eye.parent = body;
+        eye.position.set(0, 0.3, 0.34);
+        eye.material = dangerMat;
+        for (const sx of [-0.52, 0.52]) {
+          const rot = new TransformNode(`crRot-${sp.id}-${sx}`, scene);
+          rot.parent = body;
+          rot.position.set(sx, 0.52, 0);
+          const blade = MeshBuilder.CreateBox(`blade-${sx}`, { width: 0.56, height: 0.04, depth: 0.1 }, scene);
+          blade.parent = rot;
+          blade.material = trimMat;
+          parts.push(rot);
+        }
+      } else if (sp.kind === 'jumping_blob') {
+        const sl = MeshBuilder.CreateSphere(`crBlob-${sp.id}`, { diameter: 0.85, segments: 14 }, scene);
+        sl.parent = body;
+        sl.position.y = 0.42;
+        sl.material = blobMat;
+      } else {
+        // guardian_bot
+        const torso = MeshBuilder.CreateBox(`crGuard-${sp.id}`, { width: 0.72, height: 0.92, depth: 0.54 }, scene);
+        torso.parent = body;
+        torso.position.y = 0.68;
+        torso.material = metalHazMat;
+        const visor = MeshBuilder.CreateBox(`crGdVis-${sp.id}`, { width: 0.52, height: 0.16, depth: 0.14 }, scene);
+        visor.parent = body;
+        visor.position.set(0, 0.92, 0.25);
+        visor.material = dangerMat;
+      }
+
+      this.creatureMeshes.set(sp.id, { root, body, rotorOrLegs: parts });
+    }
+
     void level;
   }
 
@@ -393,12 +585,18 @@ export class PlatformManager {
     mat.emissiveColor = new Color3(0.12, 0.85, 0.45);
   }
 
-  public sync(dt: number, elapsed: number, platforms: PlatformRuntime[], crystals: ActiveCrystal[]): void {
+  public sync(
+    dt: number,
+    elapsed: number,
+    platforms: PlatformRuntime[],
+    crystals: ActiveCrystal[],
+    obstacles: ObstacleRuntime[] = [],
+    creatures: CreatureRuntime[] = []
+  ): void {
     for (const p of platforms) {
       const node = this.platformMeshes.get(p.spec.id);
       if (!node) continue;
 
-      // Shake warning before collapsing, then drop cleanly
       const shakeX =
         p.spec.kind === 'collapsing' && p.collapseTriggered && !p.collapsed
           ? Math.sin(elapsed * 44) * 0.06
@@ -406,6 +604,38 @@ export class PlatformManager {
       node.position.set(p.x + shakeX, p.y - p.collapseFallOffset, p.z);
       node.rotation.set(p.pitchRad, p.yawRad, -p.rollRad);
       node.setEnabled(p.collapseFallOffset < 14);
+    }
+
+    for (const o of obstacles) {
+      const entry = this.obstacleMeshes.get(o.spec.id);
+      if (!entry) continue;
+      entry.root.position.set(o.x, o.y, o.z);
+      entry.arm1.rotation.y = -o.angle;
+      if (entry.arm2) entry.arm2.rotation.y = -o.angle2;
+      if (entry.swingPivot) entry.swingPivot.rotation.z = o.pendulumAngle;
+    }
+
+    for (const c of creatures) {
+      const entry = this.creatureMeshes.get(c.spec.id);
+      if (!entry) continue;
+      const warnShake = c.isWarning ? Math.sin(elapsed * 40) * 0.05 : 0;
+      entry.root.position.set(c.x + warnShake, c.y, c.z);
+      entry.root.rotation.y = c.facingYaw;
+      if (c.spec.kind === 'rock_beast') {
+        entry.body.rotation.x = c.rollAngle;
+      } else if (c.spec.kind === 'jumping_blob') {
+        entry.body.scaling.set(1 + (1 - c.squashY) * 0.4, c.squashY, 1 + (1 - c.squashY) * 0.4);
+      } else if (entry.rotorOrLegs) {
+        if (c.spec.kind === 'flying_drone') {
+          entry.rotorOrLegs.forEach((r) => {
+            r.rotation.y += dt * 16;
+          });
+        } else if (c.spec.kind === 'mech_spider') {
+          entry.rotorOrLegs.forEach((leg, i) => {
+            leg.rotation.y = Math.sin(elapsed * 11 + i * 1.4) * 0.35;
+          });
+        }
+      }
     }
 
     for (const c of crystals) {
@@ -432,6 +662,8 @@ export class PlatformManager {
   public dispose(): void {
     sceneCleanup: {
       this.platformMeshes.clear();
+      this.obstacleMeshes.clear();
+      this.creatureMeshes.clear();
       this.checkpointRings.clear();
       this.crystalMeshes.clear();
       this.scenerySpinNodes = [];
