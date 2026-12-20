@@ -9,6 +9,7 @@ import React, { useState } from 'react';
 import { GameCard } from '@/components/GameCard';
 import { ApexCircuitExperience } from '@/components/racing/ApexCircuitExperience';
 import { StratosRunnerExperience } from '@/components/runner/StratosRunnerExperience';
+import { HexGridVaultExperience } from '@/components/vault/HexGridVaultExperience';
 import { apiFetch } from '@/lib/api-client';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -31,6 +32,9 @@ export function GameDetailsClient({
   }
   if (game.slug === 'stratos-runner-3d') {
     return <StratosRunnerExperience game={game} similar={similar} />;
+  }
+  if (game.slug === 'hexgrid-vault') {
+    return <HexGridVaultExperience game={game} similar={similar} />;
   }
 
   const isMultiplayer = game.playerMode === 'multiplayer' || game.playerMode === 'both';

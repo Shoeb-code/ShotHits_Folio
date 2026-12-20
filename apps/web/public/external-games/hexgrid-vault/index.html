@@ -116,9 +116,15 @@
             render();
             const solved = grid.every((row) => row.every(Boolean));
             if (solved) {
-              score += Math.max(150, 800 - moves * 25);
+              const stageMoves = moves;
+              score += Math.max(150, 800 - stageMoves * 25);
               stage += 1;
-              post('PLAYGRID_SCORE', { score, statusText: 'STAGE ' + stage });
+              post('PLAYGRID_SCORE', {
+                score,
+                statusText: 'STAGE ' + stage,
+                stage,
+                moves: stageMoves,
+              });
               initStage();
             }
           };
