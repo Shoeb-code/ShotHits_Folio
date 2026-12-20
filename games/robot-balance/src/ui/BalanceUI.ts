@@ -16,6 +16,7 @@ export interface BalanceHudData {
   progressPct: number;
   distanceRemaining: number;
   stabilityPct: number;
+  rollAngle?: number;
   balanceStatus: BalanceStatus;
   crystals: number;
   totalCrystals: number;
@@ -57,11 +58,16 @@ function injectStyles(): void {
     }
     .rb-pe { pointer-events: auto; }
     .rb-glass {
-      background: rgba(8, 14, 28, 0.84);
-      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: linear-gradient(180deg, rgba(16, 24, 42, 0.92) 0%, rgba(8, 13, 25, 0.94) 100%);
+      border: 1px solid rgba(148, 163, 184, 0.25);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
-      box-shadow: 0 18px 44px -14px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+    .rb-recessed {
+      background: rgba(4, 8, 16, 0.85);
+      border: 1px solid rgba(51, 65, 85, 0.65);
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.75);
     }
     .rb-btn {
       pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -169,6 +175,8 @@ export class BalanceUI {
     prog?: HTMLElement | null;
     dist?: HTMLElement | null;
     balBar?: HTMLElement | null;
+    balNeedle?: HTMLElement | null;
+    balLed?: HTMLElement | null;
     balPct?: HTMLElement | null;
     balStatus?: HTMLElement | null;
     crystals?: HTMLElement | null;
@@ -345,15 +353,22 @@ export class BalanceUI {
           </div>
         </div>
 
-        <!-- Top Center: 4-State Stability Gauge -->
-        <div class="rb-glass" style="border-radius:12px;padding:8px 14px;min-width:210px;text-align:center;">
-          <div style="display:flex;justify-content:space-between;font-size:10px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;">
-            <span style="color:#94A3B8;">STABILITY</span>
+        <!-- Top Center: 4-State Gyro Stability Instrument -->
+        <div class="rb-glass" style="border-radius:14px;padding:9px 15px;min-width:228px;text-align:center;">
+          <div style="display:flex;align-items:center;justify-content:space-between;font-size:10px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;">
+            <span style="display:inline-flex;align-items:center;gap:5px;color:#94A3B8;">
+              <span id="rb-hud-bal-led" style="width:7px;height:7px;border-radius:99px;background:#10B981;box-shadow:0 0 8px #10B981;"></span>
+              STABILITY
+            </span>
             <span id="rb-hud-bal-status" style="color:#10B981;">STABLE</span>
-            <span id="rb-hud-bal-pct">${data.stabilityPct}%</span>
+            <span id="rb-hud-bal-pct" style="font-variant-numeric:tabular-nums;">${data.stabilityPct}%</span>
           </div>
-          <div style="height:7px;border-radius:99px;background:rgba(148,163,184,0.22);margin-top:5px;overflow:hidden;">
+          <div class="rb-recessed" style="height:8px;border-radius:99px;margin-top:6px;overflow:hidden;">
             <div id="rb-hud-bal-bar" style="height:100%;width:${data.stabilityPct}%;background:#10B981;transition:width 0.08s linear,background 0.12s;"></div>
+          </div>
+          <div class="rb-recessed" style="position:relative;height:5px;border-radius:99px;margin-top:5px;">
+            <div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(148,163,184,0.45);"></div>
+            <div id="rb-hud-bal-needle" style="position:absolute;top:-2px;left:50%;width:9px;height:9px;margin-left:-4.5px;border-radius:99px;background:#38BDF8;box-shadow:0 0 8px #38BDF8;transition:left 0.06s linear;"></div>
           </div>
         </div>
 
@@ -405,6 +420,8 @@ export class BalanceUI {
       prog: this.root.querySelector<HTMLElement>('#rb-hud-prog'),
       dist: this.root.querySelector<HTMLElement>('#rb-hud-dist'),
       balBar: this.root.querySelector<HTMLElement>('#rb-hud-bal-bar'),
+      balNeedle: this.root.querySelector<HTMLElement>('#rb-hud-bal-needle'),
+      balLed: this.root.querySelector<HTMLElement>('#rb-hud-bal-led'),
       balPct: this.root.querySelector<HTMLElement>('#rb-hud-bal-pct'),
       balStatus: this.root.querySelector<HTMLElement>('#rb-hud-bal-status'),
       crystals: this.root.querySelector<HTMLElement>('#rb-hud-crystals'),
@@ -525,6 +542,17 @@ export class BalanceUI {
     if (r.balBar) {
       r.balBar.style.width = `${pct}%`;
       r.balBar.style.background = color;
+    }
+    if (r.balLed) {
+      r.balLed.style.background = color;
+      r.balLed.style.boxShadow = `0 0 8px ${color}`;
+    }
+    if (r.balNeedle) {
+      const roll = data.rollAngle ?? 0;
+      const needlePct = Math.max(6, Math.min(94, 50 + (roll / 0.56) * 44));
+      r.balNeedle.style.left = `${needlePct}%`;
+      r.balNeedle.style.background = color;
+      r.balNeedle.style.boxShadow = `0 0 8px ${color}`;
     }
   }
 

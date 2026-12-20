@@ -2,6 +2,7 @@ import {
   Color3,
   Color4,
   DirectionalLight,
+  DynamicTexture,
   HemisphericLight,
   Mesh,
   MeshBuilder,
@@ -39,10 +40,30 @@ function createEnvCube(scene: Scene, world: BalanceWorldDefinition): RawCubeText
   return new RawCubeTexture(scene, [side, side, top, bot, side, side], size, undefined, undefined, false, false, undefined, null);
 }
 
+function createSkyDomeTex(scene: Scene, world: BalanceWorldDefinition): DynamicTexture {
+  const tex = new DynamicTexture(`rbSky-${world.slug}`, { width: 512, height: 256 }, scene, false);
+  const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  const tc = `rgb(${Math.round(world.skyTop[0] * 255)},${Math.round(world.skyTop[1] * 255)},${Math.round(world.skyTop[2] * 255)})`;
+  const hc = `rgb(${Math.round(world.skyHorizon[0] * 255)},${Math.round(world.skyHorizon[1] * 255)},${Math.round(world.skyHorizon[2] * 255)})`;
+  g.addColorStop(0, tc);
+  g.addColorStop(0.55, hc);
+  g.addColorStop(1, hc);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 256);
+  ctx.fillStyle = 'rgba(220,240,255,0.55)';
+  for (let i = 0; i < 120; i++) {
+    ctx.fillRect((i * 89) % 512, (i * 37) % 128, i % 9 === 0 ? 2 : 1, i % 9 === 0 ? 2 : 1);
+  }
+  tex.update();
+  return tex;
+}
+
 export class PlatformManager {
   public readonly shadowGen: ShadowGenerator;
   private root: TransformNode;
   private envTex: RawCubeTexture;
+  private skyTex: DynamicTexture;
   private platformMeshes = new Map<string, TransformNode>();
   private checkpointRings = new Map<string, StandardMaterial>();
   private crystalMeshes = new Map<string, Mesh>();
@@ -66,6 +87,17 @@ export class PlatformManager {
 
     this.envTex = createEnvCube(scene, world);
     scene.environmentTexture = this.envTex;
+
+    this.skyTex = createSkyDomeTex(scene, world);
+    const skyDome = MeshBuilder.CreateSphere('rbSkyDome', { diameter: 360, segments: 16, sideOrientation: Mesh.BACKSIDE }, scene);
+    skyDome.parent = this.root;
+    const skyMat = new StandardMaterial('rbSkyMat', scene);
+    skyMat.emissiveTexture = this.skyTex;
+    skyMat.diffuseColor = Color3.Black();
+    skyMat.specularColor = Color3.Black();
+    skyMat.disableLighting = true;
+    skyDome.material = skyMat;
+    skyDome.isPickable = false;
 
     const hemi = new HemisphericLight('rbHemi', new Vector3(0, 1, 0), scene);
     hemi.intensity = 0.88;
@@ -241,6 +273,11 @@ export class PlatformManager {
         trim.position.y = h * 0.5 - 0.06;
         trim.material = p.spec.isFinish ? finishMat : p.spec.kind === 'spring' ? springMat : trimMat;
 
+        const lowerChassis = MeshBuilder.CreateBox(`lower-${p.spec.id}`, { width: w * 0.92, height: h * 0.45, depth: l * 0.92 }, scene);
+        lowerChassis.parent = node;
+        lowerChassis.position.y = -h * 0.45;
+        lowerChassis.material = pillarMat;
+
         // Grounded architectural support column for static/tilting/spring platforms
         if (
           p.spec.kind === 'stable' ||
@@ -401,6 +438,7 @@ export class PlatformManager {
       this.particleNodes = [];
       this.shadowGen.dispose();
       this.envTex.dispose();
+      this.skyTex.dispose();
       this.root.dispose(false, true);
       break sceneCleanup;
     }

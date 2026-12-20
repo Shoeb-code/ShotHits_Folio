@@ -235,7 +235,7 @@ export class RobotBalance3DGame implements GameInstance {
     this.robot.updateVisual(
       0,
       this.physics.state,
-      { stabilityPct: 100, status: 'stable', rollAngle: 0, centerOfMassOffset: 0, tippingOver: false },
+      { stabilityPct: 100, status: 'stable', rollAngle: 0, balanceError: 0, appliedTorque: 0, centerOfMassOffset: 0, tippingOver: false },
       'idle'
     );
   }
@@ -345,7 +345,11 @@ export class RobotBalance3DGame implements GameInstance {
     return fin ? fin.position.z : 32;
   }
 
-  private buildHudData(stabilityPct = 100, status: BalanceHudData['balanceStatus'] = 'stable'): BalanceHudData {
+  private buildHudData(
+    stabilityPct = 100,
+    status: BalanceHudData['balanceStatus'] = 'stable',
+    rollAngle = 0
+  ): BalanceHudData {
     const finZ = this.getFinishZ();
     const curZ = this.physics?.state.z ?? 0;
     const progressPct = Math.max(0, Math.min(100, Math.round((curZ / Math.max(1, finZ)) * 100)));
@@ -358,6 +362,7 @@ export class RobotBalance3DGame implements GameInstance {
       progressPct,
       distanceRemaining: Math.max(0, finZ - curZ),
       stabilityPct,
+      rollAngle,
       balanceStatus: status,
       crystals: this.collectibles.getCollectedCount(),
       totalCrystals: this.collectibles.getTotalCount(),
@@ -377,7 +382,7 @@ export class RobotBalance3DGame implements GameInstance {
         this.robot.updateVisual(
           dt,
           this.physics.state,
-          { stabilityPct: 100, status: 'stable', rollAngle: 0, centerOfMassOffset: 0, tippingOver: false },
+          { stabilityPct: 100, status: 'stable', rollAngle: 0, balanceError: 0, appliedTorque: 0, centerOfMassOffset: 0, tippingOver: false },
           this.screen === 'victory' ? 'celebrate' : 'fall'
         );
       }
@@ -482,7 +487,13 @@ export class RobotBalance3DGame implements GameInstance {
     const now = performance.now();
     if (now - this.lastHudEmit > 60) {
       this.lastHudEmit = now;
-      this.ui?.updateHud(this.buildHudData(events.telemetry.stabilityPct, events.telemetry.status));
+      this.ui?.updateHud(
+        this.buildHudData(
+          events.telemetry.stabilityPct,
+          events.telemetry.status,
+          events.telemetry.rollAngle
+        )
+      );
     }
   }
 

@@ -344,17 +344,13 @@ export class RobotController {
     outcome: 'playing' | 'victory' | 'falling'
   ): RobotBalanceAnimState {
     if (outcome === 'victory') return 'celebrate';
-    if (outcome === 'falling' || (!phys.grounded && phys.vy < -5.2)) return 'fall';
-    if (!phys.grounded) return phys.vy > 7.5 ? 'jump_prep' : 'jump';
-    if (this.landSquash > 0.35) return 'land';
-
-    if (this.prevStatus !== 'stable' && telemetry.status === 'stable') {
-      this.recoverTimer = 0.35;
+    if (outcome === 'falling' || phys.physicalState === 'FALLING') return 'fall';
+    if (phys.physicalState === 'AIRBORNE') return phys.vy > 7.5 ? 'jump_prep' : 'jump';
+    if (phys.physicalState === 'LANDED' || this.landSquash > 0.35) return 'land';
+    if (phys.physicalState === 'RECOVERING') return 'recover';
+    if (phys.physicalState === 'GROUNDED_UNSTABLE' && telemetry.status === 'critical') {
+      return 'arm_balance';
     }
-    this.prevStatus = telemetry.status;
-    if (this.recoverTimer > 0) return 'recover';
-
-    if (telemetry.status === 'critical') return 'arm_balance';
     if (phys.surfaceFriction < 0.25 && Math.hypot(phys.vx, phys.vz) > 1.7) return 'slip';
     if (telemetry.rollAngle < -0.18) return 'lean_left';
     if (telemetry.rollAngle > 0.18) return 'lean_right';

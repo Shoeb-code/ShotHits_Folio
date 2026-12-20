@@ -50,6 +50,15 @@ export interface BalanceSettings {
   controlSensitivity: number; // 0.5..1.6
 }
 
+export type PhysicalBalanceState =
+  | 'GROUNDED_STABLE'
+  | 'GROUNDED_UNSTABLE'
+  | 'RECOVERING'
+  | 'AIRBORNE'
+  | 'FALLING'
+  | 'LANDED'
+  | 'RESPAWNING';
+
 export type BalanceStatus = 'stable' | 'warning' | 'critical';
 
 export interface Vec3Tuple {
@@ -135,6 +144,9 @@ export interface RobotPhysicsState {
   pitchAngle: number;
   pitchVelocity: number;
   grounded: boolean;
+  leftFootContact: boolean;
+  rightFootContact: boolean;
+  physicalState: PhysicalBalanceState;
   standingPlatformId: string | null;
   surfaceFriction: number;
   coyoteTimer: number;
@@ -144,6 +156,8 @@ export interface BalanceTelemetry {
   stabilityPct: number; // 0..100
   status: BalanceStatus;
   rollAngle: number;
+  balanceError: number;
+  appliedTorque: number;
   centerOfMassOffset: number;
   tippingOver: boolean;
 }

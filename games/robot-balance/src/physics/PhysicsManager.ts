@@ -44,9 +44,24 @@ export interface PhysicsStepEvents {
 }
 
 export const FIXED_DT = 1 / 120;
-const ROBOT_HALF_RADIUS = 0.34;
+const ROBOT_HALF_RADIUS = 0.28;
+const FOOT_OFFSET_X = 0.17;
 const JUMP_SPEED = 10.6;
 const MAX_WALK_SPEED = 7.4;
+
+export interface PhysicsDiagnostics {
+  pitch: number;
+  roll: number;
+  angularVelocity: number;
+  linearVelocity: { x: number; y: number; z: number };
+  grounded: boolean;
+  leftFootContact: boolean;
+  rightFootContact: boolean;
+  physicalState: RobotPhysicsState['physicalState'];
+  currentPlatform: string | null;
+  balanceError: number;
+  appliedTorque: number;
+}
 
 export class PhysicsManager {
   public readonly balance = new BalanceController();
@@ -55,6 +70,17 @@ export class PhysicsManager {
   private level!: BalanceLevelDefinition;
   private simTime = 0;
   private accumulator = 0;
+  private landedTimer = 0;
+  private respawnTimer = 0;
+  private lastTelemetry: BalanceTelemetry = {
+    stabilityPct: 100,
+    status: 'stable',
+    rollAngle: 0,
+    balanceError: 0,
+    appliedTorque: 0,
+    centerOfMassOffset: 0,
+    tippingOver: false,
+  };
 
   constructor(level: BalanceLevelDefinition) {
     this.state = this.makeInitialState(level);
@@ -75,6 +101,9 @@ export class PhysicsManager {
       pitchAngle: 0,
       pitchVelocity: 0,
       grounded: false,
+      leftFootContact: false,
+      rightFootContact: false,
+      physicalState: 'GROUNDED_STABLE',
       standingPlatformId: null,
       surfaceFriction: 0.85,
       coyoteTimer: 0,
@@ -110,11 +139,14 @@ export class PhysicsManager {
 
   public respawnAt(x: number, y: number, z: number): void {
     this.balance.reset();
+    this.respawnTimer = 0.2;
+    this.landedTimer = 0;
     this.state = {
       ...this.makeInitialState(this.level),
       x,
       y,
       z,
+      physicalState: 'RESPAWNING',
     };
     // Restore any collapsed platforms so checkpoint recovery is always fair
     for (const p of this.platforms) {
@@ -140,6 +172,8 @@ export class PhysicsManager {
         stabilityPct: 100,
         status: 'stable',
         rollAngle: this.state.rollAngle,
+        balanceError: 0,
+        appliedTorque: 0,
         centerOfMassOffset: 0,
         tippingOver: false,
       },
@@ -299,6 +333,8 @@ export class PhysicsManager {
     const wasGrounded = s.grounded;
 
     s.grounded = false;
+    s.leftFootContact = false;
+    s.rightFootContact = false;
     s.standingPlatformId = null;
 
     for (const p of this.platforms) {
@@ -312,8 +348,10 @@ export class PhysicsManager {
       const localX = dx * cos + dz * sin;
       const localZ = -dx * sin + dz * cos;
 
-      const halfW = p.spec.size.x * 0.5 + ROBOT_HALF_RADIUS * 0.65;
-      const halfL = p.spec.size.z * 0.5 + ROBOT_HALF_RADIUS * 0.65;
+      const platHalfW = p.spec.size.x * 0.5;
+      const platHalfL = p.spec.size.z * 0.5;
+      const halfW = platHalfW + ROBOT_HALF_RADIUS * 0.55;
+      const halfL = platHalfL + ROBOT_HALF_RADIUS * 0.55;
 
       if (Math.abs(localX) <= halfW && Math.abs(localZ) <= halfL) {
         // Compute exact top surface Y accounting for slope/tilt
@@ -325,7 +363,10 @@ export class PhysicsManager {
 
         if (s.vy <= 0.6 && prevY >= topY - 0.24 && s.y <= topY + 0.06) {
           s.y = topY;
-          if (!wasGrounded && s.vy < -2.2) landed = true;
+          if (!wasGrounded && s.vy < -2.2) {
+            landed = true;
+            this.landedTimer = 0.14;
+          }
 
           if (p.spec.kind === 'spring') {
             s.vy = p.spec.springImpulse ?? 15.2;
@@ -334,6 +375,8 @@ export class PhysicsManager {
           } else {
             s.vy = 0;
             s.grounded = true;
+            s.leftFootContact = Math.abs(localX - FOOT_OFFSET_X) <= platHalfW + 0.08;
+            s.rightFootContact = Math.abs(localX + FOOT_OFFSET_X) <= platHalfW + 0.08;
             s.standingPlatformId = p.spec.id;
             s.surfaceFriction = p.spec.friction ?? (p.spec.kind === 'ice' ? 0.16 : 0.85);
             standingPlatform = p;
@@ -343,13 +386,14 @@ export class PhysicsManager {
             }
             // Weight-reactive tilting when standing off-center on tilting platforms
             if (p.spec.kind === 'tilting') {
-              const weightOffset = Math.max(-1, Math.min(1, localX / Math.max(0.3, p.spec.size.x * 0.5)));
+              const weightOffset = Math.max(-1, Math.min(1, localX / Math.max(0.3, platHalfW)));
               p.weightRollVel += (weightOffset * 1.9 - p.weightRollRad * 4.5 - p.weightRollVel * 3.2) * dt;
               p.weightRollRad = Math.max(-0.28, Math.min(0.28, p.weightRollRad + p.weightRollVel * dt));
             }
-            // Measure how close robot is to left/right edge for balance torque
-            edgeOverhangRatio = Math.max(-1, Math.min(1, localX / Math.max(0.25, p.spec.size.x * 0.5)));
-            if (Math.abs(edgeOverhangRatio) < 0.55) edgeOverhangRatio = 0;
+            // Edge overhang only applies when a foot actually overhangs the platform edge
+            if (!s.leftFootContact || !s.rightFootContact) {
+              edgeOverhangRatio = Math.max(-1, Math.min(1, localX / Math.max(0.25, platHalfW)));
+            }
           }
           break;
         }
@@ -368,7 +412,7 @@ export class PhysicsManager {
     const targetPitch = input.moveZ * 0.12;
     s.pitchAngle += (targetPitch - s.pitchAngle) * Math.min(1, dt * 10);
 
-    // 8. Balance physics step
+    // 8. Balance physics step & explicit PhysicalBalanceState classification
     const telemetry = this.balance.step(s, {
       dt,
       moveInputX: input.moveX,
@@ -378,6 +422,25 @@ export class PhysicsManager {
       windForceX: this.level.windForceX,
       instabilityFactor: this.level.instabilityFactor,
     });
+    this.lastTelemetry = telemetry;
+
+    if (this.respawnTimer > 0) this.respawnTimer = Math.max(0, this.respawnTimer - dt);
+    if (this.landedTimer > 0) this.landedTimer = Math.max(0, this.landedTimer - dt);
+
+    if (this.respawnTimer > 0) {
+      s.physicalState = 'RESPAWNING';
+    } else if (!s.grounded) {
+      s.physicalState = s.vy < -5.2 || s.y < -1.5 ? 'FALLING' : 'AIRBORNE';
+    } else if (telemetry.tippingOver) {
+      s.physicalState = 'FALLING';
+    } else if (this.landedTimer > 0) {
+      s.physicalState = 'LANDED';
+    } else if (telemetry.status === 'critical' || telemetry.status === 'warning') {
+      const recovering = Math.sign(s.rollAngle) !== 0 && Math.sign(s.rollVelocity) === -Math.sign(s.rollAngle);
+      s.physicalState = recovering ? 'RECOVERING' : 'GROUNDED_UNSTABLE';
+    } else {
+      s.physicalState = 'GROUNDED_STABLE';
+    }
 
     return {
       landed,
@@ -386,6 +449,23 @@ export class PhysicsManager {
       standingPlatform,
       telemetry,
       fellOutOfBounds: s.y < this.level.fallLimitY,
+    };
+  }
+
+  public getDiagnostics(): PhysicsDiagnostics {
+    const s = this.state;
+    return {
+      pitch: s.pitchAngle,
+      roll: s.rollAngle,
+      angularVelocity: s.rollVelocity,
+      linearVelocity: { x: s.vx, y: s.vy, z: s.vz },
+      grounded: s.grounded,
+      leftFootContact: s.leftFootContact,
+      rightFootContact: s.rightFootContact,
+      physicalState: s.physicalState,
+      currentPlatform: s.standingPlatformId,
+      balanceError: this.lastTelemetry.balanceError,
+      appliedTorque: this.lastTelemetry.appliedTorque,
     };
   }
 }

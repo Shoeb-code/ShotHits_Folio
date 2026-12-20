@@ -153,4 +153,54 @@ describe('Robot Balance 3D — Physics, Balance, 30 Levels & Progression', () =>
     expect(colPlat.collapsed).toBe(false);
     expect(colPlat.collapseFallOffset).toBe(0);
   });
+
+  it('keeps robot upright for 30s idle, during turns/sudden stops, and on narrow extreme beams', () => {
+    // Even on Level 30 (instabilityFactor = 1.68), robot must remain upright at 0 rad!
+    const lvl30 = BALANCE_LEVELS[29];
+    const phys = new PhysicsManager(lvl30);
+
+    // 1-2: Spawn and remain idle for 30 full seconds (3600 fixed 120Hz steps)
+    for (let i = 0; i < 3600; i++) {
+      phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false });
+    }
+    const diagIdle = phys.getDiagnostics();
+    expect(diagIdle.grounded).toBe(true);
+    expect(diagIdle.leftFootContact).toBe(true);
+    expect(diagIdle.rightFootContact).toBe(true);
+    expect(diagIdle.physicalState).toBe('GROUNDED_STABLE');
+    expect(Math.abs(diagIdle.roll)).toBeLessThan(0.02);
+
+    // Zero-wind Level 1 has exact 0 rad idle roll over 30s
+    const phys1 = new PhysicsManager(BALANCE_LEVELS[0]);
+    for (let i = 0; i < 3600; i++) {
+      phys1.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false });
+    }
+    expect(Math.abs(phys1.getDiagnostics().roll)).toBeLessThan(0.001);
+
+    // 3-7: Walk forward, backward, left/right, then stop suddenly
+    for (let i = 0; i < 30; i++) {
+      phys.stepFixed(FIXED_DT, { moveX: 0.6, moveZ: 1, balanceInput: 0, jumpRequested: false });
+    }
+    for (let i = 0; i < 30; i++) {
+      phys.stepFixed(FIXED_DT, { moveX: -0.6, moveZ: -0.8, balanceInput: 0, jumpRequested: false });
+    }
+    // Sudden stop -> settle
+    for (let i = 0; i < 180; i++) {
+      phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false });
+    }
+    const diagSettled = phys.getDiagnostics();
+    expect(diagSettled.physicalState).toBe('GROUNDED_STABLE');
+    expect(Math.abs(diagSettled.roll)).toBeLessThan(0.02);
+
+    // 8: Stand centered on narrow 1.05m beam (ub1) on Level 30 without falling sideways
+    const narrowBeam = phys.platforms.find((p) => p.spec.id === 'ub1')!;
+    phys.respawnAt(narrowBeam.x, narrowBeam.y + narrowBeam.spec.size.y * 0.5 + 0.05, narrowBeam.z);
+    for (let i = 0; i < 240; i++) {
+      phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false });
+    }
+    const diagBeam = phys.getDiagnostics();
+    expect(diagBeam.grounded).toBe(true);
+    expect(diagBeam.physicalState).not.toBe('FALLING');
+    expect(Math.abs(diagBeam.roll)).toBeLessThan(0.15);
+  });
 });

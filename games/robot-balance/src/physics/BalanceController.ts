@@ -5,12 +5,12 @@ export interface BalanceStepInput {
   moveInputX: number; // -1..1
   balanceInput: number; // -1 (Q lean left) .. +1 (E lean right)
   platformRollRad: number;
-  edgeOverhangRatio: number; // -1..1 (how close to left/right edge)
+  edgeOverhangRatio: number; // -1..1
   windForceX: number;
   instabilityFactor: number;
 }
 
-const MAX_SAFE_ROLL_RAD = 0.58; // ~33 degrees before tipping
+const MAX_SAFE_ROLL_RAD = 0.56; // ~32 degrees
 
 export class BalanceController {
   private lastVx = 0;
@@ -30,49 +30,58 @@ export class BalanceController {
       instabilityFactor,
     } = input;
 
-    // Inertia from lateral velocity change
     const accelX = dt > 0 ? (state.vx - this.lastVx) / dt : 0;
     this.lastVx = state.vx;
 
-    // External destabilizing torques
-    const gravityPullTorque = Math.sin(state.rollAngle) * 5.2 * instabilityFactor;
-    const platformTiltTorque = Math.sin(platformRollRad) * 6.8 * instabilityFactor;
-    const edgeTorque = edgeOverhangRatio * 2.4 * instabilityFactor;
-    const turnInertiaTorque = -accelX * 0.022 + moveInputX * 0.45 * instabilityFactor;
-    const windTorque = windForceX * 0.14;
+    // Desired upright/counter-lean target angle:
+    // Standing still on flat ground -> 0 rad; slight natural lean when moving/wind/Q-E
+    const targetRoll =
+      platformRollRad * 0.35 +
+      moveInputX * 0.06 +
+      balanceInput * 0.22;
 
-    // Player Q/E balance correction + controlled gyro damping (prevents jitter)
-    const playerCorrectionTorque = balanceInput * 7.8;
-    const autoStabilizerTorque = state.grounded
-      ? -state.rollAngle * 4.4 - state.rollVelocity * 4.8
-      : -state.rollAngle * 2.4 - state.rollVelocity * 3.4;
+    const balanceError = targetRoll - state.rollAngle;
 
+    // Support factor: both feet planted = full restoring authority; one foot = partial
+    const bothFeet = state.leftFootContact && state.rightFootContact;
+    const oneFoot = state.leftFootContact || state.rightFootContact;
+    const supportFactor = bothFeet ? 1.0 : oneFoot ? 0.52 : 0.25;
+
+    // Stable PD Controller (restoring torque always beats gravity pull while upright!)
+    const kp = state.grounded ? 22.0 * supportFactor : 7.5;
+    const kd = state.grounded ? 7.8 * (0.65 + 0.35 * supportFactor) : 4.2;
+    const pdTorque = kp * balanceError - kd * state.rollVelocity;
+
+    // Physical disturbances (gravity lean, platform tilt, edge overhang, inertia, wind)
+    const gravityLeanTorque = Math.sin(state.rollAngle) * 2.8 * instabilityFactor;
+    const platformTiltTorque = Math.sin(platformRollRad) * 4.5 * instabilityFactor;
+    const edgeTorque = bothFeet ? 0 : edgeOverhangRatio * 4.2 * instabilityFactor;
+    const inertiaTorque = -accelX * 0.015;
+    const windTorque = windForceX * 0.11;
+
+    const appliedTorque = pdTorque;
     const totalTorque =
-      gravityPullTorque +
+      appliedTorque +
+      gravityLeanTorque +
       platformTiltTorque +
       edgeTorque +
-      turnInertiaTorque +
-      windTorque +
-      playerCorrectionTorque +
-      autoStabilizerTorque;
+      inertiaTorque +
+      windTorque;
 
-    const momentOfInertia = 1.05 * state.mass;
-    const angularAccel = totalTorque / momentOfInertia;
-
-    state.rollVelocity += angularAccel * dt;
-    state.rollVelocity *= Math.max(0, 1 - 1.8 * dt); // angular damping
+    const inertia = 1.15 * state.mass;
+    state.rollVelocity += (totalTorque / inertia) * dt;
+    state.rollVelocity *= Math.max(0, 1 - 2.6 * dt);
     state.rollAngle += state.rollVelocity * dt;
 
-    // Clamp extreme angle so visual lean stays believable during a fall
-    if (state.rollAngle > 1.15) {
-      state.rollAngle = 1.15;
+    // Clamp extreme tilt
+    if (state.rollAngle > 1.05) {
+      state.rollAngle = 1.05;
       state.rollVelocity = Math.min(0, state.rollVelocity);
-    } else if (state.rollAngle < -1.15) {
-      state.rollAngle = -1.15;
+    } else if (state.rollAngle < -1.05) {
+      state.rollAngle = -1.05;
       state.rollVelocity = Math.max(0, state.rollVelocity);
     }
 
-    // Center-of-mass stability readout
     const absRoll = Math.abs(state.rollAngle);
     const stabilityPct = Math.max(
       0,
@@ -80,19 +89,21 @@ export class BalanceController {
     );
 
     const status: BalanceTelemetry['status'] =
-      stabilityPct >= 60 ? 'stable' : stabilityPct >= 28 ? 'warning' : 'critical';
+      stabilityPct >= 70 ? 'stable' : stabilityPct >= 38 ? 'warning' : 'critical';
 
-    const tippingOver = absRoll >= MAX_SAFE_ROLL_RAD;
+    // Only genuinely unrecoverable when tilt exceeds safe cone AND not firmly planted on both feet
+    const tippingOver = absRoll >= MAX_SAFE_ROLL_RAD && !bothFeet;
     if (tippingOver && state.grounded) {
-      // Tipping applies real lateral slip velocity off the edge
-      state.vx += Math.sign(state.rollAngle) * 5.2 * dt;
+      state.vx += Math.sign(state.rollAngle) * 4.8 * dt;
     }
 
     return {
       stabilityPct,
       status,
       rollAngle: state.rollAngle,
-      centerOfMassOffset: Math.sin(state.rollAngle) * 0.45,
+      balanceError,
+      appliedTorque,
+      centerOfMassOffset: Math.sin(state.rollAngle) * 0.42,
       tippingOver,
     };
   }
