@@ -280,6 +280,14 @@ describe('Robot Balance 3D — Long Multi-Directional 30-Level Courses, Hazards 
     const robot = new RobotController(scene, platMgr.shadowGen);
     const camCtrl = new CameraController(cam);
 
+    const testCamSettings = {
+      cameraSensitivityTier: 'low',
+      cameraFollowStrength: 'high',
+      cameraDistance: 'normal',
+      cameraHeight: 'normal',
+      cameraAutoFollow: true,
+    } as const;
+
     // Move straight, then turn right (+35°), then turn left (-45°)
     const turnAngles = [0, (35 * Math.PI) / 180, (-45 * Math.PI) / 180];
     for (const yaw of turnAngles) {
@@ -292,7 +300,7 @@ describe('Robot Balance 3D — Long Multi-Directional 30-Level Courses, Hazards 
           courseYawRad: yaw,
         });
         robot.updateVisual(FIXED_DT, phys.state, ev.telemetry, 'walk');
-        camCtrl.updateFollow(FIXED_DT, phys.state, yaw, 1.0, false);
+        camCtrl.updateFollow(FIXED_DT, phys.state, testCamSettings, false);
         platMgr.sync(FIXED_DT, i * FIXED_DT, phys.platforms, col.getItems(), phys.obstacles, phys.creatures);
       }
 
@@ -307,7 +315,7 @@ describe('Robot Balance 3D — Long Multi-Directional 30-Level Courses, Hazards 
     expect(Math.abs(phys.state.facingYaw)).toBeGreaterThan(0.3);
     expect(robot.root.rotationQuaternion).toBeTruthy();
 
-    // Explicitly verify RIGHT / LEFT turning from standstill, direction retention, and 1.0x camera orbit behind new heading
+    // Explicitly verify RIGHT / LEFT turning from standstill, direction retention, and smooth camera orbit behind new heading
     phys.respawnAt(0, 0.48, 0);
     camCtrl.resetHeading(0);
     for (let i = 0; i < 40; i++) {
@@ -317,13 +325,20 @@ describe('Robot Balance 3D — Long Multi-Directional 30-Level Courses, Hazards 
     const rightYaw = phys.state.facingYaw;
     expect(rightYaw).toBeGreaterThan(1.3); // ~ +PI/2 (Right)
     // Release D -> robot retains rightward facing AND camera smoothly rotates behind the robot's new +90° heading!
-    for (let i = 0; i < 120; i++) {
-      const ev = phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, balanceInput: 0, jumpRequested: false, courseYawRad: 0, cameraYawRad: camCtrl.getSmoothedYaw() });
+    for (let i = 0; i < 180; i++) {
+      const ev = phys.stepFixed(FIXED_DT, {
+        moveX: 0,
+        moveZ: 0,
+        balanceInput: 0,
+        jumpRequested: false,
+        courseYawRad: 0,
+        cameraYawRad: camCtrl.getMovementYaw(),
+      });
       robot.updateVisual(FIXED_DT, phys.state, ev.telemetry, 'idle');
-      camCtrl.updateFollow(1 / 60, phys.state, phys.state.facingYaw, 1.0, false, phys.platforms, phys.obstacles);
+      camCtrl.updateFollow(1 / 60, phys.state, testCamSettings, false, phys.platforms, phys.obstacles);
     }
     expect(phys.state.facingYaw).toBeGreaterThan(1.2);
-    expect(Math.abs(camCtrl.getSmoothedYaw() - phys.state.facingYaw)).toBeLessThan(0.22);
+    expect(Math.abs(camCtrl.getSmoothedYaw() - phys.state.facingYaw)).toBeLessThan(0.36);
     // And worldRoot / levelRoot STILL stay at zero rotation!
     expect(platMgr.worldRoot.rotation.length()).toBe(0);
     expect(platMgr.levelRoot.rotation.length()).toBe(0);
@@ -341,14 +356,56 @@ describe('Robot Balance 3D — Long Multi-Directional 30-Level Courses, Hazards 
       robot.updateVisual(FIXED_DT, phys.state, ev.telemetry, 'walk');
     }
     expect(phys.state.facingYaw).toBeLessThan(-1.3);
-    for (let i = 0; i < 120; i++) {
-      camCtrl.updateFollow(1 / 60, phys.state, phys.state.facingYaw, 1.0, false, phys.platforms, phys.obstacles);
+    for (let i = 0; i < 180; i++) {
+      camCtrl.updateFollow(1 / 60, phys.state, testCamSettings, false, phys.platforms, phys.obstacles);
     }
-    expect(Math.abs(camCtrl.getSmoothedYaw() - phys.state.facingYaw)).toBeLessThan(0.22);
+    expect(Math.abs(camCtrl.getSmoothedYaw() - phys.state.facingYaw)).toBeLessThan(0.36);
     const mLeft = new Matrix();
     robot.root.rotationQuaternion!.toRotationMatrix(mLeft);
     const visualFwdLeft = Vector3.TransformNormal(new Vector3(0, 0, 1), mLeft);
     expect(visualFwdLeft.x).toBeLessThan(-0.85);
+
+    // Small directional jitter while standing still stays inside auto-follow deadzone
+    phys.respawnAt(0, 0.48, 0);
+    camCtrl.resetHeading(0);
+    phys.state.facingYaw = 0.09; // inside 0.35 idle threshold
+    for (let i = 0; i < 30; i++) {
+      camCtrl.updateFollow(1 / 60, phys.state, testCamSettings, false, phys.platforms, phys.obstacles);
+    }
+    expect(Math.abs(camCtrl.getMovementYaw())).toBeLessThan(0.01);
+
+    // Manual mouse/trackpad orbit shifts view WITHOUT altering movement yaw or robot steering, then auto-relaxes after idle
+    phys.state.facingYaw = 0;
+    const yawBeforeOrbit = camCtrl.getMovementYaw();
+    camCtrl.applyManualDelta(0.7, 0.5, 'medium');
+    expect(camCtrl.getMovementYaw()).toBe(yawBeforeOrbit);
+    expect(Math.abs(camCtrl.getSmoothedYaw() - yawBeforeOrbit)).toBeGreaterThan(0.3);
+    expect(camCtrl.getManualOffsets().elev).toBeGreaterThan(0.1);
+
+    // Stepping robot forward using getMovementYaw() keeps heading straight despite manual camera look
+    for (let i = 0; i < 15; i++) {
+      phys.stepFixed(FIXED_DT, {
+        moveX: 0,
+        moveZ: 1,
+        balanceInput: 0,
+        jumpRequested: false,
+        courseYawRad: 0,
+        cameraYawRad: camCtrl.getMovementYaw(),
+      });
+    }
+    expect(Math.abs(phys.state.facingYaw)).toBeLessThan(0.1);
+
+    // After 2.4s+ idle without manual input, manual offset smoothly returns toward 0
+    const manualStartYaw = Math.abs(camCtrl.getManualOffsets().yaw);
+    for (let i = 0; i < 210; i++) {
+      camCtrl.updateFollow(1 / 60, phys.state, testCamSettings, false, phys.platforms, phys.obstacles);
+    }
+    expect(Math.abs(camCtrl.getManualOffsets().yaw)).toBeLessThan(manualStartYaw * 0.4);
+
+    camCtrl.applyManualDelta(-0.5, 0.4, 'high');
+    camCtrl.resetManualCamera();
+    expect(camCtrl.getManualOffsets().yaw).toBe(0);
+    expect(camCtrl.getManualOffsets().elev).toBe(0);
 
     // Path tangent smoothly turns toward seg-2 (+35° right) as robot approaches front edge of seg-1
     const seg1 = phys.platforms[1];

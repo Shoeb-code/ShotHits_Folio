@@ -33,6 +33,7 @@ export interface BalanceUICallbacks {
   onToggleSound(): void;
   onVolumeChange(vol: number): void;
   onUpdateSettings(partial: Partial<BalanceSettings>): void;
+  onResetCamera(): void;
   onOpenSettings(): void;
   onRetryCheckpoint(): void;
   onRestartLevel(): void;
@@ -410,7 +411,7 @@ export class BalanceUI {
             &middot; <span id="rb-hud-dist">${data.distanceRemaining.toFixed(1)}m</span> left
           </div>
           <div id="rb-hud-hint" style="font-size:10px;font-weight:800;color:#FDE047;margin-top:2px;letter-spacing:0.06em;">
-            ${esc(data.hintText ?? 'WASD Move · Q/E Balance · Space Jump')}
+            ${esc(data.hintText ?? 'WASD Move · Q/E Balance · Right-Drag / 2-Finger Cam · C Reset')}
           </div>
         </div>
 
@@ -577,7 +578,7 @@ export class BalanceUI {
           <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;color:#38BDF8;text-transform:uppercase;">Gyro Suspended</div>
           <div style="font-size:22px;font-weight:900;margin:4px 0 14px;">PAUSED &amp; SETTINGS</div>
 
-          <div style="text-align:left;margin-bottom:14px;padding:12px;border-radius:12px;background:rgba(15,23,42,0.82);border:1px solid rgba(148,163,184,0.16);display:flex;flex-direction:column;gap:10px;">
+          <div style="text-align:left;margin-bottom:14px;padding:12px;border-radius:12px;background:rgba(15,23,42,0.82);border:1px solid rgba(148,163,184,0.16);display:flex;flex-direction:column;gap:9px;">
             <div>
               <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-bottom:4px;">
                 <span>Sound Effects Volume</span>
@@ -587,25 +588,75 @@ export class BalanceUI {
             </div>
             <div>
               <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-bottom:4px;">
-                <span>Camera Sensitivity</span>
-                <span id="rb-cam-val">${settings.cameraSensitivity.toFixed(1)}x</span>
-              </div>
-              <input id="rb-cam-range" type="range" min="50" max="180" value="${Math.round(settings.cameraSensitivity * 100)}" style="width:100%;accent-color:#06B6D4;" />
-            </div>
-            <div>
-              <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-bottom:4px;">
                 <span>Control Sensitivity</span>
                 <span id="rb-ctrl-val">${settings.controlSensitivity.toFixed(1)}x</span>
               </div>
               <input id="rb-ctrl-range" type="range" min="50" max="160" value="${Math.round(settings.controlSensitivity * 100)}" style="width:100%;accent-color:#06B6D4;" />
             </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;">
+              <span>Camera Sensitivity</span>
+              <div style="display:flex;gap:4px;">
+                ${(['low', 'medium', 'high'] as const)
+                  .map(
+                    (v) =>
+                      `<button type="button" data-camsens="${v}" class="rb-btn ${settings.cameraSensitivityTier === v ? 'rb-btn-primary' : 'rb-btn-slate'}" style="padding:4px 7px;font-size:10px;">${v}</button>`
+                  )
+                  .join('')}
+              </div>
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;">
+              <span>Auto Follow Strength</span>
+              <div style="display:flex;gap:4px;">
+                ${(['low', 'medium', 'high'] as const)
+                  .map(
+                    (v) =>
+                      `<button type="button" data-camfollow="${v}" class="rb-btn ${settings.cameraFollowStrength === v ? 'rb-btn-primary' : 'rb-btn-slate'}" style="padding:4px 7px;font-size:10px;">${v}</button>`
+                  )
+                  .join('')}
+              </div>
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;">
+              <span>Camera Distance</span>
+              <div style="display:flex;gap:4px;">
+                ${(['near', 'normal', 'far'] as const)
+                  .map(
+                    (v) =>
+                      `<button type="button" data-camdist="${v}" class="rb-btn ${settings.cameraDistance === v ? 'rb-btn-primary' : 'rb-btn-slate'}" style="padding:4px 7px;font-size:10px;">${v}</button>`
+                  )
+                  .join('')}
+              </div>
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;">
+              <span>Camera Height</span>
+              <div style="display:flex;gap:4px;">
+                ${(['low', 'normal', 'high'] as const)
+                  .map(
+                    (v) =>
+                      `<button type="button" data-camheight="${v}" class="rb-btn ${settings.cameraHeight === v ? 'rb-btn-primary' : 'rb-btn-slate'}" style="padding:4px 7px;font-size:10px;">${v}</button>`
+                  )
+                  .join('')}
+              </div>
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;">
+              <span>Auto Follow Camera</span>
+              <div style="display:flex;gap:4px;">
+                <button type="button" id="rb-cam-auto-btn" class="rb-btn ${settings.cameraAutoFollow ? 'rb-btn-primary' : 'rb-btn-slate'}" style="padding:4px 9px;font-size:10px;">${settings.cameraAutoFollow ? 'Enabled' : 'Manual'}</button>
+                <button type="button" id="rb-cam-reset-btn" class="rb-btn rb-btn-slate" style="padding:4px 8px;font-size:10px;">Reset Cam</button>
+              </div>
+            </div>
+
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;">
               <span>Graphics Quality</span>
               <div style="display:flex;gap:4px;">
                 ${(['low', 'medium', 'high'] as const)
                   .map(
                     (q) =>
-                      `<button type="button" data-qual="${q}" class="rb-btn ${settings.graphicsQuality === q ? 'rb-btn-primary' : 'rb-btn-slate'}" style="padding:4px 8px;font-size:10px;">${q}</button>`
+                      `<button type="button" data-qual="${q}" class="rb-btn ${settings.graphicsQuality === q ? 'rb-btn-primary' : 'rb-btn-slate'}" style="padding:4px 7px;font-size:10px;">${q}</button>`
                   )
                   .join('')}
               </div>
@@ -648,17 +699,45 @@ export class BalanceUI {
       if (lbl) lbl.textContent = `${val}%`;
       this.cb.onVolumeChange(val / 100);
     });
-    this.root.querySelector<HTMLInputElement>('#rb-cam-range')?.addEventListener('input', (e) => {
-      const val = Number((e.target as HTMLInputElement).value) / 100;
-      const lbl = this.root.querySelector('#rb-cam-val');
-      if (lbl) lbl.textContent = `${val.toFixed(1)}x`;
-      this.cb.onUpdateSettings({ cameraSensitivity: val });
-    });
     this.root.querySelector<HTMLInputElement>('#rb-ctrl-range')?.addEventListener('input', (e) => {
       const val = Number((e.target as HTMLInputElement).value) / 100;
       const lbl = this.root.querySelector('#rb-ctrl-val');
       if (lbl) lbl.textContent = `${val.toFixed(1)}x`;
       this.cb.onUpdateSettings({ controlSensitivity: val });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-camsens]').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.cb.onUpdateSettings({
+          cameraSensitivityTier: b.dataset.camsens as BalanceSettings['cameraSensitivityTier'],
+        });
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-camfollow]').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.cb.onUpdateSettings({
+          cameraFollowStrength: b.dataset.camfollow as BalanceSettings['cameraFollowStrength'],
+        });
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-camdist]').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.cb.onUpdateSettings({
+          cameraDistance: b.dataset.camdist as BalanceSettings['cameraDistance'],
+        });
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-camheight]').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.cb.onUpdateSettings({
+          cameraHeight: b.dataset.camheight as BalanceSettings['cameraHeight'],
+        });
+      });
+    });
+    this.root.querySelector('#rb-cam-auto-btn')?.addEventListener('click', () => {
+      this.cb.onUpdateSettings({ cameraAutoFollow: !settings.cameraAutoFollow });
+    });
+    this.root.querySelector('#rb-cam-reset-btn')?.addEventListener('click', () => {
+      this.cb.onResetCamera();
     });
     this.root.querySelectorAll<HTMLButtonElement>('[data-qual]').forEach((b) => {
       b.addEventListener('click', () => {

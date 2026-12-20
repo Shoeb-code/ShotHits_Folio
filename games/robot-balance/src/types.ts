@@ -41,12 +41,21 @@ export type RobotBalanceAnimState =
   | 'recover'
   | 'celebrate';
 
+export type CameraTier = 'low' | 'medium' | 'high';
+export type CameraDistanceTier = 'near' | 'normal' | 'far';
+export type CameraHeightTier = 'low' | 'normal' | 'high';
+
 export interface BalanceSettings {
   sfxEnabled: boolean;
   musicEnabled: boolean;
   sfxVolume: number;
   graphicsQuality: 'low' | 'medium' | 'high';
-  cameraSensitivity: number; // 0.5..1.8
+  cameraSensitivity: number; // numeric multiplier derived from tier
+  cameraSensitivityTier: CameraTier;
+  cameraFollowStrength: CameraTier;
+  cameraDistance: CameraDistanceTier;
+  cameraHeight: CameraHeightTier;
+  cameraAutoFollow: boolean;
   controlSensitivity: number; // 0.5..1.6
 }
 

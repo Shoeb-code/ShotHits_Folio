@@ -58,7 +58,12 @@ export class RobotBalance3DGame implements GameInstance {
     musicEnabled: true,
     sfxVolume: 0.75,
     graphicsQuality: 'high',
-    cameraSensitivity: 1.0,
+    cameraSensitivity: 0.85,
+    cameraSensitivityTier: 'low',
+    cameraFollowStrength: 'medium',
+    cameraDistance: 'normal',
+    cameraHeight: 'normal',
+    cameraAutoFollow: true,
     controlSensitivity: 1.0,
   };
 
@@ -85,12 +90,21 @@ export class RobotBalance3DGame implements GameInstance {
   private keyDownHandler: ((e: KeyboardEvent) => void) | null = null;
   private keyUpHandler: ((e: KeyboardEvent) => void) | null = null;
   private resizeHandler: (() => void) | null = null;
+  private pointerDownHandler: ((e: PointerEvent) => void) | null = null;
+  private pointerMoveHandler: ((e: PointerEvent) => void) | null = null;
+  private pointerUpHandler: ((e: PointerEvent) => void) | null = null;
+  private contextMenuHandler: ((e: MouseEvent) => void) | null = null;
+  private wheelHandler: ((e: WheelEvent) => void) | null = null;
+  private activeCamPointerId: number | null = null;
+  private lastPointerX = 0;
+  private lastPointerY = 0;
 
   public async init(context: GameContext): Promise<void> {
     this.disposed = false;
     this.context = context;
     this.graphicsSettings = context.graphics;
     this.progress.load();
+    this.loadSettings();
     this.settings.sfxEnabled = !context.muted;
     this.settings.sfxVolume = context.volume;
     this.settings.graphicsQuality = context.graphics.quality;
@@ -169,11 +183,16 @@ export class RobotBalance3DGame implements GameInstance {
       },
       onUpdateSettings: (partial) => {
         this.settings = { ...this.settings, ...partial };
+        this.saveSettings();
         if (partial.graphicsQuality && this.engine) {
           const scale = partial.graphicsQuality === 'low' ? 1.5 : partial.graphicsQuality === 'medium' ? 1.25 : 1;
           this.engine.setHardwareScalingLevel(scale);
         }
         if (this.screen === 'paused') this.ui?.renderPause(this.settings);
+      },
+      onResetCamera: () => {
+        this.cameraCtrl?.resetManualCamera();
+        this.ui?.showToast('Camera Reset');
       },
       onOpenSettings: () => this.pause(),
       onRetryCheckpoint: () => this.retryCheckpoint(),
@@ -311,6 +330,28 @@ export class RobotBalance3DGame implements GameInstance {
     this.audio.playClick();
   }
 
+  private loadSettings(): void {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = window.localStorage.getItem('playgrid-robot-balance-settings-v1');
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<BalanceSettings>;
+        this.settings = { ...this.settings, ...parsed };
+      }
+    } catch {
+      // Ignore storage error
+    }
+  }
+
+  private saveSettings(): void {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem('playgrid-robot-balance-settings-v1', JSON.stringify(this.settings));
+    } catch {
+      // Ignore storage error
+    }
+  }
+
   private bindInputs(): void {
     this.keyDownHandler = (e: KeyboardEvent) => {
       if (this.disposed) return;
@@ -320,6 +361,11 @@ export class RobotBalance3DGame implements GameInstance {
       if (e.code === 'Escape') {
         if (this.screen === 'playing') this.pause();
         else if (this.screen === 'paused') this.resume();
+        return;
+      }
+      if (e.code === 'KeyC' && this.screen === 'playing') {
+        this.cameraCtrl?.resetManualCamera();
+        this.ui?.showToast('Camera Reset');
         return;
       }
       if (e.code === 'KeyR' && (this.screen === 'playing' || this.screen === 'gameover')) {
@@ -340,9 +386,69 @@ export class RobotBalance3DGame implements GameInstance {
       this.engine?.resize();
     };
 
+    this.pointerDownHandler = (e: PointerEvent) => {
+      if (this.screen !== 'playing' || e.button !== 2) return;
+      this.activeCamPointerId = e.pointerId;
+      this.lastPointerX = e.clientX;
+      this.lastPointerY = e.clientY;
+      this.cameraCtrl?.setManualDragging(true);
+      try {
+        this.canvas?.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore capture failure
+      }
+    };
+
+    this.pointerMoveHandler = (e: PointerEvent) => {
+      if (this.activeCamPointerId !== e.pointerId || this.screen !== 'playing') return;
+      const dx = e.clientX - this.lastPointerX;
+      const dy = e.clientY - this.lastPointerY;
+      this.lastPointerX = e.clientX;
+      this.lastPointerY = e.clientY;
+      this.cameraCtrl?.applyManualDelta(
+        dx * 0.0055,
+        dy * 0.012,
+        this.settings.cameraSensitivityTier
+      );
+    };
+
+    this.pointerUpHandler = (e: PointerEvent) => {
+      if (this.activeCamPointerId !== e.pointerId) return;
+      this.activeCamPointerId = null;
+      this.cameraCtrl?.setManualDragging(false);
+      try {
+        this.canvas?.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore release error
+      }
+    };
+
+    this.contextMenuHandler = (e: MouseEvent) => {
+      if (this.screen === 'playing') e.preventDefault();
+    };
+
+    this.wheelHandler = (e: WheelEvent) => {
+      if (this.screen !== 'playing') return;
+      e.preventDefault();
+      const modeMult = e.deltaMode === 1 ? 18 : 1;
+      const nx = e.deltaX * modeMult;
+      const ny = e.deltaY * modeMult;
+      this.cameraCtrl?.applyManualDelta(
+        nx * 0.0022,
+        ny * 0.0055,
+        this.settings.cameraSensitivityTier
+      );
+    };
+
     window.addEventListener('keydown', this.keyDownHandler);
     window.addEventListener('keyup', this.keyUpHandler);
     window.addEventListener('resize', this.resizeHandler);
+    this.canvas?.addEventListener('pointerdown', this.pointerDownHandler);
+    window.addEventListener('pointermove', this.pointerMoveHandler);
+    window.addEventListener('pointerup', this.pointerUpHandler);
+    window.addEventListener('pointercancel', this.pointerUpHandler);
+    this.canvas?.addEventListener('contextmenu', this.contextMenuHandler);
+    this.canvas?.addEventListener('wheel', this.wheelHandler, { passive: false });
   }
 
   private getFinishZ(): number {
@@ -433,7 +539,7 @@ export class RobotBalance3DGame implements GameInstance {
 
     const route = this.physics.getRouteProgress();
 
-    // Fixed-timestep physics step using unified path + camera-relative directional controller
+    // Fixed-timestep physics step uses ONLY automatic camera heading (manual orbit never steers the robot!)
     const events = this.physics.stepFrame(dt, {
       moveX,
       moveZ,
@@ -441,7 +547,7 @@ export class RobotBalance3DGame implements GameInstance {
       jumpRequested: jumpNow,
       controlSensitivity: this.settings.controlSensitivity,
       courseYawRad: route.courseYawRad,
-      cameraYawRad: this.cameraCtrl?.getSmoothedYaw() ?? 0,
+      cameraYawRad: this.cameraCtrl?.getMovementYaw() ?? 0,
     });
 
     this.stabilitySamples += 1;
@@ -513,12 +619,11 @@ export class RobotBalance3DGame implements GameInstance {
       this.physics.creatures
     );
 
-    // Heading-based follow camera: smoothly orbits behind robot's actual facingYaw
+    // Subtle heading-based follow camera + manual mouse/trackpad orbit
     this.cameraCtrl?.updateFollow(
       dt,
       this.physics.state,
-      this.physics.state.facingYaw,
-      this.settings.cameraSensitivity,
+      this.settings,
       !this.physics.state.grounded && this.physics.state.vy < -5,
       this.physics.platforms,
       this.physics.obstacles
@@ -636,6 +741,14 @@ export class RobotBalance3DGame implements GameInstance {
     if (this.keyDownHandler) window.removeEventListener('keydown', this.keyDownHandler);
     if (this.keyUpHandler) window.removeEventListener('keyup', this.keyUpHandler);
     if (this.resizeHandler) window.removeEventListener('resize', this.resizeHandler);
+    if (this.pointerDownHandler) this.canvas?.removeEventListener('pointerdown', this.pointerDownHandler);
+    if (this.pointerMoveHandler) window.removeEventListener('pointermove', this.pointerMoveHandler);
+    if (this.pointerUpHandler) {
+      window.removeEventListener('pointerup', this.pointerUpHandler);
+      window.removeEventListener('pointercancel', this.pointerUpHandler);
+    }
+    if (this.contextMenuHandler) this.canvas?.removeEventListener('contextmenu', this.contextMenuHandler);
+    if (this.wheelHandler) this.canvas?.removeEventListener('wheel', this.wheelHandler);
     this.ui?.dispose();
     this.ui = null;
     this.robot?.dispose();
