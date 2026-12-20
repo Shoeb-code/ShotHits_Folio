@@ -114,6 +114,13 @@ function pointToSegmentDistXZ(
   };
 }
 
+function wrapAngle(a: number): number {
+  let res = a;
+  while (res > Math.PI) res -= Math.PI * 2;
+  while (res < -Math.PI) res += Math.PI * 2;
+  return res;
+}
+
 export class PhysicsManager {
   public readonly balance = new BalanceController();
   public platforms: PlatformRuntime[] = [];
@@ -154,6 +161,8 @@ export class PhysicsManager {
       rollVelocity: 0,
       pitchAngle: 0,
       pitchVelocity: 0,
+      facingYaw: 0,
+      surfaceSlopePitch: 0,
       grounded: false,
       leftFootContact: false,
       rightFootContact: false,
@@ -219,11 +228,13 @@ export class PhysicsManager {
     this.landedTimer = 0;
     // Reset dynamic phase cleanly so player never respawns inside a sweeping hazard
     this.simTime = 0;
+    const routeInfo = this.getRouteProgress();
     this.state = {
       ...this.makeInitialState(this.level),
       x,
       y,
       z,
+      facingYaw: routeInfo.courseYawRad,
       physicalState: 'RESPAWNING',
     };
     for (const p of this.platforms) {
@@ -650,15 +661,36 @@ export class PhysicsManager {
       }
     }
 
-    const targetPitch = input.moveZ * 0.12;
+    // Update world-space facingYaw smoothly along actual travel direction
+    const horizVel = Math.hypot(s.vx, s.vz);
+    if (horizVel > 0.45 && Math.hypot(input.moveX, input.moveZ) > 0.05) {
+      const desiredYaw = Math.atan2(s.vx, s.vz);
+      const diff = wrapAngle(desiredYaw - s.facingYaw);
+      s.facingYaw = wrapAngle(s.facingYaw + diff * Math.min(1, dt * 11));
+    } else if (standingPlatform && Math.hypot(input.moveX, input.moveZ) <= 0.05 && s.grounded) {
+      // Gently align with platform tangent if idle on a turned segment
+      const segYaw = ((standingPlatform.spec.yawDeg ?? 0) * Math.PI) / 180;
+      const diff = wrapAngle(segYaw - s.facingYaw);
+      if (Math.abs(diff) < Math.PI * 0.65) {
+        s.facingYaw = wrapAngle(s.facingYaw + diff * Math.min(1, dt * 3));
+      }
+    }
+
+    // Slope-aware forward pitch + natural lean while moving
+    const platSlope = standingPlatform ? standingPlatform.pitchRad * Math.cos(wrapAngle(s.facingYaw - standingPlatform.yawRad)) : 0;
+    s.surfaceSlopePitch += (platSlope - s.surfaceSlopePitch) * Math.min(1, dt * 10);
+    const targetPitch = input.moveZ * 0.1 + s.surfaceSlopePitch;
     s.pitchAngle += (targetPitch - s.pitchAngle) * Math.min(1, dt * 10);
 
     // 8. Balance physics step & explicit PhysicalBalanceState classification
+    const projectedPlatRoll = standingPlatform
+      ? standingPlatform.rollRad * Math.cos(wrapAngle(s.facingYaw - standingPlatform.yawRad))
+      : 0;
     const telemetry = this.balance.step(s, {
       dt,
       moveInputX: input.moveX,
       balanceInput: input.balanceInput,
-      platformRollRad: standingPlatform?.rollRad ?? 0,
+      platformRollRad: projectedPlatRoll,
       edgeOverhangRatio,
       windForceX: this.level.windForceX,
       instabilityFactor: this.level.instabilityFactor,
@@ -735,14 +767,28 @@ export class PhysicsManager {
     const rem = Math.max(0, totalLen - cumLen[bestIdx]);
     const pct = totalLen > 0 ? Math.max(0, Math.min(100, Math.round((cumLen[bestIdx] / totalLen) * 100))) : 0;
 
-    // Look ahead one platform for smooth upcoming path heading
+    // Continuous distance-weighted path heading across adjacent platforms so turns never snap
+    const startIdx = Math.max(0, bestIdx - 1);
+    const endIdx = Math.min(plats.length - 1, bestIdx + 2);
+    let sumSin = 0;
+    let sumCos = 0;
+    for (let i = startIdx; i < endIdx; i++) {
+      const a = plats[i];
+      const b = plats[i + 1];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const segLen = Math.hypot(dx, dz);
+      if (segLen > 0.25) {
+        const w = i === bestIdx ? 2.0 : 1.0;
+        const yaw = Math.atan2(dx, dz);
+        sumSin += Math.sin(yaw) * w;
+        sumCos += Math.cos(yaw) * w;
+      }
+    }
     const curr = plats[bestIdx];
-    const next = plats[Math.min(plats.length - 1, bestIdx + 1)];
-    const lookDx = next.x - curr.x;
-    const lookDz = next.z - curr.z;
     const courseYawRad =
-      Math.hypot(lookDx, lookDz) > 0.5
-        ? Math.atan2(lookDx, lookDz)
+      Math.hypot(sumSin, sumCos) > 1e-4
+        ? Math.atan2(sumSin, sumCos)
         : ((curr.spec.yawDeg ?? 0) * Math.PI) / 180;
 
     return {

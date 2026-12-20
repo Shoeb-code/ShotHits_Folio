@@ -187,6 +187,8 @@ export interface RobotPhysicsState {
   rollVelocity: number;
   pitchAngle: number;
   pitchVelocity: number;
+  facingYaw: number; // world-space facing yaw (radians)
+  surfaceSlopePitch: number; // aligned slope pitch (radians)
   grounded: boolean;
   leftFootContact: boolean;
   rightFootContact: boolean;

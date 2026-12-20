@@ -215,4 +215,41 @@ describe('Robot Balance 3D — Long Multi-Directional 30-Level Courses, Hazards 
     expect(comp.starsEarned).toBe(3);
     expect(prog.isLevelUnlocked(2)).toBe(true);
   });
+
+  it('orients robot facingYaw toward actual multi-directional travel around left/right 90-degree turns and slopes', () => {
+    const lvl1 = BALANCE_LEVELS[0];
+    const phys = new PhysicsManager(lvl1);
+
+    // Move straight forward (+Z -> facingYaw ≈ 0)
+    for (let i = 0; i < 45; i++) {
+      phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 1, balanceInput: 0, jumpRequested: false, courseYawRad: 0 });
+    }
+    expect(Math.abs(phys.state.facingYaw)).toBeLessThan(0.15);
+
+    // Turn right (+90° course heading -> facingYaw ≈ +PI/2)
+    for (let i = 0; i < 70; i++) {
+      phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 1, balanceInput: 0, jumpRequested: false, courseYawRad: Math.PI / 2 });
+    }
+    expect(phys.state.facingYaw).toBeGreaterThan(1.0);
+    expect(phys.state.facingYaw).toBeLessThan(2.1);
+
+    // Reset on deck and turn left (-90° course heading -> facingYaw ≈ -PI/2)
+    phys.respawnAt(0, 0.48, 0);
+    for (let i = 0; i < 65; i++) {
+      phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 1, balanceInput: 0, jumpRequested: false, courseYawRad: -Math.PI / 2 });
+    }
+    expect(phys.state.facingYaw).toBeLessThan(-0.8);
+
+    // Slope alignment check on Level 3 gentle slope
+    const lvl3 = BALANCE_LEVELS[2];
+    const physSlope = new PhysicsManager(lvl3);
+    const slopePlat = physSlope.platforms.find((p) => (p.spec.slopePitchDeg ?? 0) !== 0)!;
+    expect(slopePlat).toBeDefined();
+    const sYaw = ((slopePlat.spec.yawDeg ?? 0) * Math.PI) / 180;
+    physSlope.respawnAt(slopePlat.x, slopePlat.y + slopePlat.spec.size.y * 0.5 + 0.05, slopePlat.z);
+    for (let i = 0; i < 45; i++) {
+      physSlope.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0.4, balanceInput: 0, jumpRequested: false, courseYawRad: sYaw });
+    }
+    expect(Math.abs(physSlope.state.surfaceSlopePitch)).toBeGreaterThan(0.05);
+  });
 });

@@ -3,6 +3,7 @@ import {
   Mesh,
   MeshBuilder,
   PBRMaterial,
+  Quaternion,
   Scene,
   ShadowGenerator,
   StandardMaterial,
@@ -33,10 +34,11 @@ export class RobotController {
   private animTime = 0;
   private landSquash = 0;
   private recoverTimer = 0;
-  private prevStatus: BalanceTelemetry['status'] = 'stable';
+  private targetQuat = Quaternion.Identity();
 
   constructor(scene: Scene, shadowGen?: ShadowGenerator) {
     this.root = new TransformNode('balanceBotRoot', scene);
+    this.root.rotationQuaternion = Quaternion.Identity();
 
     // Soft grounded contact shadow disc beneath robot
     this.contactShadow = MeshBuilder.CreateDisc('rbContactShadow', { radius: 0.46, tessellation: 18 }, scene);
@@ -368,6 +370,17 @@ export class RobotController {
     animState: RobotBalanceAnimState
   ): void {
     this.root.position.set(phys.x, phys.y, phys.z);
+    Quaternion.RotationYawPitchRollToRef(phys.facingYaw, 0, 0, this.targetQuat);
+    if (this.root.rotationQuaternion && dt > 0) {
+      Quaternion.SlerpToRef(
+        this.root.rotationQuaternion,
+        this.targetQuat,
+        Math.min(1, dt * 12),
+        this.root.rotationQuaternion
+      );
+    } else {
+      this.root.rotationQuaternion = this.targetQuat.clone();
+    }
     this.tiltPivot.rotation.set(phys.pitchAngle, 0, -phys.rollAngle);
 
     if (this.landSquash > 0) this.landSquash = Math.max(0, this.landSquash - dt * 5.8);

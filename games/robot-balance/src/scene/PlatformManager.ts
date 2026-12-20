@@ -81,6 +81,7 @@ export class PlatformManager {
   private crystalMeshes = new Map<string, Mesh>();
   private scenerySpinNodes: TransformNode[] = [];
   private particleNodes: Array<{ mesh: Mesh; baseY: number; phase: number }> = [];
+  private floorTex: DynamicTexture;
 
   constructor(
     scene: Scene,
@@ -102,9 +103,25 @@ export class PlatformManager {
     this.envTex = createEnvCube(scene, world);
     scene.environmentTexture = this.envTex;
 
+    // Compute true course bounding box so sky dome, abyss grid, and scenery anchor cleanly around ALL turns
+    let minX = 0;
+    let maxX = 0;
+    let minZ = 0;
+    let maxZ = 0;
+    for (const p of platforms) {
+      minX = Math.min(minX, p.x);
+      maxX = Math.max(maxX, p.x);
+      minZ = Math.min(minZ, p.z);
+      maxZ = Math.max(maxZ, p.z);
+    }
+    const midX = (minX + maxX) * 0.5;
+    const midZ = (minZ + maxZ) * 0.5;
+    const worldSpan = Math.max(360, maxX - minX + 260, maxZ - minZ + 260);
+
     this.skyTex = createSkyDomeTex(scene, world);
-    const skyDome = MeshBuilder.CreateSphere('rbSkyDome', { diameter: 360, segments: 16, sideOrientation: Mesh.BACKSIDE }, scene);
+    const skyDome = MeshBuilder.CreateSphere('rbSkyDome', { diameter: worldSpan * 1.9, segments: 16, sideOrientation: Mesh.BACKSIDE }, scene);
     skyDome.parent = this.root;
+    skyDome.position.set(midX, 0, midZ);
     const skyMat = new StandardMaterial('rbSkyMat', scene);
     skyMat.emissiveTexture = this.skyTex;
     skyMat.diffuseColor = Color3.Black();
@@ -169,55 +186,78 @@ export class PlatformManager {
     finishMat.diffuseColor = new Color3(0.16, 0.96, 0.64);
     finishMat.emissiveColor = new Color3(0.12, 0.75, 0.48);
 
-    // Molten lava sea for Lava Fortress
-    if (world.slug === 'lava-fortress') {
-      const sea = MeshBuilder.CreateGround('rbLavaSea', { width: 240, height: 240 }, scene);
-      sea.parent = this.root;
-      sea.position.set(0, -11.5, 24);
-      const lavaMat = new StandardMaterial('rbLavaMat', scene);
-      lavaMat.diffuseColor = new Color3(0.95, 0.28, 0.05);
-      lavaMat.emissiveColor = new Color3(0.74, 0.2, 0.03);
-      sea.material = lavaMat;
+    // World-anchored reference floor grid below the entire 3D course (eliminates illusion of floor sliding)
+    this.floorTex = new DynamicTexture(`rbWorldGrid-${world.slug}`, { width: 512, height: 512 }, scene, true);
+    const fCtx = this.floorTex.getContext() as unknown as CanvasRenderingContext2D;
+    fCtx.fillStyle =
+      world.slug === 'lava-fortress'
+        ? '#2B0B06'
+        : `rgb(${Math.round(world.skyTop[0] * 255)},${Math.round(world.skyTop[1] * 255)},${Math.round(world.skyTop[2] * 255)})`;
+    fCtx.fillRect(0, 0, 512, 512);
+    fCtx.strokeStyle = world.accentHex + '38';
+    fCtx.lineWidth = 4;
+    for (let g = 0; g <= 512; g += 64) {
+      fCtx.beginPath();
+      fCtx.moveTo(g, 0);
+      fCtx.lineTo(g, 512);
+      fCtx.stroke();
+      fCtx.beginPath();
+      fCtx.moveTo(0, g);
+      fCtx.lineTo(512, g);
+      fCtx.stroke();
     }
+    this.floorTex.update();
+    this.floorTex.uScale = Math.round(worldSpan / 18);
+    this.floorTex.vScale = Math.round(worldSpan / 18);
 
-    // Distant Futuristic Towers, Suspended Machinery & Energy Conduits
-    for (let i = 0; i < 16; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const z = i * 4.6 - 6;
-      const xOff = side * (10.5 + (i % 4) * 3.8);
+    const baseFloor = MeshBuilder.CreateGround('rbWorldFloor', { width: worldSpan, height: worldSpan }, scene);
+    baseFloor.parent = this.root;
+    baseFloor.position.set(midX, level.fallLimitY - 1.5, midZ);
+    const floorMat = new StandardMaterial('rbWorldFloorMat', scene);
+    floorMat.diffuseTexture = this.floorTex;
+    floorMat.emissiveTexture = this.floorTex;
+    floorMat.emissiveColor = new Color3(0.45, 0.45, 0.45);
+    floorMat.specularColor = Color3.Black();
+    baseFloor.material = floorMat;
+
+    // Futuristic Towers, Suspended Machinery & Energy Conduits flanking the real 3D path waypoints
+    for (let i = 0; i < platforms.length; i += 2) {
+      const p = platforms[i];
+      const side = i % 4 === 0 ? -1 : 1;
+      const lateralDist = p.spec.size.x * 0.5 + 11.5 + (i % 3) * 3.5;
+      const rightX = Math.cos(p.yawRad);
+      const rightZ = -Math.sin(p.yawRad);
       const deco = new TransformNode(`rbEnv-${i}`, scene);
       deco.parent = this.root;
-      deco.position.set(xOff, -3 + (i % 3) * 1.6, z);
+      deco.position.set(p.x + side * rightX * lateralDist, p.y - 3 + (i % 3) * 1.4, p.z + side * rightZ * lateralDist);
 
-      const tower = MeshBuilder.CreateBox(`rbTower-${i}`, { width: 2.6, height: 24 + (i % 4) * 5, depth: 2.6 }, scene);
+      const tower = MeshBuilder.CreateBox(`rbTower-${i}`, { width: 2.8, height: 28 + (i % 4) * 5, depth: 2.8 }, scene);
       tower.parent = deco;
       tower.position.y = -6;
       tower.material = pillarMat;
 
-      const band = MeshBuilder.CreateBox(`rbTowerBand-${i}`, { width: 2.75, height: 0.35, depth: 2.75 }, scene);
+      const band = MeshBuilder.CreateBox(`rbTowerBand-${i}`, { width: 2.95, height: 0.38, depth: 2.95 }, scene);
       band.parent = deco;
       band.position.y = 3 + (i % 3) * 2;
       band.material = trimMat;
 
-      if (i % 3 === 0) {
+      if (i % 4 === 0) {
         const ringPivot = new TransformNode(`rbEnvRingP-${i}`, scene);
         ringPivot.parent = deco;
-        ringPivot.position.set(-side * 1.8, 4.2, 0);
-        const gear = MeshBuilder.CreateTorus(`rbEnvRing-${i}`, { diameter: 4.8, thickness: 0.32, tessellation: 14 }, scene);
+        ringPivot.position.set(-side * rightX * 1.8, 4.5, -side * rightZ * 1.8);
+        const gear = MeshBuilder.CreateTorus(`rbEnvRing-${i}`, { diameter: 5.0, thickness: 0.32, tessellation: 14 }, scene);
         gear.parent = ringPivot;
-        gear.material = i % 2 === 0 ? deckMat : trimMat;
+        gear.material = i % 8 === 0 ? deckMat : trimMat;
         this.scenerySpinNodes.push(ringPivot);
       }
-    }
 
-    // Subtle Floating Atmosphere Particles
-    for (let i = 0; i < 18; i++) {
-      const p = MeshBuilder.CreatePolyhedron(`rbDust-${i}`, { type: 1, size: 0.12 }, scene);
-      p.parent = this.root;
-      const baseY = 0.5 + (i % 5) * 1.3;
-      p.position.set(((i * 7) % 14) - 7, baseY, i * 3.2 - 2);
-      p.material = trimMat;
-      this.particleNodes.push({ mesh: p, baseY, phase: i * 0.9 });
+      // Flanking subtle floating dust particle near each waypoint
+      const pt = MeshBuilder.CreatePolyhedron(`rbDust-${i}`, { type: 1, size: 0.14 }, scene);
+      pt.parent = this.root;
+      const baseY = p.y + 1.8 + (i % 3) * 0.7;
+      pt.position.set(p.x - side * rightX * 4.5, baseY, p.z - side * rightZ * 4.5);
+      pt.material = trimMat;
+      this.particleNodes.push({ mesh: pt, baseY, phase: i * 0.7 });
     }
 
     // Build Architectural 3D Platforms & Pillars
@@ -671,6 +711,7 @@ export class PlatformManager {
       this.shadowGen.dispose();
       this.envTex.dispose();
       this.skyTex.dispose();
+      this.floorTex.dispose();
       this.root.dispose(false, true);
       break sceneCleanup;
     }
