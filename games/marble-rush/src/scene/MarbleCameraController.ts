@@ -82,24 +82,27 @@ export class MarbleCameraController {
     }
 
     const viewYaw = this.followYaw + this.manualYawOffset;
-    const dist = 8.4;
-    const height = 4.1 + this.manualPitchOffset;
+    // Dynamically widen distance slightly at high downhill speeds so upcoming gaps/obstacles are clear
+    const speedStretch = Math.min(2.2, horizSpeed * 0.11);
+    const dist = 8.6 + speedStretch;
+    const slopeTiltLift = state.grounded ? Math.max(-1.0, Math.min(2.2, -state.vy * 0.12)) : 0.4;
+    const height = 4.2 + slopeTiltLift + this.manualPitchOffset;
 
     let desiredPosX = state.x - Math.sin(viewYaw) * dist;
     let desiredPosY = state.y + height;
     let desiredPosZ = state.z - Math.cos(viewYaw) * dist;
 
-    // Terrain/track clearance guard so camera never dips underneath the track deck
+    // Terrain/track clearance guard so camera never dips underneath any deck
     for (const seg of segments) {
       if (Math.abs(desiredPosX - seg.x) < seg.spec.width && Math.abs(desiredPosZ - seg.z) < seg.spec.length * 0.6) {
-        const minCamY = seg.y + seg.spec.thickness * 0.5 + 1.35;
+        const minCamY = seg.y + seg.spec.thickness * 0.5 + 1.5;
         if (desiredPosY < minCamY) desiredPosY = minCamY;
       }
     }
 
-    const lookAheadX = state.x + Math.sin(this.followYaw) * 4.5 + state.vx * 0.14;
-    const lookAheadY = state.y + 0.75;
-    const lookAheadZ = state.z + Math.cos(this.followYaw) * 4.5 + state.vz * 0.14;
+    const lookAheadX = state.x + Math.sin(this.followYaw) * 5.2 + state.vx * 0.15;
+    const lookAheadY = state.y + 0.8 + Math.max(-1.5, Math.min(1.5, state.vy * 0.08));
+    const lookAheadZ = state.z + Math.cos(this.followYaw) * 5.2 + state.vz * 0.15;
 
     const posBlend = Math.min(1, safeDt * 7.5);
     const lookBlend = Math.min(1, safeDt * 9.0);

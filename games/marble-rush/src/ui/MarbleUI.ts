@@ -34,6 +34,8 @@ export class MarbleUI {
   private hudDistEl: HTMLElement | null = null;
   private hudGemsEl: HTMLElement | null = null;
   private hudCpEl: HTMLElement | null = null;
+  private hudToastEl: HTMLElement | null = null;
+  private toastTimeout: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private container: HTMLElement, private cb: MarbleUICallbacks) {
     this.root = document.createElement('div');
@@ -53,6 +55,23 @@ export class MarbleUI {
     this.hudDistEl = null;
     this.hudGemsEl = null;
     this.hudCpEl = null;
+    this.hudToastEl = null;
+    if (this.toastTimeout) {
+      clearTimeout(this.toastTimeout);
+      this.toastTimeout = null;
+    }
+  }
+
+  public showToast(text: string, accentHex = '#38BDF8'): void {
+    if (!this.hudToastEl) return;
+    this.hudToastEl.textContent = text;
+    this.hudToastEl.style.borderColor = `${accentHex}88`;
+    this.hudToastEl.style.color = accentHex;
+    this.hudToastEl.style.display = 'inline-block';
+    if (this.toastTimeout) clearTimeout(this.toastTimeout);
+    this.toastTimeout = setTimeout(() => {
+      if (this.hudToastEl) this.hudToastEl.style.display = 'none';
+    }, 1650);
   }
 
   public renderWorldMap(progress: MarbleProgressState, settings: MarbleSettings, worldUnlockedFn: (wId: number) => boolean): void {
@@ -326,6 +345,11 @@ export class MarbleUI {
           </div>
         </div>
 
+        <!-- Floating Checkpoint / Gem Toast -->
+        <div style="align-self:center;">
+          <div data-h="toast" style="display:none;padding:6px 16px;border-radius:999px;background:rgba(6,12,26,0.88);border:1px solid rgba(56,189,248,0.55);font-size:13px;font-weight:900;letter-spacing:0.04em;box-shadow:0 8px 24px rgba(0,0,0,0.4);"></div>
+        </div>
+
         <!-- Bottom Touch Controls & Desktop Controls Reminder -->
         ${
           isTouch
@@ -349,6 +373,7 @@ export class MarbleUI {
     this.hudDistEl = this.root.querySelector('[data-h="dist"]');
     this.hudGemsEl = this.root.querySelector('[data-h="gems"]');
     this.hudCpEl = this.root.querySelector('[data-h="cp"]');
+    this.hudToastEl = this.root.querySelector('[data-h="toast"]');
 
     this.root.querySelector('[data-h-cam]')?.addEventListener('click', () => this.cb.onResetCamera());
     this.root.querySelector('[data-h-cp]')?.addEventListener('click', () => this.cb.onRestartCheckpoint());

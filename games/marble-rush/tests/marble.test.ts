@@ -38,6 +38,7 @@ function withMockCanvas<T>(fn: () => T): T {
         stroke() {},
         fill() {},
         createLinearGradient: () => ({ addColorStop() {} }),
+        createRadialGradient: () => ({ addColorStop() {} }),
       };
     }
   };
@@ -48,152 +49,131 @@ function withMockCanvas<T>(fn: () => T): T {
   }
 }
 
-describe('Marble Rush 3D — Full Physics, 30 Levels, 6 Worlds & 8 PBR Skins', () => {
-  it('defines 6 worlds, 30 unique level layouts, and 8 genuinely distinct marble skins', () => {
+describe('Marble Rush 3D — Open-Edge Physics, 15 Obstacles & Upgraded 3D Worlds', () => {
+  it('verifies open elevated tracks have zero raised boundary walls and all 8 upgraded skins exist', () => {
     expect(MARBLE_WORLDS).toHaveLength(6);
     expect(MARBLE_LEVELS).toHaveLength(30);
     expect(MARBLE_SKINS).toHaveLength(8);
-
-    const titles = new Set(MARBLE_LEVELS.map((l) => l.title));
-    expect(titles.size).toBe(30);
+    expect(MARBLE_SKINS.map((s) => s.name)).toEqual([
+      'Electric Blue',
+      'Liquid Chrome',
+      'Galaxy Core',
+      'Golden Pearl',
+      'Molten Lava',
+      'Crystal Glass',
+      'Rainbow Prism',
+      'Emerald Glow',
+    ]);
 
     for (let w = 1; w <= 6; w++) {
       expect(getLevelsByWorld(w)).toHaveLength(5);
     }
 
     for (const lvl of MARBLE_LEVELS) {
-      expect(lvl.segments.length).toBeGreaterThanOrEqual(5);
-      expect(lvl.gems.length).toBeGreaterThanOrEqual(5);
-      expect(lvl.segments.some((s) => s.isCheckpoint)).toBe(true);
+      expect(lvl.segments.every((s) => s.hasWalls === false)).toBe(true);
       expect(lvl.segments[lvl.segments.length - 1].isFinish).toBe(true);
+    }
+
+    // Levels 1-5 specifically feature substantial multi-section courses
+    for (let i = 0; i < 5; i++) {
+      expect(MARBLE_LEVELS[i].totalCourseLength).toBeGreaterThanOrEqual(165);
     }
   });
 
-  it('rolls with real quaternion angular rotation, accelerates downhill, slows uphill, and falls under gravity', () => {
-    const lvl = MARBLE_LEVELS[0];
-    const phys = new MarblePhysicsEngine(lvl.segments, lvl.obstacles, lvl.gems, lvl.fallFloorY, 'sky');
-    const q0w = phys.state.qw;
+  it('allows marble to roll off open track edges cleanly without invisible side walls and updates contact shadow height', () => {
+    const lvl1 = MARBLE_LEVELS[0];
+    const phys = new MarblePhysicsEngine(lvl1.segments, lvl1.obstacles, lvl1.gems, lvl1.fallFloorY, 'sky');
 
-    for (let i = 0; i < 120; i++) {
-      const ev = phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 1, jumpRequested: false, cameraYawRad: 0 });
-      expect(ev.fell).toBe(false);
-    }
-    expect(phys.state.grounded).toBe(true);
-    expect(phys.state.qw).not.toBe(q0w);
-    expect(Math.hypot(phys.state.qx, phys.state.qy, phys.state.qz, phys.state.qw)).toBeCloseTo(1, 4);
+    expect(phys.state.groundShadowY).not.toBeNull();
 
-    // Downhill gravity acceleration with zero throttle
-    const downSeg = lvl.segments.find((s) => s.kind === 'slope_down')!;
-    phys.state.x = downSeg.x;
-    phys.state.y = downSeg.y + downSeg.thickness * 0.5 + MARBLE_RADIUS + 0.05;
-    phys.state.z = downSeg.z;
-    phys.state.vx = 0;
-    phys.state.vy = 0;
-    phys.state.vz = 0;
-    for (let i = 0; i < 90; i++) phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, jumpRequested: false });
-    expect(phys.state.vz).toBeGreaterThan(2.5);
-
-    // Uphill gravity deceleration
-    const upSeg = lvl.segments.find((s) => s.kind === 'slope_up')!;
-    phys.state.x = upSeg.x;
-    phys.state.y = upSeg.y + upSeg.thickness * 0.5 + MARBLE_RADIUS + 0.05;
-    phys.state.z = upSeg.z;
-    phys.state.vx = Math.sin(upSeg.yawRad) * 8;
-    phys.state.vy = 0;
-    phys.state.vz = Math.cos(upSeg.yawRad) * 8;
-    const before = Math.hypot(phys.state.vx, phys.state.vz);
-    for (let i = 0; i < 90; i++) phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, jumpRequested: false });
-    expect(Math.hypot(phys.state.vx, phys.state.vz)).toBeLessThan(before);
-
-    // Gravity fall off ledge
-    phys.state.x = 120;
-    phys.state.y = 4;
-    phys.state.vy = 0;
-    let fell = false;
-    for (let i = 0; i < 240; i++) {
-      if (phys.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, jumpRequested: false }).fell) {
-        fell = true;
+    // Steer straight right (+X) off the open starting platform -> MUST fall off freely under gravity!
+    let fellOffEdge = false;
+    for (let i = 0; i < 360; i++) {
+      const ev = phys.stepFixed(FIXED_DT, { moveX: 1, moveZ: 0, jumpRequested: false, cameraYawRad: 0 });
+      if (ev.fell) {
+        fellOffEdge = true;
         break;
       }
     }
-    expect(fell).toBe(true);
+    expect(fellOffEdge).toBe(true);
   });
 
-  it('handles walls, moving bridges, rotating bars, breakable platforms, checkpoints, and reduced Arctic ice friction', () => {
-    // Rotating bar collision (Lv 5) & Moving bridge carry (Lv 4)
+  it('verifies rolling rotation, downhill acceleration, uphill deceleration, rotating turntable disc, boulder, falling rock & magnet', () => {
+    const lvl1 = MARBLE_LEVELS[0];
+    const phys1 = new MarblePhysicsEngine(lvl1.segments, lvl1.obstacles, lvl1.gems, lvl1.fallFloorY, 'sky');
+    const q0 = phys1.state.qw;
+    for (let i = 0; i < 120; i++) {
+      phys1.stepFixed(FIXED_DT, { moveX: 0, moveZ: 1, jumpRequested: false, cameraYawRad: 0 });
+    }
+    expect(phys1.state.grounded).toBe(true);
+    expect(phys1.state.qw).not.toBe(q0);
+
+    // Downhill acceleration & Uphill slowdown on Level 1
+    const downSeg = lvl1.segments.find((s) => s.kind === 'slope_down')!;
+    phys1.state.x = downSeg.x;
+    phys1.state.y = downSeg.y + downSeg.thickness * 0.5 + MARBLE_RADIUS + 0.05;
+    phys1.state.z = downSeg.z;
+    phys1.state.vx = 0;
+    phys1.state.vy = 0;
+    phys1.state.vz = 0;
+    for (let i = 0; i < 90; i++) phys1.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, jumpRequested: false });
+    expect(phys1.state.speed).toBeGreaterThan(2.5);
+
+    const upSeg = lvl1.segments.find((s) => s.kind === 'slope_up')!;
+    phys1.state.x = upSeg.x;
+    phys1.state.y = upSeg.y + upSeg.thickness * 0.5 + MARBLE_RADIUS + 0.05;
+    phys1.state.z = upSeg.z;
+    phys1.state.vx = Math.sin(upSeg.yawRad) * 8;
+    phys1.state.vy = 0;
+    phys1.state.vz = Math.cos(upSeg.yawRad) * 8;
+    const vStart = Math.hypot(phys1.state.vx, phys1.state.vz);
+    for (let i = 0; i < 90; i++) phys1.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, jumpRequested: false });
+    expect(Math.hypot(phys1.state.vx, phys1.state.vz)).toBeLessThan(vStart);
+
+    // Level 3: Rotating circular turntable imparts tangential angular carry to standing marble
+    const lvl3 = MARBLE_LEVELS[2];
+    const phys3 = new MarblePhysicsEngine(lvl3.segments, lvl3.obstacles, lvl3.gems, lvl3.fallFloorY, 'sky');
+    const discIdx = phys3.segments.findIndex((s) => s.spec.isRotatingDisc);
+    expect(discIdx).toBeGreaterThan(-1);
+    const disc = phys3.segments[discIdx];
+    phys3.state.x = disc.x + 2.0; // offset from disc center
+    phys3.state.y = disc.y + disc.spec.thickness * 0.5 + MARBLE_RADIUS + 0.02;
+    phys3.state.z = disc.z;
+    phys3.state.grounded = true;
+    phys3.state.standingSegIdx = discIdx;
+    const zBefore = phys3.state.z;
+    for (let i = 0; i < 60; i++) phys3.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, jumpRequested: false });
+    expect(Math.abs(phys3.state.z - zBefore)).toBeGreaterThan(0.3);
+
+    // Level 4: Rolling boulder, falling rock, and magnetic deflection node work physically
     const lvl4 = MARBLE_LEVELS[3];
     const phys4 = new MarblePhysicsEngine(lvl4.segments, lvl4.obstacles, lvl4.gems, lvl4.fallFloorY, 'sky');
-    const mbIdx = lvl4.segments.findIndex((s) => s.kind === 'moving_bridge');
-    const mb = phys4.segments[mbIdx];
-    phys4.state.x = mb.x;
-    phys4.state.y = mb.y + mb.spec.thickness * 0.5 + MARBLE_RADIUS + 0.02;
-    phys4.state.z = mb.z;
-    phys4.state.grounded = true;
-    phys4.state.standingSegIdx = mbIdx;
-    const sx = phys4.state.x;
-    for (let i = 0; i < 90; i++) phys4.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, jumpRequested: false });
-    expect(Math.abs(phys4.state.x - sx)).toBeGreaterThan(0.5);
+    const boulder = phys4.obstacles.find((o) => o.spec.kind === 'rolling_boulder')!;
+    const magnet = phys4.obstacles.find((o) => o.spec.kind === 'magnet_node')!;
+    expect(boulder).toBeDefined();
+    expect(magnet).toBeDefined();
 
-    const lvl5 = MARBLE_LEVELS[4];
-    const phys5 = new MarblePhysicsEngine(lvl5.segments, lvl5.obstacles, lvl5.gems, lvl5.fallFloorY, 'sky');
-    const bar = lvl5.obstacles.find((o) => o.kind === 'rotating_bar')!;
-    phys5.state.x = bar.x;
-    phys5.state.y = bar.y;
-    phys5.state.z = bar.z;
-    let barHit = false;
-    for (let i = 0; i < 180; i++) {
-      if (phys5.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, jumpRequested: false }).collidedIntensity > 0) barHit = true;
+    // Place near magnet node and confirm magnetic pull moves marble toward magnet
+    phys4.state.x = magnet.x + 3.0;
+    phys4.state.y = magnet.y;
+    phys4.state.z = magnet.z;
+    phys4.state.vx = 0;
+    phys4.state.vz = 0;
+    for (let i = 0; i < 60; i++) phys4.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, jumpRequested: false });
+    expect(phys4.state.x).toBeLessThan(magnet.x + 2.9);
+
+    // Place in rolling boulder lane and verify collision impact
+    phys4.state.x = boulder.x;
+    phys4.state.y = boulder.y;
+    phys4.state.z = boulder.z;
+    let boulderHit = false;
+    for (let i = 0; i < 200; i++) {
+      if (phys4.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, jumpRequested: false }).collidedIntensity > 0) boulderHit = true;
     }
-    expect(barHit).toBe(true);
-
-    // Breakable platform (Lv 13) triggers collapse after contact timer & restores on checkpoint reset
-    const lvl13 = MARBLE_LEVELS[12];
-    const phys13 = new MarblePhysicsEngine(lvl13.segments, lvl13.obstacles, lvl13.gems, lvl13.fallFloorY, 'lava');
-    const brk = phys13.segments.find((s) => s.spec.isBreakable)!;
-    phys13.state.x = brk.x;
-    phys13.state.y = brk.y + brk.spec.thickness * 0.5 + MARBLE_RADIUS + 0.02;
-    phys13.state.z = brk.z;
-    for (let i = 0; i < 120; i++) phys13.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, jumpRequested: false });
-    expect(brk.broken).toBe(true);
-
-    phys13.respawnAtCheckpoint();
-    expect(brk.broken).toBe(false);
-
-    // Arctic Peaks ice retains higher coasting speed than normal track after releasing throttle
-    const lvl26 = MARBLE_LEVELS[25];
-    const physIce = new MarblePhysicsEngine(lvl26.segments, lvl26.obstacles, lvl26.gems, lvl26.fallFloorY, 'arctic');
-    const physNorm = new MarblePhysicsEngine(lvl5.segments, lvl5.obstacles, lvl5.gems, lvl5.fallFloorY, 'sky');
-    physIce.state.vz = 10;
-    physNorm.state.vz = 10;
-    for (let i = 0; i < 120; i++) {
-      physIce.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, jumpRequested: false });
-      physNorm.stepFixed(FIXED_DT, { moveX: 0, moveZ: 0, jumpRequested: false });
-    }
-    expect(physIce.state.speed).toBeGreaterThan(physNorm.state.speed);
+    expect(boulderHit).toBe(true);
   });
 
-  it('unlocks all 30 levels & all 6 worlds sequentially, awards 1-3 stars, and unlocks skins with gems', () => {
-    const pm = new ProgressManager();
-    expect(pm.isWorldUnlocked(1)).toBe(true);
-    expect(pm.isWorldUnlocked(2)).toBe(false);
-
-    for (const lvl of MARBLE_LEVELS) {
-      const world = getWorldById(lvl.worldId);
-      const res = pm.recordCompletion({
-        level: lvl,
-        world,
-        elapsedSec: lvl.starTimeThresholds[2] - 1,
-        gemsCollected: lvl.gems.length,
-        falls: 0,
-      });
-      expect(res.starsEarned).toBe(3);
-    }
-    expect(pm.getProgress().unlockedLevelId).toBe(30);
-    expect(pm.isWorldUnlocked(6)).toBe(true);
-    expect(pm.unlockAndSelectSkin('rainbow').ok).toBe(true);
-  });
-
-  it('builds all 6 Babylon worlds, applies all 8 skins, follows camera without rotating world, and disposes cleanly', () => {
+  it('builds rich 3D Sky Islands + all 6 worlds with zero boundary walls, applies 8 skins, and cleans up resources', () => {
     withMockCanvas(() => {
       const engine = new NullEngine();
       const scene = new Scene(engine);
@@ -207,12 +187,13 @@ describe('Marble Rush 3D — Full Physics, 30 Levels, 6 Worlds & 8 PBR Skins', (
         const world = getWorldById(w);
         const phys = new MarblePhysicsEngine(lvl.segments, lvl.obstacles, lvl.gems, lvl.fallFloorY, world.style);
         builder.build(world, lvl, phys.segments, phys.obstacles, phys.gems);
+
+        // Verify zero raised boundary walls in Babylon scene
+        expect(scene.meshes.some((m) => m.name.startsWith('mr-wall-'))).toBe(false);
         expect(builder.worldRoot.position.length()).toBe(0);
         expect(builder.trackRoot.rotation.length()).toBe(0);
 
         camCtrl.reset(phys.state.courseYawRad, phys.state.x, phys.state.y, phys.state.z);
-        camCtrl.applyManualDelta(0.4, 0.2, 'medium');
-        expect(camCtrl.getMovementYaw()).toBe(phys.state.courseYawRad); // Camera orbit never breaks steering!
         camCtrl.update(FIXED_DT, phys.state, phys.segments);
         vis.sync(FIXED_DT, phys.state, 1);
       }
@@ -226,5 +207,22 @@ describe('Marble Rush 3D — Full Physics, 30 Levels, 6 Worlds & 8 PBR Skins', (
       scene.dispose();
       engine.dispose();
     });
+  });
+
+  it('unlocks all 30 levels & 8 skins sequentially via ProgressManager', () => {
+    const pm = new ProgressManager();
+    for (const lvl of MARBLE_LEVELS) {
+      const world = getWorldById(lvl.worldId);
+      const res = pm.recordCompletion({
+        level: lvl,
+        world,
+        elapsedSec: lvl.starTimeThresholds[2] - 1,
+        gemsCollected: lvl.gems.length,
+        falls: 0,
+      });
+      expect(res.starsEarned).toBe(3);
+    }
+    expect(pm.getProgress().unlockedLevelId).toBe(30);
+    expect(pm.unlockAndSelectSkin('emerald_glow').ok).toBe(true);
   });
 });

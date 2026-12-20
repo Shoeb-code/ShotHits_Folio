@@ -271,9 +271,9 @@ export const CORE_GAME_REGISTRY: GameRegistryEntry[] = [
     id: 'game-marble-rush-3d',
     title: 'Marble Rush 3D',
     slug: 'marble-rush-3d',
-    shortDescription: 'Real-physics 3D marble roller across 6 worlds, 30 courses & 8 PBR skins.',
+    shortDescription: 'Real-physics 3D marble roller on open elevated courses across 6 worlds & 8 PBR skins.',
     description:
-      'Roll a glossy physically simulated marble across floating Sky Islands, Neon City skylines, Lava Caverns, Crystal Valley, Jungle Ruins & Arctic Peaks. Master real slope gravity, half-pipes, spirals, moving bridges & rotating obstacles.',
+      'Roll a glossy physically simulated marble across open elevated tracks in Sky Islands, Neon City, Lava Caverns, Crystal Valley, Jungle Ruins & Arctic Peaks. Master gravity slopes, half-pipes, spirals, rotating discs, hammers, boulders, and 30 unique courses.',
     instructions:
       'Roll and steer with WASD or Arrow Keys, jump with Space, orbit camera with mouse/trackpad drag, reset camera with C, and retry checkpoint with R.',
     thumbnail: '/thumbnails/marble-rush-3d.svg',

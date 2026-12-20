@@ -17,8 +17,8 @@ export function createDefaultProgress(): MarbleProgressState {
     unlockedLevelId: 1,
     xp: 0,
     gems: 0,
-    unlockedSkins: ['ocean_blue'],
-    selectedSkin: 'ocean_blue',
+    unlockedSkins: ['electric_blue'],
+    selectedSkin: 'electric_blue',
     levels: {},
   };
 }
@@ -58,13 +58,17 @@ export class ProgressManager {
       const raw = store.getItem(STORAGE_PROGRESS);
       if (!raw) return fallback;
       const parsed = JSON.parse(raw) as Partial<MarbleProgressState>;
+      const validSkin = MARBLE_SKINS.some((s) => s.id === parsed.selectedSkin)
+        ? parsed.selectedSkin!
+        : 'electric_blue';
       return {
         ...fallback,
         ...parsed,
+        selectedSkin: validSkin,
         unlockedSkins:
           Array.isArray(parsed.unlockedSkins) && parsed.unlockedSkins.length > 0
-            ? parsed.unlockedSkins
-            : ['ocean_blue'],
+            ? parsed.unlockedSkins.filter((id) => MARBLE_SKINS.some((s) => s.id === id))
+            : ['electric_blue'],
         levels: parsed.levels && typeof parsed.levels === 'object' ? parsed.levels : {},
       };
     } catch {

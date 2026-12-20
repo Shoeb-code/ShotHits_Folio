@@ -411,15 +411,18 @@ export class MarbleRush3DGame implements GameInstance {
       if (ev.collectedGems > 0) {
         this.gemsCollected += 1;
         this.audio.playGem(ev.collectedGems > 1);
+        const wAccent = getWorldById(this.activeLevel.worldId).accentHex;
+        this.ui?.showToast(ev.collectedGems > 1 ? `+${ev.collectedGems} STAR GEM!` : '+1 GEM', '#FDE047');
         this.marbleVis?.spawnBurst(
           new Vector3(this.physics.state.x, this.physics.state.y, this.physics.state.z),
-          Color3.FromHexString(getWorldById(this.activeLevel.worldId).accentHex),
+          Color3.FromHexString(wAccent),
           14,
           7
         );
       }
       if (ev.activatedCheckpoint !== null) {
         this.audio.playCheckpoint();
+        this.ui?.showToast('CHECKPOINT ACTIVATED!', '#34D399');
       }
       if (ev.fell) {
         this.falls += 1;

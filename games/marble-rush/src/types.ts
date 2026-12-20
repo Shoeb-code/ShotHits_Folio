@@ -1,12 +1,12 @@
 export type MarbleSkinId =
-  | 'ocean_blue'
-  | 'neon_plasma'
-  | 'golden_chrome'
+  | 'electric_blue'
+  | 'liquid_chrome'
+  | 'galaxy_core'
+  | 'golden_pearl'
+  | 'molten_lava'
   | 'crystal_glass'
-  | 'lava_core'
-  | 'emerald'
-  | 'galaxy'
-  | 'rainbow';
+  | 'rainbow_prism'
+  | 'emerald_glow';
 
 export interface MarbleSkinSpec {
   id: MarbleSkinId;
@@ -49,6 +49,7 @@ export type SegmentKind =
   | 'wide'
   | 'half_pipe'
   | 'moving_bridge'
+  | 'rotating_disc'
   | 'breakable'
   | 'ice'
   | 'jump_ramp'
@@ -75,6 +76,8 @@ export interface TrackSegmentSpec {
   isBreakable?: boolean;
   isIce?: boolean;
   isHalfPipe?: boolean;
+  isRotatingDisc?: boolean;
+  discSpinSpeed?: number;
   moveAxis?: 'x' | 'y' | 'z';
   moveAmp?: number;
   moveFreq?: number;
@@ -86,7 +89,10 @@ export type MarbleObstacleKind =
   | 'spinning_hammer'
   | 'pendulum'
   | 'bouncer'
-  | 'sliding_block';
+  | 'sliding_block'
+  | 'rolling_boulder'
+  | 'falling_rock'
+  | 'magnet_node';
 
 export interface MarbleObstacleSpec {
   id: string;
