@@ -1,7 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { GameRegistryEntry } from '@playgrid/shared-types';
 import { isAllowedGameUrl } from '@playgrid/validation';
-import { GameLoader, PerformanceMonitor, buildGraphicsSettings, type GameContext, type GameInstance } from '../src/index';
+import {
+  GameLoader,
+  PerformanceMonitor,
+  buildGraphicsSettings,
+  escapeUiHtml,
+  renderConfirmModalHtml,
+  renderFailShieldSvg,
+  renderInstructionsModalHtml,
+  renderStarSvg,
+  renderTrophySvg,
+  type GameContext,
+  type GameInstance,
+} from '../src/index';
 
 function makeMockEntry(overrides: Partial<GameRegistryEntry> = {}): GameRegistryEntry {
   return {
@@ -110,5 +122,38 @@ describe('GameLoader & Runtime SDK', () => {
     const snap = monitor.snapshot();
     expect(snap.backend).toBe('webgl2');
     expect(snap.fps).toBeGreaterThan(0);
+  });
+
+  it('renders accessible confirm and game-specific instruction modals with escaped HTML', () => {
+    expect(escapeUiHtml('<script>alert("x")</script>')).toBe('&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;');
+    const confirmHtml = renderConfirmModalHtml({
+      title: 'Restart Game?',
+      message: 'Your current progress in this round will be lost.',
+      confirmLabel: 'Restart',
+    });
+    expect(confirmHtml).toContain('role="dialog"');
+    expect(confirmHtml).toContain('aria-modal="true"');
+    expect(confirmHtml).toContain('Restart Game?');
+    expect(confirmHtml).toContain('data-confirm-cancel="1"');
+    expect(confirmHtml).toContain('data-confirm-ok="1"');
+
+    const instHtml = renderInstructionsModalHtml(
+      {
+        gameTitle: 'Marble Rush 3D',
+        subtitle: 'Physics Course',
+        objective: 'Reach finish under par.',
+        howToPlay: ['Steer with WASD'],
+        scoringRules: ['Earn up to 3 stars'],
+        specialMechanics: ['Boost pads'],
+        controls: [{ action: 'Jump', keys: ['Space'] }],
+      },
+      { accentHex: '#38BDF8', radiusPx: 24 }
+    );
+    expect(instHtml).toContain('Marble Rush 3D');
+    expect(instHtml).toContain('Reach finish under par.');
+    expect(instHtml).toContain('data-inst-close="1"');
+    expect(renderStarSvg(true)).toContain('<svg');
+    expect(renderTrophySvg('#22D3EE')).toContain('<svg');
+    expect(renderFailShieldSvg()).toContain('<svg');
   });
 });

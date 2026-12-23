@@ -1,3 +1,13 @@
+import {
+  animateNumberCountUp,
+  injectGameUiKitStyles,
+  renderConfirmModalHtml,
+  renderFailShieldSvg,
+  renderInstructionsModalHtml,
+  renderStarSvg,
+  renderTrophySvg,
+  type GameInstructionSpec,
+} from '@playgrid/game-sdk';
 import { ALL_MATH_TOPICS } from '../math/MathGenerator.js';
 import { MATH_LEVELS, MATH_WORLDS, ROBOT_SKINS, getLevelsByWorld } from '../config/levels.js';
 import { NEXT_CHALLENGE_INTERVAL_SEC } from '../engine/MathRunnerSimulation.js';
@@ -23,9 +33,38 @@ export interface MathBotUICallbacks {
   onOpenHub: () => void;
   onSelectSkin: (skinId: RobotSkinId) => { ok: boolean; reason?: string };
   onUpdateSettings: (patch: Partial<MathSettings>) => void;
+  onResetSettings: () => MathSettings;
   onToggleSfxMute: () => void;
   onToggleMusic: () => void;
 }
+
+const MATHBOT_INSTRUCTIONS: GameInstructionSpec = {
+  gameTitle: 'MathBot Rush 3D',
+  subtitle: 'Futuristic Mental Math Runner',
+  objective: 'Run continuously across futuristic skyways, solve each mental math equation before the countdown ends, and pass through the matching 3D energy portal.',
+  controls: [
+    { action: 'Select Portal 1 / 2 / 3', keys: ['1', '2', '3', 'Click'] },
+    { action: 'Switch Lane', keys: ['A', 'D', '←', '→'] },
+    { action: 'Confirm Current Lane', keys: ['Enter'] },
+    { action: 'Jump Barrier', keys: ['Space', 'W'] },
+    { action: 'Pause', keys: ['P', 'Esc'] },
+  ],
+  howToPlay: [
+    'Keep your eyes on the static top-center equation card while running.',
+    'Choose the matching answer portal using keys 1/2/3, clicking a 3D portal, or steering into its lane.',
+    'Jump over orange energy barriers with Space and grab coins & crystals.',
+  ],
+  scoringRules: [
+    'Correct portals award 140+ PTS multiplied by your streak multiplier (up to x5).',
+    'Bonus crystal gates award 200 PTS; Boss Sanctum seals award 220 PTS & 35 XP.',
+    'Stars (1–3) depend on target score and accuracy percentage.',
+  ],
+  specialMechanics: [
+    'Progressive speed acceleration builds as your combo streak climbs.',
+    'Answer windows scale by tier: Beginner 8–10s, Intermediate 6–8s, Advanced 4–6s, Expert 3–5s.',
+    'Includes Adventure (30 levels), Quick Math 60s, Time Attack (+3s/correct), and Practice.',
+  ],
+};
 
 const HUD_STYLES = `
   @keyframes mbQuestionIn {
@@ -55,6 +94,9 @@ export class MathBotUI {
   private selectedPracticeTopic: MathTopic | 'all' = 'all';
   private showSkinsModal = false;
   private showSettingsModal = false;
+  private showInstructionsModal = false;
+  private confirmAction: 'restart' | 'exit' | null = null;
+  private cancelScoreAnim: (() => void) | null = null;
   private skinStatusMsg = '';
 
   // Cached DOM references for lightweight 60fps HUD updates
@@ -89,6 +131,7 @@ export class MathBotUI {
   private lastRewardId = -1;
 
   constructor(private container: HTMLElement, private cb: MathBotUICallbacks) {
+    injectGameUiKitStyles();
     this.styleEl = document.createElement('style');
     this.styleEl.textContent = HUD_STYLES;
     container.appendChild(this.styleEl);
@@ -106,6 +149,8 @@ export class MathBotUI {
   }
 
   private clearHudRefs(): void {
+    this.cancelScoreAnim?.();
+    this.cancelScoreAnim = null;
     this.ringCircleEl = null;
     this.ringTextEl = null;
     this.qProgressEl = null;
@@ -361,45 +406,72 @@ export class MathBotUI {
       { v: 12, label: '12 Seconds (Extended)' },
     ];
     this.root.innerHTML = `
-      <div style="position:absolute;inset:0;background:rgba(5,9,20,0.9);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:20px;">
-        <div style="width:min(460px,100%);background:#0B1326;border:1px solid rgba(56,189,248,0.35);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:14px;">
+      <div class="pg-backdrop" role="dialog" aria-modal="true" aria-label="MathBot Rush Settings">
+        <div class="pg-modal" style="max-width:460px;--pg-accent:#22D3EE;--pg-accent-dark:#0284C7;border-color:rgba(34,211,238,0.45);display:flex;flex-direction:column;gap:14px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <div style="font-size:18px;font-weight:900;">Calculation Timer &amp; Audio</div>
-            <button data-close="1" style="padding:6px 12px;border-radius:9px;border:1px solid rgba(148,163,184,0.3);background:#1E293B;color:#FFF;font-size:12px;font-weight:800;cursor:pointer;">Done</button>
+            <div>
+              <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;color:#22D3EE;text-transform:uppercase;">MathBot Rush 3D</div>
+              <div style="font-size:19px;font-weight:900;">Timer, Audio &amp; Graphics</div>
+            </div>
+            <button data-close="1" class="pg-btn pg-btn-secondary" style="padding:6px 12px;font-size:12px;">Done</button>
           </div>
-          <label style="display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:700;">
+          <label style="display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:700;color:#CBD5E1;">
             <span>Answer Window Per Question</span>
-            <select data-timer-opt="1" style="padding:8px 10px;border-radius:10px;border:1px solid rgba(56,189,248,0.35);background:#0F172A;color:#F8FAFC;font-size:13px;font-weight:700;">
+            <select data-timer-opt="1" style="padding:9px 10px;border-radius:10px;border:1px solid rgba(56,189,248,0.35);background:#0F172A;color:#F8FAFC;font-size:13px;font-weight:700;">
               ${timerOpts.map((o) => `<option value="${o.v}" ${settings.answerTimerOverrideSec === o.v ? 'selected' : ''}>${o.label}</option>`).join('')}
             </select>
           </label>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <span style="font-size:12px;font-weight:700;color:#CBD5E1;">Graphics Quality</span>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+              ${(['low', 'medium', 'high'] as const)
+                .map(
+                  (q) =>
+                    `<button type="button" data-gfx="${q}" class="pg-btn ${
+                      settings.graphicsQuality === q ? 'pg-btn-primary' : 'pg-btn-secondary'
+                    }" style="padding:7px;font-size:11px;text-transform:uppercase;">${q}</button>`
+                )
+                .join('')}
+            </div>
+          </div>
           <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;">
             <span>Sound Effects (SFX)</span>
-            <input type="checkbox" data-set="sfxEnabled" ${settings.sfxEnabled ? 'checked' : ''} />
+            <input type="checkbox" data-set="sfxEnabled" ${settings.sfxEnabled ? 'checked' : ''} style="width:16px;height:16px;accent-color:#22D3EE;" />
           </label>
-          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;">
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:#CBD5E1;">
             <span>SFX Volume (<span data-vol-label="sfxVolume">${Math.round(settings.sfxVolume * 100)}</span>%)</span>
-            <input type="range" min="0" max="1" step="0.05" value="${settings.sfxVolume}" data-range="sfxVolume" />
+            <input type="range" min="0" max="1" step="0.05" value="${settings.sfxVolume}" data-range="sfxVolume" style="accent-color:#22D3EE;" />
           </label>
           <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;">
             <span>Background Synth Music</span>
-            <input type="checkbox" data-set="musicEnabled" ${settings.musicEnabled ? 'checked' : ''} />
+            <input type="checkbox" data-set="musicEnabled" ${settings.musicEnabled ? 'checked' : ''} style="width:16px;height:16px;accent-color:#22D3EE;" />
           </label>
-          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;">
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:#CBD5E1;">
             <span>Music Volume (<span data-vol-label="musicVolume">${Math.round(settings.musicVolume * 100)}</span>%)</span>
-            <input type="range" min="0" max="1" step="0.05" value="${settings.musicVolume}" data-range="musicVolume" />
+            <input type="range" min="0" max="1" step="0.05" value="${settings.musicVolume}" data-range="musicVolume" style="accent-color:#22D3EE;" />
           </label>
           <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;">
             <span>Show Solution Explanations</span>
-            <input type="checkbox" data-set="showHintsInPractice" ${settings.showHintsInPractice ? 'checked' : ''} />
+            <input type="checkbox" data-set="showHintsInPractice" ${settings.showHintsInPractice ? 'checked' : ''} style="width:16px;height:16px;accent-color:#22D3EE;" />
           </label>
+          <div style="display:flex;justify-content:space-between;gap:10px;padding-top:4px;">
+            <button type="button" data-reset-set="1" class="pg-btn pg-btn-ghost" style="font-size:12px;">Reset Settings</button>
+            <button type="button" data-close="1" class="pg-btn pg-btn-primary" style="padding:9px 20px;">Save &amp; Close</button>
+          </div>
         </div>
       </div>
     `;
-    this.root.querySelector('[data-close]')?.addEventListener('click', onClose);
+    this.root.querySelectorAll('[data-close]').forEach((el) => el.addEventListener('click', onClose));
     this.root.querySelector('[data-timer-opt]')?.addEventListener('change', (e) => {
       const val = Number((e.target as HTMLSelectElement).value) as MathSettings['answerTimerOverrideSec'];
       this.cb.onUpdateSettings({ answerTimerOverrideSec: val });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-gfx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const q = btn.dataset.gfx as MathSettings['graphicsQuality'];
+        this.cb.onUpdateSettings({ graphicsQuality: q });
+        this.renderSettingsOverlay(progress, { ...settings, graphicsQuality: q }, onClose);
+      });
     });
     this.root.querySelectorAll('[data-set]').forEach((el) => {
       el.addEventListener('change', () => {
@@ -415,6 +487,10 @@ export class MathBotUI {
         const lbl = this.root.querySelector(`[data-vol-label="${key}"]`);
         if (lbl) lbl.textContent = String(Math.round(val * 100));
       });
+    });
+    this.root.querySelector('[data-reset-set]')?.addEventListener('click', () => {
+      const reset = this.cb.onResetSettings();
+      this.renderSettingsOverlay(progress, reset, onClose);
     });
   }
 
@@ -771,82 +847,174 @@ export class MathBotUI {
       });
       return;
     }
+    if (this.showInstructionsModal) {
+      this.root.innerHTML = renderInstructionsModalHtml(MATHBOT_INSTRUCTIONS, {
+        accentHex: '#22D3EE',
+        secondaryHex: '#3B82F6',
+        radiusPx: 20,
+      });
+      this.root.querySelector('[data-inst-close]')?.addEventListener('click', () => {
+        this.showInstructionsModal = false;
+        this.renderPause(progress, settings);
+      });
+      return;
+    }
+    if (this.confirmAction) {
+      const isRestart = this.confirmAction === 'restart';
+      this.root.innerHTML = renderConfirmModalHtml({
+        title: isRestart ? 'Restart Game?' : 'Exit to World Map?',
+        message: 'Your current progress in this round will be lost.',
+        confirmLabel: isRestart ? 'Restart' : 'Exit Game',
+        danger: !isRestart,
+        accentHex: '#22D3EE',
+      });
+      this.root.querySelector('[data-confirm-cancel]')?.addEventListener('click', () => {
+        this.confirmAction = null;
+        this.renderPause(progress, settings);
+      });
+      this.root.querySelector('[data-confirm-ok]')?.addEventListener('click', () => {
+        const act = this.confirmAction;
+        this.confirmAction = null;
+        if (act === 'restart') this.cb.onRestart();
+        else this.cb.onOpenHub();
+      });
+      return;
+    }
 
     this.root.innerHTML = `
-      <div style="position:absolute;inset:0;background:rgba(4,9,20,0.84);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:20px;">
-        <div style="width:min(360px,100%);background:#0B1326;border:1px solid rgba(34,211,238,0.4);border-radius:20px;padding:22px;display:flex;flex-direction:column;gap:10px;text-align:center;">
-          <div style="font-size:22px;font-weight:900;">Run Paused</div>
-          <div style="font-size:12px;color:#94A3B8;">Question timer &amp; speed simulation paused.</div>
-          <button data-act="resume" style="padding:11px;border-radius:11px;border:none;background:#22D3EE;color:#04101D;font-size:14px;font-weight:900;cursor:pointer;">Resume</button>
-          <button data-act="restart" style="padding:10px;border-radius:11px;border:1px solid rgba(148,163,184,0.3);background:#1E293B;color:#FFF;font-size:13px;font-weight:800;cursor:pointer;">Restart Level</button>
-          <button data-act="settings" style="padding:10px;border-radius:11px;border:1px solid rgba(148,163,184,0.3);background:#0F172A;color:#E2E8F0;font-size:13px;font-weight:800;cursor:pointer;">Timer &amp; Audio Settings</button>
-          <button data-act="hub" style="padding:10px;border-radius:11px;border:1px solid rgba(244,63,94,0.35);background:transparent;color:#FDA4AF;font-size:13px;font-weight:800;cursor:pointer;">World Map &amp; Modes</button>
+      <div class="pg-backdrop" role="dialog" aria-modal="true" aria-label="Game Paused">
+        <div class="pg-modal" style="max-width:380px;text-align:center;--pg-accent:#22D3EE;--pg-accent-dark:#0284C7;border-color:rgba(34,211,238,0.45);display:flex;flex-direction:column;gap:10px;">
+          <div style="font-size:10px;font-weight:800;letter-spacing:0.16em;color:#22D3EE;text-transform:uppercase;">MathBot Rush 3D</div>
+          <h2 style="margin:0;font-size:24px;font-weight:900;color:#FFFFFF;">Game Paused</h2>
+          <p style="margin:0 0 6px;font-size:12px;color:#94A3B8;">Calculation countdown &amp; runner physics are paused.</p>
+          <button type="button" data-act="resume" class="pg-btn pg-btn-primary">Resume Game</button>
+          <button type="button" data-act="restart" class="pg-btn pg-btn-secondary">Restart Game</button>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <button type="button" data-act="settings" class="pg-btn pg-btn-secondary" style="font-size:12px;">Sound Settings</button>
+            <button type="button" data-act="help" class="pg-btn pg-btn-secondary" style="font-size:12px;">Instructions</button>
+          </div>
+          <button type="button" data-act="hub" class="pg-btn pg-btn-danger" style="background:rgba(244,63,94,0.14);border-color:rgba(251,113,133,0.4);color:#FDA4AF;">Exit to World Map</button>
         </div>
       </div>
     `;
     this.root.querySelector('[data-act="resume"]')?.addEventListener('click', () => this.cb.onResume());
-    this.root.querySelector('[data-act="restart"]')?.addEventListener('click', () => this.cb.onRestart());
+    this.root.querySelector('[data-act="restart"]')?.addEventListener('click', () => {
+      this.confirmAction = 'restart';
+      this.renderPause(progress, settings);
+    });
     this.root.querySelector('[data-act="settings"]')?.addEventListener('click', () => {
       this.showSettingsModal = true;
       this.renderPause(progress, settings);
     });
-    this.root.querySelector('[data-act="hub"]')?.addEventListener('click', () => this.cb.onOpenHub());
+    this.root.querySelector('[data-act="help"]')?.addEventListener('click', () => {
+      this.showInstructionsModal = true;
+      this.renderPause(progress, settings);
+    });
+    this.root.querySelector('[data-act="hub"]')?.addEventListener('click', () => {
+      this.confirmAction = 'exit';
+      this.renderPause(progress, settings);
+    });
   }
 
   public renderResults(summary: RunSummary): void {
     this.clearHudRefs();
     this.root.style.pointerEvents = 'auto';
-    const starsStr = `${'★'.repeat(summary.starsEarned)}${'☆'.repeat(3 - summary.starsEarned)}`;
     const hasNext = summary.mode === 'adventure' && summary.won && summary.level.id < MATH_LEVELS.length;
+    const accent = summary.won ? summary.world.accentHex : '#FB7185';
+    const starsHtml = [1, 2, 3]
+      .map(
+        (n, idx) =>
+          `<span class="pg-star-reveal" style="animation-delay:${idx * 120}ms;">${renderStarSvg(
+            summary.starsEarned >= n,
+            34
+          )}</span>`
+      )
+      .join('');
 
     this.root.innerHTML = `
-      <div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 25%, rgba(34,211,238,0.22), rgba(4,8,18,0.92) 70%);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:18px;">
-        <div style="width:min(500px,100%);background:#0B1326;border:1px solid rgba(34,211,238,0.45);border-radius:22px;padding:22px;display:flex;flex-direction:column;gap:14px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,0.55);">
+      <div class="pg-backdrop" role="dialog" aria-modal="true" aria-label="Level Results">
+        <div class="pg-modal ${summary.won ? '' : 'pg-fail-enter'}" style="max-width:500px;text-align:center;--pg-accent:${accent};--pg-accent-dark:#0284C7;border-color:${accent}66;display:flex;flex-direction:column;gap:14px;">
+          <!-- Top Section: Trophy/Badge · Status · Level Name · Achievement -->
           <div>
-            <div style="font-size:11px;font-weight:800;letter-spacing:0.16em;color:${summary.won ? '#34D399' : '#FB923C'};text-transform:uppercase;">
-              ${summary.won ? 'LEVEL COMPLETE' : 'RUN COMPLETE'}
+            <div class="${summary.won ? 'pg-trophy-float' : ''}" style="margin-bottom:4px;">
+              ${summary.won ? renderTrophySvg(accent, 58) : renderFailShieldSvg(54)}
             </div>
-            <div style="font-size:26px;font-weight:900;margin-top:2px;">${summary.level.title}</div>
-            <div style="font-size:32px;color:#FBBF24;letter-spacing:4px;margin-top:4px;">${starsStr}</div>
-            ${summary.nextLevelUnlocked ? `<div style="display:inline-block;margin-top:4px;padding:3px 10px;border-radius:999px;background:rgba(16,185,129,0.2);border:1px solid rgba(52,211,153,0.45);color:#6EE7B7;font-size:11px;font-weight:800;">Level ${summary.nextLevelUnlocked} Unlocked!</div>` : ''}
-            ${summary.reason ? `<div style="font-size:12px;color:#94A3B8;margin-top:4px;">${summary.reason}</div>` : ''}
+            <div style="font-size:11px;font-weight:800;letter-spacing:0.16em;color:${summary.won ? '#34D399' : '#FDA4AF'};text-transform:uppercase;">
+              ${summary.won ? `WORLD ${summary.world.id} &bull; SANCTUARY CLEARED` : 'RUN COMPLETE'}
+            </div>
+            <h2 style="font-size:25px;font-weight:900;margin:3px 0 2px;color:#FFFFFF;">${summary.level.title}</h2>
+            <p style="margin:0;font-size:12px;color:#94A3B8;">
+              ${
+                summary.reason ??
+                (summary.won
+                  ? 'High-speed mental math run completed!'
+                  : 'Keep practicing to hit the target score!')
+              }
+            </p>
+            ${
+              summary.nextLevelUnlocked
+                ? `<div style="display:inline-block;margin-top:6px;padding:4px 12px;border-radius:999px;background:rgba(16,185,129,0.2);border:1px solid rgba(52,211,153,0.45);color:#6EE7B7;font-size:11px;font-weight:800;">Level ${summary.nextLevelUnlocked} Unlocked!</div>`
+                : ''
+            }
           </div>
 
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;">
-            <div style="padding:10px;border-radius:12px;background:#0F172A;border:1px solid rgba(148,163,184,0.18);">
-              <div style="font-size:10px;color:#94A3B8;font-weight:800;">FINAL SCORE</div>
-              <div style="font-size:18px;font-weight:900;color:#38BDF8;">${summary.score.toLocaleString()}</div>
+          <!-- Middle Section: Animated 3-Star Rating & Metrics -->
+          ${
+            summary.won
+              ? `<div style="display:flex;justify-content:center;gap:10px;">${starsHtml}</div>`
+              : ''
+          }
+
+          <div class="pg-stat-grid">
+            <div class="pg-stat-box">
+              <div class="pg-stat-label">Final Score</div>
+              <div data-res-score="1" class="pg-stat-val" style="color:${accent};">0</div>
             </div>
-            <div style="padding:10px;border-radius:12px;background:#0F172A;border:1px solid rgba(148,163,184,0.18);">
-              <div style="font-size:10px;color:#94A3B8;font-weight:800;">ACCURACY</div>
-              <div style="font-size:18px;font-weight:900;color:#34D399;">${summary.accuracyPct}%</div>
+            <div class="pg-stat-box">
+              <div class="pg-stat-label">Accuracy</div>
+              <div class="pg-stat-val" style="color:#34D399;">${summary.accuracyPct}%</div>
             </div>
-            <div style="padding:10px;border-radius:12px;background:#0F172A;border:1px solid rgba(148,163,184,0.18);">
-              <div style="font-size:10px;color:#94A3B8;font-weight:800;">HIGHEST COMBO</div>
-              <div style="font-size:18px;font-weight:900;color:#C084FC;">${summary.bestCombo}x</div>
+            <div class="pg-stat-box">
+              <div class="pg-stat-label">Best Combo</div>
+              <div class="pg-stat-val" style="color:#C084FC;">${summary.bestCombo}x</div>
             </div>
-            <div style="padding:10px;border-radius:12px;background:#0F172A;border:1px solid rgba(148,163,184,0.18);">
-              <div style="font-size:10px;color:#94A3B8;font-weight:800;">CORRECT / MISS</div>
-              <div style="font-size:14px;font-weight:900;"><span style="color:#34D399;">${summary.correctCount}✓</span> / <span style="color:#FB923C;">${summary.wrongCount}✕</span> / <span style="color:#94A3B8;">${summary.unansweredCount}⏱</span></div>
+            <div class="pg-stat-box">
+              <div class="pg-stat-label">Correct / Wrong</div>
+              <div class="pg-stat-val" style="font-size:15px;">
+                <span style="color:#34D399;">${summary.correctCount}✓</span>
+                <span style="color:#64748B;margin:0 3px;">/</span>
+                <span style="color:#FB923C;">${summary.wrongCount + summary.unansweredCount}✕</span>
+              </div>
             </div>
-            <div style="padding:10px;border-radius:12px;background:#0F172A;border:1px solid rgba(148,163,184,0.18);">
-              <div style="font-size:10px;color:#94A3B8;font-weight:800;">TOTAL COINS</div>
-              <div style="font-size:16px;font-weight:900;color:#FDE047;">+${summary.coinsCollected + summary.bonusCoins}</div>
+            <div class="pg-stat-box">
+              <div class="pg-stat-label">Time Taken</div>
+              <div class="pg-stat-val" style="color:#E2E8F0;">${summary.elapsedSec}s</div>
             </div>
-            <div style="padding:10px;border-radius:12px;background:#0F172A;border:1px solid rgba(148,163,184,0.18);">
-              <div style="font-size:10px;color:#94A3B8;font-weight:800;">XP EARNED</div>
-              <div style="font-size:16px;font-weight:900;color:#7DD3FC;">+${summary.xpEarned} XP</div>
+            <div class="pg-stat-box">
+              <div class="pg-stat-label">Rewards</div>
+              <div class="pg-stat-val" style="font-size:13px;color:#FDE047;">+${summary.coinsCollected + summary.bonusCoins}C &bull; +${summary.xpEarned}XP</div>
             </div>
           </div>
 
-          <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;">
-            ${hasNext ? `<button data-res="next" style="flex:1;min-width:140px;padding:11px;border-radius:11px;border:none;background:#10B981;color:#022C22;font-size:13px;font-weight:900;cursor:pointer;">Continue to Lv.${summary.level.id + 1}</button>` : ''}
-            <button data-res="replay" style="flex:1;min-width:120px;padding:11px;border-radius:11px;border:none;background:#22D3EE;color:#04101D;font-size:13px;font-weight:900;cursor:pointer;">Play Again</button>
-            <button data-res="hub" style="flex:1;min-width:120px;padding:11px;border-radius:11px;border:1px solid rgba(148,163,184,0.3);background:#1E293B;color:#FFF;font-size:13px;font-weight:800;cursor:pointer;">World Map</button>
+          <!-- Bottom Section: Primary & Secondary Actions -->
+          <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding-top:2px;">
+            ${
+              hasNext
+                ? `<button type="button" data-res="next" class="pg-btn pg-btn-primary" style="flex:1;min-width:150px;--pg-accent:#10B981;--pg-accent-dark:#059669;">Next Level &rarr;</button>`
+                : ''
+            }
+            <button type="button" data-res="replay" class="pg-btn ${hasNext ? 'pg-btn-secondary' : 'pg-btn-primary'}" style="flex:1;min-width:120px;">Play Again</button>
+            <button type="button" data-res="hub" class="pg-btn pg-btn-ghost" style="flex:1;min-width:120px;">World Map</button>
           </div>
         </div>
       </div>
     `;
+
+    this.cancelScoreAnim = animateNumberCountUp(
+      this.root.querySelector('[data-res-score]'),
+      summary.score,
+      540
+    );
 
     this.root.querySelector('[data-res="next"]')?.addEventListener('click', () => {
       this.cb.onStartLevel(summary.level.id + 1, 'adventure');

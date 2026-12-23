@@ -193,6 +193,7 @@ export class Racing3DGame implements GameInstance {
       onSetAudio: (m, master, eng, sfx) => {
         this.audio.configure(m, master, eng, sfx);
       },
+      onGetAudioState: () => this.audio.getVolumes(),
       onTouchInput: (patch) => this.setTouchInput(patch),
     });
 
@@ -948,6 +949,7 @@ export class Racing3DGame implements GameInstance {
       this.paused = true;
       this.audio.silenceContinuous();
       this.screenState = 'paused';
+      this.context?.onHudUpdate?.({ isPaused: true });
       this.ui?.renderPauseOverlay(this.currentLevel);
     }
   }
@@ -956,6 +958,7 @@ export class Racing3DGame implements GameInstance {
     if (this.screenState === 'paused') {
       this.paused = false;
       this.screenState = 'racing';
+      this.context?.onHudUpdate?.({ isPaused: false });
       this.ui?.mountRaceHud({
         levelName: this.currentLevel.name,
         mode: this.currentMode,

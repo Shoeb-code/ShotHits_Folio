@@ -1,4 +1,13 @@
-import type { TouchInputState } from '@playgrid/game-sdk';
+import {
+  injectGameUiKitStyles,
+  renderConfirmModalHtml,
+  renderFailShieldSvg,
+  renderInstructionsModalHtml,
+  renderStarSvg,
+  renderTrophySvg,
+  type GameInstructionSpec,
+  type TouchInputState,
+} from '@playgrid/game-sdk';
 import {
   CAR_MODELS,
   CAR_SKINS,
@@ -63,9 +72,37 @@ export interface RacingUICallbacks {
   onCancelAutoAdvance?(): void;
   onQuitToMenu(): void;
   onSetAudio(muted: boolean, master: number, engine: number, sfx: number): void;
+  onGetAudioState?(): { muted: boolean; masterVolume: number; engineVolume: number; sfxVolume: number };
   onTouchInput(patch: Partial<TouchInputState>): void;
   onUserInteraction(): void;
 }
+
+const RACING_INSTRUCTIONS: GameInstructionSpec = {
+  gameTitle: 'Apex Circuit 3D',
+  subtitle: 'Championship 3D Circuit Racer',
+  objective: 'Race rival drivers across 5 championship circuits, hit every checkpoint gate cleanly, and finish on the podium.',
+  controls: [
+    { action: 'Accelerate / Brake', keys: ['W / ↑', 'S / ↓'] },
+    { action: 'Steer', keys: ['A / D', '← / →'] },
+    { action: 'Handbrake Drift', keys: ['Space'] },
+    { action: 'Cycle Camera', keys: ['C'] },
+    { action: 'Recover to Track', keys: ['R'] },
+    { action: 'Pause Race', keys: ['Esc'] },
+  ],
+  howToPlay: [
+    'Stay on asphalt for maximum grip; grass and gravel slow you down.',
+    'Hold Space entering corners to initiate controlled drifts and build drift points.',
+    'Pass through every sequential checkpoint gate to validate each lap.',
+  ],
+  scoringRules: [
+    'Career finishes award up to 3 stars and XP based on placement & lap speed.',
+    'XP unlocks faster sports cars, metallic skins, and T1–T3 tuning upgrades.',
+  ],
+  specialMechanics: [
+    'Real-time chassis integrity, low-grip drift pads, and 3 camera perspectives.',
+    'Interactive 3D Garage showroom with live drag rotation.',
+  ],
+};
 
 const STYLE_ID = 'apex-circuit-ui-styles-v3';
 
@@ -156,6 +193,7 @@ export class RacingUI {
   private root: HTMLDivElement;
   private screen: UIScreenState = 'menu';
   private callbacks: RacingUICallbacks;
+  private pauseSubModal: null | 'settings' | 'instructions' | 'confirm_restart' | 'confirm_exit' = null;
 
   private hudPosEl: HTMLElement | null = null;
   private hudLapEl: HTMLElement | null = null;
@@ -177,6 +215,7 @@ export class RacingUI {
 
   constructor(container: HTMLElement, callbacks: RacingUICallbacks) {
     injectStyles();
+    injectGameUiKitStyles();
     this.callbacks = callbacks;
     if (getComputedStyle(container).position === 'static') {
       container.style.position = 'relative';
@@ -447,15 +486,18 @@ export class RacingUI {
     masterVolume: number;
     engineVolume: number;
     sfxVolume: number;
-  }): void {
-    this.screen = 'settings';
+  }, onCloseOverride?: () => void): void {
+    if (!onCloseOverride) this.screen = 'settings';
     this.clearHudRefs();
     this.root.innerHTML = `
-      <div class="apex-grid-scroll apex-pe-auto" style="background:rgba(7,10,16,0.92);align-items:center;justify-content:center;">
-        <div class="apex-panel" style="width:100%;max-width:460px;padding:24px;display:flex;flex-direction:column;gap:16px;">
+      <div class="pg-backdrop" role="dialog" aria-modal="true" aria-label="Audio and Cockpit Settings">
+        <div class="pg-modal" style="max-width:460px;--pg-accent:#38BDF8;--pg-accent-dark:#0284C7;border-color:rgba(56,189,248,0.45);display:flex;flex-direction:column;gap:14px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <h2 style="margin:0;font-size:20px;font-weight:900;">Audio &amp; Cockpit Settings</h2>
-            <button type="button" data-action="back" class="apex-btn">Close</button>
+            <div>
+              <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;color:#38BDF8;text-transform:uppercase;">Apex Circuit 3D</div>
+              <h2 style="margin:2px 0 0;font-size:20px;font-weight:900;">Audio &amp; Cockpit Settings</h2>
+            </div>
+            <button type="button" data-action="back" class="pg-btn pg-btn-secondary" style="padding:7px 14px;font-size:12px;">Close</button>
           </div>
 
           <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;">
@@ -463,42 +505,63 @@ export class RacingUI {
             <input id="apex-set-mute" type="checkbox" ${audioState.muted ? 'checked' : ''} style="width:18px;height:18px;accent-color:#0284C7;" />
           </label>
           <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;">
-            <span>Master Volume (${Math.round(audioState.masterVolume * 100)}%)</span>
-            <input id="apex-set-master" type="range" min="0" max="100" value="${Math.round(audioState.masterVolume * 100)}" />
+            <span>Master Volume (<span id="apex-lbl-master">${Math.round(audioState.masterVolume * 100)}</span>%)</span>
+            <input id="apex-set-master" type="range" min="0" max="100" value="${Math.round(audioState.masterVolume * 100)}" style="accent-color:#38BDF8;" />
           </label>
           <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;">
-            <span>Engine Volume (${Math.round(audioState.engineVolume * 100)}%)</span>
-            <input id="apex-set-engine" type="range" min="0" max="100" value="${Math.round(audioState.engineVolume * 100)}" />
+            <span>Engine Volume (<span id="apex-lbl-engine">${Math.round(audioState.engineVolume * 100)}</span>%)</span>
+            <input id="apex-set-engine" type="range" min="0" max="100" value="${Math.round(audioState.engineVolume * 100)}" style="accent-color:#38BDF8;" />
           </label>
           <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;">
-            <span>Effects &amp; Skid Volume (${Math.round(audioState.sfxVolume * 100)}%)</span>
-            <input id="apex-set-sfx" type="range" min="0" max="100" value="${Math.round(audioState.sfxVolume * 100)}" />
+            <span>Effects &amp; Skid Volume (<span id="apex-lbl-sfx">${Math.round(audioState.sfxVolume * 100)}</span>%)</span>
+            <input id="apex-set-sfx" type="range" min="0" max="100" value="${Math.round(audioState.sfxVolume * 100)}" style="accent-color:#38BDF8;" />
           </label>
 
-          <div style="border-top:1px solid #1E293B;padding-top:12px;font-size:12px;color:#94A3B8;display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <div style="border-top:1px solid #1E293B;padding-top:10px;font-size:11px;color:#94A3B8;display:grid;grid-template-columns:1fr 1fr;gap:6px;">
             <div><strong>W / ↑</strong> Accelerate</div>
             <div><strong>S / ↓</strong> Brake / Reverse</div>
             <div><strong>A / D / ← / →</strong> Steer</div>
             <div><strong>SPACE</strong> Handbrake Drift</div>
             <div><strong>C</strong> Change Camera</div>
             <div><strong>R</strong> Recover to Track</div>
-            <div><strong>ESC</strong> Pause Race</div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;gap:10px;padding-top:4px;">
+            <button type="button" id="apex-reset-set" class="pg-btn pg-btn-ghost" style="font-size:12px;">Reset Audio</button>
+            <button type="button" data-action="back" class="pg-btn pg-btn-primary">Done</button>
           </div>
         </div>
       </div>
     `;
 
-    this.bindClick('[data-action="back"]', () => this.callbacks.onSelectScreen('menu'));
+    this.root.querySelectorAll('[data-action="back"]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.callbacks.onUserInteraction();
+        if (onCloseOverride) onCloseOverride();
+        else this.callbacks.onSelectScreen('menu');
+      });
+    });
     const syncAudio = () => {
       const m = (this.root.querySelector('#apex-set-mute') as HTMLInputElement)?.checked ?? false;
       const master = Number((this.root.querySelector('#apex-set-master') as HTMLInputElement)?.value ?? 75) / 100;
       const engine = Number((this.root.querySelector('#apex-set-engine') as HTMLInputElement)?.value ?? 65) / 100;
       const sfx = Number((this.root.querySelector('#apex-set-sfx') as HTMLInputElement)?.value ?? 85) / 100;
+      const lm = this.root.querySelector('#apex-lbl-master');
+      const le = this.root.querySelector('#apex-lbl-engine');
+      const ls = this.root.querySelector('#apex-lbl-sfx');
+      if (lm) lm.textContent = String(Math.round(master * 100));
+      if (le) le.textContent = String(Math.round(engine * 100));
+      if (ls) ls.textContent = String(Math.round(sfx * 100));
       this.callbacks.onSetAudio(m, master, engine, sfx);
     };
     ['#apex-set-mute', '#apex-set-master', '#apex-set-engine', '#apex-set-sfx'].forEach((sel) => {
       this.root.querySelector(sel)?.addEventListener('input', syncAudio);
       this.root.querySelector(sel)?.addEventListener('change', syncAudio);
+    });
+    this.root.querySelector('#apex-reset-set')?.addEventListener('click', () => {
+      this.callbacks.onSetAudio(false, 0.75, 0.65, 0.85);
+      this.renderSettings({ muted: false, masterVolume: 0.75, engineVolume: 0.65, sfxVolume: 0.85 }, onCloseOverride);
     });
   }
 
@@ -676,20 +739,90 @@ export class RacingUI {
   public renderPauseOverlay(level: RaceLevel): void {
     this.screen = 'paused';
     this.clearHudRefs();
+
+    if (this.pauseSubModal === 'instructions') {
+      this.root.innerHTML = renderInstructionsModalHtml(RACING_INSTRUCTIONS, {
+        accentHex: '#38BDF8',
+        secondaryHex: '#F97316',
+        radiusPx: 18,
+      });
+      this.root.querySelector('[data-inst-close]')?.addEventListener('click', () => {
+        this.pauseSubModal = null;
+        this.renderPauseOverlay(level);
+      });
+      return;
+    }
+
+    if (this.pauseSubModal === 'settings') {
+      const audio = this.callbacks.onGetAudioState?.() ?? {
+        muted: false,
+        masterVolume: 0.75,
+        engineVolume: 0.65,
+        sfxVolume: 0.85,
+      };
+      this.renderSettings(audio, () => {
+        this.pauseSubModal = null;
+        this.renderPauseOverlay(level);
+      });
+      return;
+    }
+
+    if (this.pauseSubModal === 'confirm_restart' || this.pauseSubModal === 'confirm_exit') {
+      const isRestart = this.pauseSubModal === 'confirm_restart';
+      this.root.innerHTML = renderConfirmModalHtml({
+        title: isRestart ? 'Restart Stage?' : 'Exit to Main Menu?',
+        message: 'Your current race position and lap progress will be lost.',
+        confirmLabel: isRestart ? 'Restart' : 'Exit Race',
+        danger: !isRestart,
+        accentHex: '#38BDF8',
+      });
+      this.root.querySelector('[data-confirm-cancel]')?.addEventListener('click', () => {
+        this.pauseSubModal = null;
+        this.renderPauseOverlay(level);
+      });
+      this.root.querySelector('[data-confirm-ok]')?.addEventListener('click', () => {
+        const act = this.pauseSubModal;
+        this.pauseSubModal = null;
+        this.callbacks.onUserInteraction();
+        if (act === 'confirm_restart') this.callbacks.onRestartRace();
+        else this.callbacks.onQuitToMenu();
+      });
+      return;
+    }
+
     this.root.innerHTML = `
-      <div class="apex-grid-scroll apex-pe-auto" style="background:rgba(7,10,16,0.78);backdrop-filter:blur(6px);align-items:center;justify-content:center;">
-        <div class="apex-panel" style="width:100%;max-width:340px;padding:24px;text-align:center;display:flex;flex-direction:column;gap:10px;">
-          <span class="apex-pill" style="align-self:center;">RACE PAUSED</span>
-          <h3 style="margin:2px 0 6px;font-size:22px;font-weight:900;">${level.name}</h3>
-          <button type="button" data-action="resume" class="apex-btn apex-btn-primary">Resume Race</button>
-          <button type="button" data-action="restart" class="apex-btn">Restart Stage</button>
-          <button type="button" data-action="quit" class="apex-btn">Exit to Main Menu</button>
+      <div class="pg-backdrop" role="dialog" aria-modal="true" aria-label="Race Paused">
+        <div class="pg-modal" style="max-width:360px;text-align:center;--pg-accent:#38BDF8;--pg-accent-dark:#0284C7;border-color:rgba(56,189,248,0.45);display:flex;flex-direction:column;gap:10px;">
+          <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;color:#F97316;text-transform:uppercase;">Race Paused &bull; Stage 0${level.order}</div>
+          <h3 style="margin:0;font-size:23px;font-weight:900;color:#FFFFFF;">${level.name}</h3>
+          <p style="margin:0 0 4px;font-size:12px;color:#94A3B8;">Race clock &amp; opponents are paused.</p>
+          <button type="button" data-action="resume" class="pg-btn pg-btn-primary">Resume Race</button>
+          <button type="button" data-action="restart" class="pg-btn pg-btn-secondary">Restart Stage</button>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <button type="button" data-action="settings" class="pg-btn pg-btn-secondary" style="font-size:12px;">Audio Settings</button>
+            <button type="button" data-action="help" class="pg-btn pg-btn-secondary" style="font-size:12px;">Instructions</button>
+          </div>
+          <button type="button" data-action="quit" class="pg-btn pg-btn-danger" style="background:rgba(244,63,94,0.14);border-color:rgba(251,113,133,0.4);color:#FDA4AF;">Exit to Main Menu</button>
         </div>
       </div>
     `;
     this.bindClick('[data-action="resume"]', () => this.callbacks.onTogglePause());
-    this.bindClick('[data-action="restart"]', () => this.callbacks.onRestartRace());
-    this.bindClick('[data-action="quit"]', () => this.callbacks.onQuitToMenu());
+    this.bindClick('[data-action="restart"]', () => {
+      this.pauseSubModal = 'confirm_restart';
+      this.renderPauseOverlay(level);
+    });
+    this.bindClick('[data-action="settings"]', () => {
+      this.pauseSubModal = 'settings';
+      this.renderPauseOverlay(level);
+    });
+    this.bindClick('[data-action="help"]', () => {
+      this.pauseSubModal = 'instructions';
+      this.renderPauseOverlay(level);
+    });
+    this.bindClick('[data-action="quit"]', () => {
+      this.pauseSubModal = 'confirm_exit';
+      this.renderPauseOverlay(level);
+    });
   }
 
   public renderResults(
@@ -707,25 +840,30 @@ export class RacingUI {
     this.screen = 'results';
     this.clearHudRefs();
 
+    const isVictory = summary.won;
     const starsHtml = [1, 2, 3]
       .map(
-        (n) =>
-          `<span style="font-size:32px;color:${n <= summary.starsEarned ? '#38BDF8' : '#1E293B'};">★</span>`
+        (n, idx) =>
+          `<span class="pg-star-reveal" style="animation-delay:${idx * 120}ms;">${renderStarSvg(
+            summary.starsEarned >= n,
+            34,
+            '#38BDF8'
+          )}</span>`
       )
       .join('');
 
-    const isVictory = summary.won;
-
     this.root.innerHTML = `
-      <div class="apex-grid-scroll apex-pe-auto" style="background:rgba(7,10,16,0.9);backdrop-filter:blur(8px);align-items:center;justify-content:center;">
-        <div class="apex-panel" style="width:100%;max-width:460px;padding:24px;display:flex;flex-direction:column;gap:14px;">
-          <div style="text-align:center;">
-            <span class="apex-pill" style="${!isVictory ? 'background:rgba(225,29,72,0.18);border-color:rgba(251,113,133,0.45);color:#FDA4AF;' : ''}">
-              ${isVictory ? `LEVEL 0${level.order} COMPLETED` : 'RACE FAILED'}
-            </span>
-            ${isVictory ? `<div style="margin:6px 0 2px;">${starsHtml}</div>` : ''}
-            <h2 style="margin:4px 0 0;font-size:23px;font-weight:900;">${level.name}</h2>
-            <p style="margin:4px 0 0;font-size:12px;color:${isVictory ? '#7DD3FC' : '#FDA4AF'};">
+      <div class="pg-backdrop" role="dialog" aria-modal="true" aria-label="Race Results">
+        <div class="pg-modal ${isVictory ? '' : 'pg-fail-enter'}" style="max-width:470px;text-align:center;--pg-accent:#38BDF8;--pg-accent-dark:#0284C7;border-color:${isVictory ? 'rgba(56,189,248,0.5)' : 'rgba(244,63,94,0.5)'};display:flex;flex-direction:column;gap:14px;">
+          <div>
+            <div class="${isVictory ? 'pg-trophy-float' : ''}" style="margin-bottom:4px;">
+              ${isVictory ? renderTrophySvg('#38BDF8', 56) : renderFailShieldSvg(52)}
+            </div>
+            <div style="font-size:10px;font-weight:800;letter-spacing:0.16em;text-transform:uppercase;color:${isVictory ? '#38BDF8' : '#FDA4AF'};">
+              ${isVictory ? `STAGE 0${level.order} COMPLETED` : 'RACE FAILED'}
+            </div>
+            <h2 style="margin:4px 0 2px;font-size:24px;font-weight:900;color:#FFFFFF;">${level.name}</h2>
+            <p style="margin:0;font-size:12px;color:${isVictory ? '#7DD3FC' : '#FDA4AF'};">
               ${
                 isVictory
                   ? mode === 'time_trial'
@@ -736,11 +874,25 @@ export class RacingUI {
             </p>
           </div>
 
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#070A10;border:1px solid #1E293B;border-radius:12px;padding:12px;font-size:12px;">
-            <div>Position<br/><strong style="font-size:15px;color:#FFFFFF;">${mode === 'time_trial' ? 'SOLO' : formatOrdinal(position)}</strong></div>
-            <div>Race Time<br/><strong style="font-size:15px;color:#FFFFFF;">${formatRaceTime(elapsedMs)}</strong></div>
-            <div>Best Lap<br/><strong style="font-size:15px;color:#38BDF8;">${formatRaceTime(bestLapMs)}${summary.isNewBestTime ? ' ★' : ''}</strong></div>
-            <div>${isVictory ? 'XP Earned' : 'Drift Score'}<br/><strong style="font-size:15px;color:#7DD3FC;">${isVictory ? `+${summary.xpAwarded} XP` : driftScore.toLocaleString()}</strong></div>
+          ${isVictory ? `<div style="display:flex;justify-content:center;gap:10px;">${starsHtml}</div>` : ''}
+
+          <div class="pg-stat-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));">
+            <div class="pg-stat-box">
+              <div class="pg-stat-label">Position</div>
+              <div class="pg-stat-val">${mode === 'time_trial' ? 'SOLO' : formatOrdinal(position)}</div>
+            </div>
+            <div class="pg-stat-box">
+              <div class="pg-stat-label">Race Time</div>
+              <div class="pg-stat-val">${formatRaceTime(elapsedMs)}</div>
+            </div>
+            <div class="pg-stat-box">
+              <div class="pg-stat-label">Best Lap</div>
+              <div class="pg-stat-val" style="color:#38BDF8;">${formatRaceTime(bestLapMs)}${summary.isNewBestTime ? ' ★' : ''}</div>
+            </div>
+            <div class="pg-stat-box">
+              <div class="pg-stat-label">${isVictory ? 'XP Earned' : 'Drift Score'}</div>
+              <div class="pg-stat-val" style="color:#7DD3FC;">${isVictory ? `+${summary.xpAwarded} XP` : driftScore.toLocaleString()}</div>
+            </div>
           </div>
 
           ${
@@ -755,9 +907,9 @@ export class RacingUI {
 
           ${
             isVictory && nextLevel
-              ? `<div style="background:rgba(15,23,42,0.9);border:1px solid rgba(56,189,248,0.45);border-radius:12px;padding:12px;text-align:center;display:flex;flex-direction:column;gap:6px;">
+              ? `<div style="background:rgba(15,23,42,0.9);border:1px solid rgba(56,189,248,0.45);border-radius:12px;padding:10px 12px;text-align:center;display:flex;flex-direction:column;gap:4px;">
                   <div style="font-size:11px;font-weight:800;color:#7DD3FC;letter-spacing:0.06em;">NEXT UP: LEVEL 0${nextLevel.order} – ${nextLevel.name.toUpperCase()}</div>
-                  <div id="apex-next-countdown" style="font-size:16px;font-weight:900;color:#FFFFFF;">
+                  <div id="apex-next-countdown" style="font-size:15px;font-weight:900;color:#FFFFFF;">
                     Starting next level in ${autoCountdownSec}...
                   </div>
                 </div>`
@@ -767,12 +919,12 @@ export class RacingUI {
           <div style="display:flex;flex-direction:column;gap:8px;">
             ${
               isVictory && nextLevel
-                ? `<button type="button" data-action="continue-now" class="apex-btn apex-btn-primary">Continue Now →</button>`
-                : `<button type="button" data-action="retry" class="apex-btn apex-btn-primary">${isVictory ? 'Race Again' : 'Retry Stage'}</button>`
+                ? `<button type="button" data-action="continue-now" class="pg-btn pg-btn-primary">Continue Now &rarr;</button>`
+                : `<button type="button" data-action="retry" class="pg-btn pg-btn-primary">${isVictory ? 'Race Again' : 'Retry Stage'}</button>`
             }
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-              <button type="button" data-action="levels" class="apex-btn">Level Select</button>
-              <button type="button" data-action="menu" class="apex-btn">Main Menu</button>
+              <button type="button" data-action="levels" class="pg-btn pg-btn-secondary">Level Select</button>
+              <button type="button" data-action="menu" class="pg-btn pg-btn-ghost">Main Menu</button>
             </div>
           </div>
         </div>

@@ -159,6 +159,16 @@ export class MarbleRush3DGame implements GameInstance {
           this.engine?.setHardwareScalingLevel(scale);
         }
       },
+      onResetSettings: () => {
+        const next = this.progress.resetSettings();
+        this.audio.configure(
+          (this.context?.muted ?? false) || !next.sfxEnabled,
+          next.sfxVolume,
+          next.musicEnabled
+        );
+        this.engine?.setHardwareScalingLevel(1.0);
+        return next;
+      },
       onTouchControl: (mx, mz, jump) => {
         this.touchMoveX = mx;
         this.touchMoveZ = mz;
@@ -497,6 +507,7 @@ export class MarbleRush3DGame implements GameInstance {
   public openWorldMap(): void {
     this.screen = 'map';
     this.audio.updateRollingAudio(0, false);
+    this.context?.onHudUpdate?.({ isPaused: false, statusText: 'Level Map' });
     this.loadLevelVisuals(this.activeLevel);
     this.ui?.renderWorldMap(this.progress.getProgress(), this.progress.getSettings(), (wId) =>
       this.progress.isWorldUnlocked(wId)
@@ -511,12 +522,14 @@ export class MarbleRush3DGame implements GameInstance {
     if (this.screen !== 'playing') return;
     this.screen = 'paused';
     this.audio.updateRollingAudio(0, false);
+    this.context?.onHudUpdate?.({ isPaused: true });
     this.ui?.renderPause(this.progress.getProgress(), this.progress.getSettings());
   }
 
   public resume(): void {
     if (this.screen !== 'paused') return;
     this.screen = 'playing';
+    this.context?.onHudUpdate?.({ isPaused: false });
     this.ui?.mountHud(this.buildHudData(), this.isTouch);
     this.canvas?.focus();
   }
