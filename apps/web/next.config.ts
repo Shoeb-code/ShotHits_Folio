@@ -14,6 +14,7 @@ const nextConfig: NextConfig = {
     '@playgrid/game-mathbot-rush',
     '@playgrid/game-marble-rush',
     '@playgrid/game-tower-master',
+    '@playgrid/game-water-sort',
   ],
   images: {
     unoptimized: true,

@@ -9,6 +9,7 @@ import {
   CircleDot,
   Copy,
   Crosshair,
+  Droplets,
   Footprints,
   Gauge,
   HelpCircle,
@@ -49,6 +50,8 @@ function renderEmblem(emblem: GameVisualTheme['emblem'], color: string) {
       return <Orbit className={cls} style={{ color }} />;
     case 'tower':
       return <Layers className={cls} style={{ color }} />;
+    case 'droplet':
+      return <Droplets className={cls} style={{ color }} />;
   }
 }
 

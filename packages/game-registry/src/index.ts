@@ -340,6 +340,44 @@ export const CORE_GAME_REGISTRY: GameRegistryEntry[] = [
     playCount: 1260,
     createdAt: '2026-12-24T01:00:00.000Z',
   },
+  {
+    id: 'game-water-sort-3d',
+    title: 'Water Sort Puzzle 3D',
+    slug: 'water-sort-3d',
+    shortDescription: '120-level 3D borosilicate liquid sorting puzzle with realistic PBR glass and pour physics.',
+    description:
+      'Sort vibrant layered liquids across transparent 3D glass tubes in Water Sort Puzzle 3D. Powered by Babylon.js PBR glass shaders and smooth tilted liquid pouring animations across 120 solver-verified Easy, Medium, Hard, and Expert stages with Undo, Hint solver, and Extra Tube support.',
+    instructions:
+      'Click or tap a glass tube to lift it, then select a matching or empty destination tube to pour. Use Undo (Z), Hint (H), Restart (R), or +1 Tube anytime.',
+    thumbnail: '/thumbnails/water-sort-3d.svg',
+    bannerImage: '/thumbnails/water-sort-3d.svg',
+    engine: 'babylonjs',
+    gameType: '3d',
+    playerMode: 'singleplayer',
+    launchConfig: {
+      entryModule: '@playgrid/game-water-sort',
+      allowFullscreen: true,
+      recommendedBackend: 'webgl2',
+      supportsWebGPU: true,
+    },
+    assetLocation: '/games/water-sort-3d',
+    controls: [
+      { action: 'Select / Pour Tube', keys: ['Click', 'Tap'], touchLabel: 'TAP TUBE' },
+      { action: 'Undo Last Move', keys: ['Z', 'U'], touchLabel: 'UNDO' },
+      { action: 'Solver Hint', keys: ['H'], touchLabel: 'HINT' },
+      { action: 'Restart / Pause', keys: ['R', 'Esc'], touchLabel: 'PAUSE' },
+    ],
+    categories: ['puzzle', 'casual-games', '3d-games', 'arcade'],
+    primaryCategory: 'puzzle',
+    supportedDevices: ['desktop', 'mobile', 'tablet'],
+    version: '1.0.0',
+    status: 'published',
+    featured: true,
+    trending: true,
+    rating: 4.9,
+    playCount: 1180,
+    createdAt: '2026-12-24T01:30:00.000Z',
+  },
 ];
 
 export const LEGACY_GAME_SLUG_REDIRECTS: Record<string, string> = {

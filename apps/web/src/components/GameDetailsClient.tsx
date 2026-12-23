@@ -14,6 +14,7 @@ import { RobotBalanceExperience } from '@/components/balance/RobotBalanceExperie
 import { MathBotRushExperience } from '@/components/mathbot/MathBotRushExperience';
 import { MarbleRushExperience } from '@/components/marble/MarbleRushExperience';
 import { TowerMasterExperience } from '@/components/tower/TowerMasterExperience';
+import { WaterSortExperience } from '@/components/watersort/WaterSortExperience';
 import { apiFetch } from '@/lib/api-client';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -51,6 +52,9 @@ export function GameDetailsClient({
   }
   if (game.slug === 'tower-master-3d') {
     return <TowerMasterExperience game={game} similar={similar} />;
+  }
+  if (game.slug === 'water-sort-3d') {
+    return <WaterSortExperience game={game} similar={similar} />;
   }
 
   const isMultiplayer = game.playerMode === 'multiplayer' || game.playerMode === 'both';
