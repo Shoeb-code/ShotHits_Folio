@@ -13,6 +13,7 @@ import {
   ProgressManager,
   ROBOT_SKINS,
   RobotCharacter,
+  WorldMapManager,
   getLevelsByWorld,
   getWorldForLevel,
   resolveQuestionTimeSec,
@@ -338,5 +339,46 @@ describe('MathBot Rush 3D — High-Speed Runner, Static HUD Portals & Difficulty
     for (let i = 0; i < 1200; i++) practiceSim.stepFixed(FIXED_DT);
     expect(practiceSim.phase).toBe('challenge');
     expect(practiceSim.unansweredCount).toBe(0);
+  });
+
+  it('builds 3D world map islands, 3D level monuments, and smooth decoupled sprint cadence', () => {
+    withMockCanvas(() => {
+      const engine = new NullEngine();
+      const scene = new Scene(engine);
+      const pm = new ProgressManager();
+      const worldMap = new WorldMapManager(scene);
+      const course = new CourseManager(scene, false);
+      const robot = new RobotCharacter(scene, course.shadowGen);
+
+      worldMap.syncState('menu', pm.getProgress(), 1, 1);
+      worldMap.syncState('world_map', pm.getProgress(), 2, 6);
+      const worldCam = worldMap.getSelectedWorldFocus();
+      expect(worldCam.pos.z).toBeLessThan(worldCam.look.z);
+
+      worldMap.syncState('level_select', pm.getProgress(), 1, 3);
+      const levelCam = worldMap.getLevelPathwayCamera();
+      expect(levelCam.pos.z).toBeLessThan(levelCam.look.z);
+      expect(worldMap.getLevelIdAtIndex(2)).toBe(3);
+
+      worldMap.setHover(2, 1);
+      worldMap.update(FIXED_DT, 1.5);
+
+      // High forward speed triggers sprinting state while stride footsteps stay athletic (not 2x speed)
+      let sprintingFootsteps = 0;
+      for (let i = 0; i < 60; i++) {
+        robot.updateVisual(FIXED_DT, new Vector3(0, 0, i * 0.4), 0, 26.0, true, 0, () => {
+          sprintingFootsteps += 1;
+        });
+      }
+      expect(robot.getAnimationState()).toBe('sprinting');
+      expect(sprintingFootsteps).toBeGreaterThanOrEqual(2);
+      expect(sprintingFootsteps).toBeLessThanOrEqual(6);
+
+      robot.dispose();
+      worldMap.dispose();
+      course.dispose();
+      scene.dispose();
+      engine.dispose();
+    });
   });
 });
