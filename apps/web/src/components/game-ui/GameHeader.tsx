@@ -21,6 +21,7 @@ import {
   Play,
   RotateCcw,
   Settings,
+  Sparkles,
   Users,
   Volume2,
   VolumeX,
@@ -49,6 +50,8 @@ function renderEmblem(emblem: GameVisualTheme['emblem'], color: string) {
       return <Orbit className={cls} style={{ color }} />;
     case 'tower':
       return <Layers className={cls} style={{ color }} />;
+    case 'snake':
+      return <Sparkles className={cls} style={{ color }} />;
   }
 }
 

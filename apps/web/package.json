@@ -19,6 +19,7 @@
     "@playgrid/game-registry": "workspace:*",
     "@playgrid/game-robot-balance": "workspace:*",
     "@playgrid/game-sdk": "workspace:*",
+    "@playgrid/game-snake-evolution": "workspace:*",
     "@playgrid/game-tower-master": "workspace:*",
     "@playgrid/shared-types": "workspace:*",
     "@playgrid/ui": "workspace:*",

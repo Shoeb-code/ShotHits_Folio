@@ -340,6 +340,44 @@ export const CORE_GAME_REGISTRY: GameRegistryEntry[] = [
     playCount: 1260,
     createdAt: '2026-12-24T01:00:00.000Z',
   },
+  {
+    id: 'game-snake-evolution-3d',
+    title: 'Snake Evolution 3D',
+    slug: 'snake-evolution-3d',
+    shortDescription: 'Babylon.js 3D classic Snake with 6 modes, 55 levels, portals, boss battles & power-ups.',
+    description:
+      'Guide an articulated 3D scaled snake across futuristic arenas in Snake Evolution 3D. Master 6 modes (Classic, Time Attack, Survival, Maze Challenge, Boss Mode & Endless) across 55 progressive levels featuring Speed Rush, Shield Bubbles, Teleport Portals, moving hazards & 3 camera perspectives.',
+    instructions:
+      'Steer with WASD, Arrow Keys, Swipe, or D-pad. Eat foods to grow & chain combos, pass through Teleport Portals, press C to cycle 3D cameras, and Space/Esc to pause.',
+    thumbnail: '/thumbnails/snake-evolution-3d.svg',
+    bannerImage: '/thumbnails/snake-evolution-3d.svg',
+    engine: 'babylonjs',
+    gameType: '3d',
+    playerMode: 'singleplayer',
+    launchConfig: {
+      entryModule: '@playgrid/game-snake-evolution',
+      allowFullscreen: true,
+      recommendedBackend: 'webgl2',
+      supportsWebGPU: true,
+    },
+    assetLocation: '/games/snake-evolution-3d',
+    controls: [
+      { action: 'Steer Snake', keys: ['WASD', 'Arrows', 'Swipe'], touchLabel: 'D-PAD / SWIPE' },
+      { action: 'Switch Camera', keys: ['C'], touchLabel: 'CAMERA' },
+      { action: 'Pause / Resume', keys: ['Space', 'Esc'], touchLabel: 'PAUSE' },
+      { action: 'Quick Restart', keys: ['R'], touchLabel: 'RESTART' },
+    ],
+    categories: ['arcade', 'action', '3d-games', 'casual-games'],
+    primaryCategory: 'arcade',
+    supportedDevices: ['desktop', 'mobile', 'tablet'],
+    version: '1.0.0',
+    status: 'published',
+    featured: true,
+    trending: true,
+    rating: 4.9,
+    playCount: 1340,
+    createdAt: '2026-12-24T01:45:00.000Z',
+  },
 ];
 
 export const LEGACY_GAME_SLUG_REDIRECTS: Record<string, string> = {

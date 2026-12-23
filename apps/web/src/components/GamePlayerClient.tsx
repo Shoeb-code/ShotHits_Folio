@@ -29,6 +29,7 @@ const CUSTOM_UI_SLUGS = new Set([
   'mathbot-rush-3d',
   'marble-rush-3d',
   'tower-master-3d',
+  'snake-evolution-3d',
 ]);
 
 function createConfiguredLoader(): GameLoader {
@@ -66,6 +67,10 @@ function createConfiguredLoader(): GameLoader {
   loader.registerInternal('tower-master-3d', async () => {
     const mod = await import('@playgrid/game-tower-master');
     return mod.createTowerMasterGame;
+  });
+  loader.registerInternal('snake-evolution-3d', async () => {
+    const mod = await import('@playgrid/game-snake-evolution');
+    return mod.createSnakeEvolutionGame;
   });
   loader.registerInternal('strike-sector-arena', async () => {
     const mod = await import('@playgrid/game-multiplayer-arena');

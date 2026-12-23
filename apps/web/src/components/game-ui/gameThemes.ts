@@ -11,7 +11,7 @@ export interface GameVisualTheme {
   pillText: string;
   badgeVariant: 'cyan' | 'emerald' | 'amber' | 'violet' | 'indigo' | 'rose';
   roundedStyle: 'rounded-2xl' | 'rounded-3xl';
-  emblem: 'bot' | 'marble' | 'gyro' | 'runner' | 'car' | 'crosshair' | 'hex' | 'orbit' | 'tower';
+  emblem: 'bot' | 'marble' | 'gyro' | 'runner' | 'car' | 'crosshair' | 'hex' | 'orbit' | 'tower' | 'snake';
   objective: string;
   howToPlay: string[];
   scoringRules: string[];
@@ -263,6 +263,33 @@ const THEMES: Record<string, GameVisualTheme> = {
     specialMechanics: [
       'Real Three.js 3D overhang slicing with gravity and rotational tumble physics.',
       'Dynamic altitude sky transitions and 5x consecutive Perfect width recovery.',
+    ],
+  },
+  'snake-evolution-3d': {
+    slug: 'snake-evolution-3d',
+    subtitle: 'Babylon.js 3D Classic Arcade',
+    accentHex: '#10B981',
+    secondaryHex: '#38BDF8',
+    headerBg: 'linear-gradient(135deg, rgba(6, 15, 22, 0.96) 0%, rgba(12, 28, 38, 0.95) 100%)',
+    borderColor: 'rgba(16, 185, 129, 0.38)',
+    pillBg: 'rgba(16, 185, 129, 0.16)',
+    pillText: '#6EE7B7',
+    badgeVariant: 'emerald',
+    roundedStyle: 'rounded-2xl',
+    emblem: 'snake',
+    objective: 'Grow your articulated 3D snake, collect rare foods & power-ups, warp through linked portals, and master 6 game modes.',
+    howToPlay: [
+      'Steer using WASD, Arrow Keys, mobile D-pad, or swipe gestures.',
+      'Press C anytime to switch between Isometric 3D, Dynamic Follow, and Top-Down cameras.',
+      'Use Speed Rush and Shield Mode bubbles strategically to conquer Bosses and Mazes.',
+    ],
+    scoringRules: [
+      'Normal food (+100), Bonus (+250), Golden Core (+350 + 2 growth), Speed Rush (+50% points).',
+      'Consecutive pickups within 4.8s build Combo Multipliers.',
+    ],
+    specialMechanics: [
+      '6 Game Modes and 55 progressive arenas with moving barriers, rotating blades & portals.',
+      'Articulated 3D snake head with proximity jaw opening & connected tapered body.',
     ],
   },
 };

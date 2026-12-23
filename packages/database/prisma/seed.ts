@@ -297,6 +297,34 @@ async function main() {
       playCount: 1260,
       cats: ['arcade', 'puzzle', '3d-games', 'casual-games', 'action'],
     },
+    {
+      title: 'Snake Evolution 3D',
+      slug: 'snake-evolution-3d',
+      shortDescription: 'Babylon.js 3D classic Snake with 6 modes, 55 levels, portals, boss battles & power-ups.',
+      description:
+        'Guide an articulated 3D scaled snake across 6 game modes and 55 progressive arenas featuring Teleport Portals, Speed Rush, Shield Bubbles, moving obstacles & Sentinel Boss battles.',
+      instructions: 'Steer with WASD, Arrow Keys, Swipe, or D-pad. Press C to cycle cameras and Space/Esc to pause.',
+      thumbnail: '/thumbnails/snake-evolution-3d.svg',
+      bannerImage: '/thumbnails/snake-evolution-3d.svg',
+      engine: GameEngine.babylonjs,
+      gameType: GameDimension.dim_3d,
+      playerMode: PlayerMode.singleplayer,
+      assetLocation: '/games/snake-evolution-3d',
+      launchConfig: { entryModule: '@playgrid/game-snake-evolution', allowFullscreen: true, supportsWebGPU: true, recommendedBackend: 'webgl2' },
+      controls: [
+        { action: 'Steer Snake', keys: ['WASD', 'Arrows'], touchLabel: 'D-PAD / SWIPE' },
+        { action: 'Switch Camera', keys: ['C'], touchLabel: 'CAMERA' },
+        { action: 'Pause / Resume', keys: ['Space', 'Esc'], touchLabel: 'PAUSE' },
+      ],
+      supportedDevices: ['desktop', 'mobile', 'tablet'],
+      version: '1.0.0',
+      status: GameStatus.published,
+      featured: true,
+      trending: true,
+      rating: 4.9,
+      playCount: 1340,
+      cats: ['arcade', 'action', '3d-games', 'casual-games'],
+    },
   ];
 
   for (const g of seededGames) {
