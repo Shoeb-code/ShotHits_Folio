@@ -40,8 +40,12 @@ export class RobotCharacter {
   private auraLight: PointLight;
 
   private meshes: Mesh[] = [];
+  private shadowMat: StandardMaterial;
+  private contactShadow: Mesh;
   private animTime = 0;
   private runPhase = 0;
+  private lastFootstepHalf = 0;
+  private collectPulseTimer = 0;
   private state: RobotAnimationState = 'idle';
   private stateTimer = 0;
   private lastVisorMode = '';
@@ -54,16 +58,32 @@ export class RobotCharacter {
     this.bodyPivot.position.y = 0.92;
 
     this.primaryMat = new PBRMaterial('mb-primary', scene);
-    this.primaryMat.metallic = 0.58;
-    this.primaryMat.roughness = 0.24;
+    this.primaryMat.metallic = 0.72;
+    this.primaryMat.roughness = 0.18;
+    this.primaryMat.clearCoat.isEnabled = true;
+    this.primaryMat.clearCoat.intensity = 0.85;
+    this.primaryMat.clearCoat.roughness = 0.08;
 
     this.secondaryMat = new PBRMaterial('mb-secondary', scene);
-    this.secondaryMat.metallic = 0.72;
-    this.secondaryMat.roughness = 0.34;
+    this.secondaryMat.metallic = 0.84;
+    this.secondaryMat.roughness = 0.28;
 
     this.accentMat = new PBRMaterial('mb-accent', scene);
-    this.accentMat.metallic = 0.35;
-    this.accentMat.roughness = 0.18;
+    this.accentMat.metallic = 0.45;
+    this.accentMat.roughness = 0.14;
+
+    this.shadowMat = new StandardMaterial('mb-contact-shadow-mat', scene);
+    this.shadowMat.diffuseColor = new Color3(0.01, 0.02, 0.05);
+    this.shadowMat.emissiveColor = new Color3(0, 0, 0);
+    this.shadowMat.alpha = 0.46;
+    this.shadowMat.disableLighting = true;
+
+    this.contactShadow = MeshBuilder.CreateDisc('mb-contact-shadow', { radius: 0.72, tessellation: 24 }, scene);
+    this.contactShadow.parent = this.root;
+    this.contactShadow.rotation.x = Math.PI / 2;
+    this.contactShadow.position.set(0, 0.025, 0);
+    this.contactShadow.material = this.shadowMat;
+    this.meshes.push(this.contactShadow);
 
     this.chestCoreMat = new StandardMaterial('mb-chest-core', scene);
     this.visorFaceMat = new StandardMaterial('mb-visor-face', scene);
@@ -101,15 +121,33 @@ export class RobotCharacter {
     );
     chestArmor.position.set(0, 0.22, 0.03);
 
-    // Chest Holographic Math Core
+    // Chest Holographic Math Core + Glowing Outer Reactor Halo
     const chestCore = addMesh(
-      MeshBuilder.CreateCylinder('mb-core', { height: 0.08, diameter: 0.28, tessellation: 20 }, scene),
+      MeshBuilder.CreateCylinder('mb-core', { height: 0.08, diameter: 0.3, tessellation: 20 }, scene),
       this.bodyPivot,
       this.chestCoreMat,
       false
     );
     chestCore.rotation.x = Math.PI / 2;
     chestCore.position.set(0, 0.24, 0.28);
+
+    const coreHalo = addMesh(
+      MeshBuilder.CreateTorus('mb-core-halo', { diameter: 0.38, thickness: 0.045, tessellation: 24 }, scene),
+      this.bodyPivot,
+      this.accentMat,
+      false
+    );
+    coreHalo.rotation.x = Math.PI / 2;
+    coreHalo.position.set(0, 0.24, 0.27);
+
+    // Aerodynamic Back Spine Fin
+    const spineFin = addMesh(
+      MeshBuilder.CreateBox('mb-spine-fin', { width: 0.08, height: 0.48, depth: 0.28 }, scene),
+      this.bodyPivot,
+      this.accentMat
+    );
+    spineFin.position.set(0, 0.34, -0.34);
+    spineFin.rotation.x = -0.24;
 
     const belt = addMesh(
       MeshBuilder.CreateCylinder('mb-belt', { height: 0.16, diameter: 0.56, tessellation: 18 }, scene),
@@ -223,9 +261,17 @@ export class RobotCharacter {
       [this.leftShoulder, this.leftElbow, 'l'],
       [this.rightShoulder, this.rightElbow, 'r'],
     ] as const) {
-      addMesh(MeshBuilder.CreateSphere(`mb-sh-joint-${side}`, { diameter: 0.2, segments: 12 }, scene), sh, this.accentMat);
+      addMesh(MeshBuilder.CreateSphere(`mb-sh-joint-${side}`, { diameter: 0.22, segments: 12 }, scene), sh, this.accentMat);
+      const pauldron = addMesh(
+        MeshBuilder.CreateBox(`mb-pauldron-${side}`, { width: 0.24, height: 0.14, depth: 0.28 }, scene),
+        sh,
+        this.primaryMat
+      );
+      pauldron.position.set(side === 'l' ? -0.04 : 0.04, 0.06, 0);
+      pauldron.rotation.z = side === 'l' ? 0.22 : -0.22;
+
       const upperArm = addMesh(
-        MeshBuilder.CreateCylinder(`mb-uarm-${side}`, { height: 0.3, diameter: 0.14, tessellation: 12 }, scene),
+        MeshBuilder.CreateCylinder(`mb-uarm-${side}`, { height: 0.3, diameter: 0.15, tessellation: 12 }, scene),
         sh,
         this.secondaryMat
       );
@@ -233,11 +279,18 @@ export class RobotCharacter {
 
       addMesh(MeshBuilder.CreateSphere(`mb-el-joint-${side}`, { diameter: 0.16, segments: 10 }, scene), el, this.accentMat);
       const foreArm = addMesh(
-        MeshBuilder.CreateCylinder(`mb-farm-${side}`, { height: 0.28, diameter: 0.16, tessellation: 12 }, scene),
+        MeshBuilder.CreateCylinder(`mb-farm-${side}`, { height: 0.28, diameter: 0.17, tessellation: 12 }, scene),
         el,
         this.primaryMat
       );
       foreArm.position.y = -0.14;
+      const cuff = addMesh(
+        MeshBuilder.CreateCylinder(`mb-cuff-${side}`, { height: 0.06, diameter: 0.21, tessellation: 12 }, scene),
+        el,
+        this.accentMat,
+        false
+      );
+      cuff.position.y = -0.24;
       const hand = addMesh(
         MeshBuilder.CreateSphere(`mb-hand-${side}`, { diameter: 0.19, segments: 12 }, scene),
         el,
@@ -305,6 +358,10 @@ export class RobotCharacter {
     this.auraLight.diffuse = new Color3(...skin.accentRgb);
     this.lastVisorMode = '';
     this.drawVisor(this.state);
+  }
+
+  public triggerCollectPulse(): void {
+    this.collectPulseTimer = 0.28;
   }
 
   public setAnimationState(next: RobotAnimationState, duration = 0.6): void {
@@ -399,7 +456,8 @@ export class RobotCharacter {
     lateralVel: number,
     forwardSpeed: number,
     grounded: boolean,
-    vy: number
+    vy: number,
+    onFootstep?: () => void
   ): void {
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
     this.animTime += safeDt;
@@ -426,52 +484,75 @@ export class RobotCharacter {
     }
 
     this.root.position.copyFrom(worldPos);
-    const bankRoll = Math.max(-0.28, Math.min(0.28, -lateralVel * 0.032));
-    const speedPitch = this.state === 'running' || this.state === 'correct' ? 0.16 : 0;
+    const heightScale = Math.max(0.35, 1 - worldPos.y * 0.18);
+    this.contactShadow.position.y = -worldPos.y + 0.025;
+    this.contactShadow.scaling.setAll(heightScale);
+    this.shadowMat.alpha = Math.max(0.12, 0.46 * heightScale);
+
+    if (this.collectPulseTimer > 0) {
+      this.collectPulseTimer = Math.max(0, this.collectPulseTimer - safeDt);
+      const pulse = 1 + Math.sin((this.collectPulseTimer / 0.28) * Math.PI) * 0.14;
+      this.bodyPivot.scaling.setAll(pulse);
+      this.auraLight.intensity = 1.6;
+    } else {
+      this.bodyPivot.scaling.setAll(1);
+      this.auraLight.intensity = this.state === 'correct' || this.state === 'celebrating' ? 1.55 : 0.85;
+    }
+
+    const bankRoll = Math.max(-0.34, Math.min(0.34, -lateralVel * 0.036));
+    const speedPitch =
+      this.state === 'running' || this.state === 'correct'
+        ? Math.min(0.28, 0.14 + forwardSpeed * 0.0055)
+        : 0;
 
     if (!this.root.rotationQuaternion) {
       this.root.rotationQuaternion = Quaternion.Identity();
     }
     const targetRot = Quaternion.FromEulerAngles(speedPitch, 0, bankRoll);
-    Quaternion.SlerpToRef(this.root.rotationQuaternion, targetRot, Math.min(1, safeDt * 12), this.root.rotationQuaternion);
+    Quaternion.SlerpToRef(this.root.rotationQuaternion, targetRot, Math.min(1, safeDt * 14), this.root.rotationQuaternion);
 
     const t = this.animTime;
-    // Integrate continuous running stride phase synchronized smoothly to ground velocity (approx 1.65m per footstrike)
+    // High-cadence athletic sprint cycle locked closely to running speed (~1.9m stride length)
     if (forwardSpeed > 0.4) {
-      this.runPhase = (this.runPhase + (Math.PI * Math.max(2, forwardSpeed) / 1.65) * safeDt) % (Math.PI * 2);
+      this.runPhase = (this.runPhase + (Math.PI * Math.max(4, forwardSpeed) / 1.9) * safeDt) % (Math.PI * 2);
+      const halfIdx = this.runPhase < Math.PI ? 0 : 1;
+      if (grounded && forwardSpeed > 2.5 && halfIdx !== this.lastFootstepHalf) {
+        this.lastFootstepHalf = halfIdx;
+        onFootstep?.();
+      }
     }
 
     // Thruster flame scaling
-    const boostScale = this.state === 'correct' || this.state === 'jumping' || this.state === 'winning' ? 1.55 : 1.05;
-    const flicker = 0.88 + Math.sin(t * 28) * 0.15;
+    const boostScale = this.state === 'correct' || this.state === 'jumping' || this.state === 'winning' ? 1.85 : 1.25;
+    const flicker = 0.88 + Math.sin(t * 32) * 0.16;
     this.thrusterLeft.scaling.set(1, boostScale * flicker, 1);
     this.thrusterRight.scaling.set(1, boostScale * flicker, 1);
 
     if (this.state === 'running' || this.state === 'thinking' || this.state === 'correct') {
       const phase = this.runPhase;
-      const swing = Math.sin(phase) * 0.88;
-      // Foot contact occurs near cos(phase) == 0 peaks -> subtle vertical bounce without ground clipping
-      const bounce = Math.abs(Math.sin(phase)) * 0.14;
-      this.bodyPivot.position.y = 0.89 + bounce;
+      const swing = Math.sin(phase) * 1.04;
+      const bounce = Math.abs(Math.sin(phase)) * 0.16;
+      this.bodyPivot.position.y = 0.88 + bounce;
 
       this.leftHip.rotation.x = swing;
       this.rightHip.rotation.x = -swing;
-      // Bend knee deeper on swing-forward recovery, extend cleanly on stance push-off
-      this.leftKnee.rotation.x = Math.max(0.08, -swing * 0.82 + 0.18);
-      this.rightKnee.rotation.x = Math.max(0.08, swing * 0.82 + 0.18);
+      this.leftKnee.rotation.x = Math.max(0.1, -swing * 0.94 + 0.24);
+      this.rightKnee.rotation.x = Math.max(0.1, swing * 0.94 + 0.24);
 
       if (this.state === 'correct') {
-        this.leftShoulder.rotation.set(-2.3, 0, -0.3);
-        this.rightShoulder.rotation.set(-2.3, 0, 0.3);
-        this.bodyPivot.rotation.y = Math.sin(t * 14) * 0.18;
+        this.leftShoulder.rotation.set(-2.35, 0, -0.32);
+        this.rightShoulder.rotation.set(-2.35, 0, 0.32);
+        this.bodyPivot.rotation.y = Math.sin(t * 16) * 0.2;
+        this.leftElbow.rotation.x = -0.65;
+        this.rightElbow.rotation.x = -0.65;
       } else {
-        this.leftShoulder.rotation.set(-swing * 0.95, 0, -0.16);
-        this.rightShoulder.rotation.set(swing * 0.95, 0, 0.16);
-        this.bodyPivot.rotation.y = Math.sin(phase) * 0.09;
+        this.leftShoulder.rotation.set(-swing * 1.06, 0, -0.18);
+        this.rightShoulder.rotation.set(swing * 1.06, 0, 0.18);
+        this.bodyPivot.rotation.y = Math.sin(phase) * 0.12;
+        this.leftElbow.rotation.x = -1.18 - Math.sin(phase) * 0.26;
+        this.rightElbow.rotation.x = -1.18 + Math.sin(phase) * 0.26;
       }
-      this.leftElbow.rotation.x = -0.82;
-      this.rightElbow.rotation.x = -0.82;
-      this.headPivot.rotation.set(-0.08, Math.sin(phase) * 0.05, 0);
+      this.headPivot.rotation.set(-0.14, Math.sin(phase) * 0.04, -Math.sin(phase) * 0.03);
     } else if (this.state === 'walking') {
       const walkFreq = Math.max(4.5, forwardSpeed * 0.72);
       const swing = Math.sin(t * walkFreq) * 0.48;
@@ -550,6 +631,7 @@ export class RobotCharacter {
     this.secondaryMat.dispose();
     this.accentMat.dispose();
     this.chestCoreMat.dispose();
+    this.shadowMat.dispose();
     this.visorFaceMat.dispose();
     this.visorTex.dispose();
     this.auraLight.dispose();

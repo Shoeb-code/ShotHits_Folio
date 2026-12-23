@@ -188,8 +188,8 @@ export class MathGenerator {
 
     switch (topic) {
       case 'addition': {
-        const min = diff === 1 ? 6 : diff <= 3 ? 18 : 65;
-        const max = diff === 1 ? 25 : diff === 2 ? 55 : diff <= 4 ? 140 : 420;
+        const min = diff === 1 ? 4 : diff <= 3 ? 12 : 24;
+        const max = diff === 1 ? 24 : diff === 2 ? 48 : diff <= 4 ? 95 : 160;
         const a = this.randInt(min, max);
         const b = this.randInt(min, max);
         const ans = a + b;
@@ -201,10 +201,10 @@ export class MathGenerator {
       }
 
       case 'subtraction': {
-        const minB = diff === 1 ? 4 : diff <= 3 ? 14 : 45;
-        const maxB = diff === 1 ? 22 : diff === 2 ? 50 : diff <= 4 ? 130 : 320;
+        const minB = diff === 1 ? 3 : diff <= 3 ? 11 : 18;
+        const maxB = diff === 1 ? 20 : diff === 2 ? 45 : diff <= 4 ? 85 : 135;
         const b = this.randInt(minB, maxB);
-        const ans = this.randInt(diff === 1 ? 3 : 12, diff <= 2 ? 40 : 210);
+        const ans = this.randInt(diff === 1 ? 3 : 8, diff <= 2 ? 32 : 98);
         const a = b + ans;
         prompt = `${a} − ${b} = ?`;
         answer = String(ans);
@@ -220,9 +220,9 @@ export class MathGenerator {
             : diff === 2
               ? this.randInt(4, 12)
               : diff <= 4
-                ? this.randInt(11, 24)
-                : this.randInt(14, 35);
-        const b = diff <= 2 ? this.randInt(3, 9) : diff <= 4 ? this.randInt(4, 12) : this.randInt(6, 16);
+                ? this.randInt(8, 16)
+                : this.randInt(11, 22);
+        const b = diff <= 2 ? this.randInt(3, 9) : diff <= 4 ? this.randInt(4, 12) : this.randInt(4, 12);
         const ans = a * b;
         prompt = `${a} × ${b} = ?`;
         answer = String(ans);

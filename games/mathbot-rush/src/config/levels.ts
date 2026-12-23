@@ -1,18 +1,36 @@
 import type { DifficultyLabel, MathLevelConfig, MathTopic, MathWorldTheme, RobotSkinSpec } from '../types.js';
 
-export const MIN_QUESTION_TIME_SEC = 10;
+export const MIN_QUESTION_TIME_SEC = 3;
 
 export const DIFFICULTY_QUESTION_SECONDS: Record<DifficultyLabel, number> = {
-  Beginner: 15,
-  Easy: 12,
-  Intermediate: 15,
-  Advanced: 20,
-  Expert: 25,
+  Beginner: 9,
+  Easy: 8,
+  Intermediate: 7,
+  Advanced: 5,
+  Expert: 4,
 };
+
+export function getLevelDifficultyForId(levelId: number): { label: DifficultyLabel; timeSec: number } {
+  if (levelId <= 3) {
+    const times = [10, 9, 8];
+    return { label: 'Beginner', timeSec: times[Math.max(0, levelId - 1)] ?? 9 };
+  }
+  if (levelId <= 6) {
+    const times = [8, 7, 6];
+    return { label: 'Intermediate', timeSec: times[levelId - 4] ?? 7 };
+  }
+  if (levelId <= 10) {
+    const times = [6, 6, 5, 4];
+    return { label: 'Advanced', timeSec: times[levelId - 7] ?? 5 };
+  }
+  if (levelId <= 18) return { label: 'Expert', timeSec: 5 };
+  if (levelId <= 25) return { label: 'Expert', timeSec: 4 };
+  return { label: 'Expert', timeSec: 3 };
+}
 
 export function resolveQuestionTimeSec(
   level: MathLevelConfig,
-  overrideSec: 0 | 10 | 12 | 15 | 20 | 25 = 0
+  overrideSec: 0 | 3 | 5 | 6 | 8 | 10 | 12 = 0
 ): number {
   const raw = overrideSec > 0 ? overrideSec : level.questionTimeSec;
   return Math.max(MIN_QUESTION_TIME_SEC, raw);
@@ -219,10 +237,11 @@ export const MATH_LEVELS: MathLevelConfig[] = BLUEPRINTS.map((bp, idx) => {
   const worldId = Math.floor(idx / 5) + 1;
   const worldLevel = (idx % 5) + 1;
   const difficulty = worldId as 1 | 2 | 3 | 4 | 5 | 6;
-  const difficultyLabel = MATH_WORLDS[worldId - 1].difficultyLabel;
-  const questionTimeSec = Math.max(MIN_QUESTION_TIME_SEC, DIFFICULTY_QUESTION_SECONDS[difficultyLabel]);
-  const gateCount = 5 + Math.floor(idx / 6);
-  const targetScore = 550 + idx * 140;
+  const tierSpec = getLevelDifficultyForId(id);
+  const difficultyLabel = tierSpec.label;
+  const questionTimeSec = tierSpec.timeSec;
+  const gateCount = 6 + Math.floor(idx / 5);
+  const targetScore = 650 + idx * 160;
   return {
     id,
     worldId,
@@ -239,12 +258,12 @@ export const MATH_LEVELS: MathLevelConfig[] = BLUEPRINTS.map((bp, idx) => {
     hasMovingPlatforms: Boolean(bp.hasMovingPlatforms),
     hasBarriers: Boolean(bp.hasBarriers),
     hasTimedGates: Boolean(bp.hasTimedGates),
-    baseSpeed: Number((9.5 + idx * 0.18).toFixed(2)),
+    baseSpeed: Number((16.5 + idx * 0.34).toFixed(2)),
     gateSpacing: 44,
     targetScore,
     starThresholds: [Math.round(targetScore * 0.7), targetScore, Math.round(targetScore * 1.4)],
-    rewardCoins: 35 + idx * 8 + (bp.bossQuestions ? 30 : 0),
-    rewardXp: 60 + idx * 12 + (bp.bossQuestions ? 45 : 0),
+    rewardCoins: 40 + idx * 8 + (bp.bossQuestions ? 35 : 0),
+    rewardXp: 75 + idx * 14 + (bp.bossQuestions ? 50 : 0),
     checkpoints: id >= 4 ? (id >= 16 ? 2 : 1) : 0,
   };
 });
