@@ -119,10 +119,27 @@ export class AudioManager {
     this.tone(660, 1320, 0.18, 'triangle', 0.14, 0.08);
   }
 
-  public playVictory(): void {
-    [523.25, 659.25, 783.99, 1046.5].forEach((n, idx) => {
-      this.tone(n, n * 1.02, 0.22, 'triangle', 0.16, idx * 0.09);
+  public playPortalEnter(correct = true): void {
+    if (correct) {
+      this.tone(420, 1080, 0.16, 'sine', 0.12, 0);
+    } else {
+      this.tone(310, 175, 0.18, 'triangle', 0.11, 0);
+    }
+  }
+
+  public playFootstep(speedRatio = 1): void {
+    const pitch = 115 + Math.min(80, speedRatio * 35);
+    this.tone(pitch, pitch * 0.65, 0.032, 'triangle', 0.035, 0);
+  }
+
+  public playLevelComplete(): void {
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((n, idx) => {
+      this.tone(n, n * 1.03, 0.24, 'triangle', 0.15, idx * 0.085);
     });
+  }
+
+  public playVictory(): void {
+    this.playLevelComplete();
   }
 
   public playClick(): void {

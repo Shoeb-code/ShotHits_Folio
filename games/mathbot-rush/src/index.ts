@@ -64,6 +64,10 @@ export class MathBotRush3DGame implements GameInstance {
 
   private camPos = new Vector3(0, 4.8, -8.5);
   private camLook = new Vector3(0, 2.2, 8);
+  private shakeTimer = 0;
+  private shakeDuration = 0.25;
+  private shakeIntensity = 0;
+  private resizeObserver: ResizeObserver | null = null;
 
   private keyDownHandler: ((e: KeyboardEvent) => void) | null = null;
   private resizeHandler: (() => void) | null = null;
@@ -170,7 +174,38 @@ export class MathBotRush3DGame implements GameInstance {
           musicVolume: next.musicVolume,
         });
       },
+      onToggleSfxMute: () => {
+        const cur = this.progress.getSettings();
+        const next = this.progress.updateSettings({ sfxEnabled: !cur.sfxEnabled });
+        this.audio.configure({
+          sfxMuted: (this.context?.muted ?? false) || !next.sfxEnabled,
+          musicEnabled: next.musicEnabled && !(this.context?.muted ?? false),
+          sfxVolume: next.sfxVolume,
+          musicVolume: next.musicVolume,
+        });
+        if (next.sfxEnabled) this.audio.unlock();
+        if (this.screen === 'playing') this.ui?.updateHud(this.buildHudSnapshot());
+      },
+      onToggleMusic: () => {
+        const cur = this.progress.getSettings();
+        const next = this.progress.updateSettings({ musicEnabled: !cur.musicEnabled });
+        this.audio.configure({
+          sfxMuted: (this.context?.muted ?? false) || !next.sfxEnabled,
+          musicEnabled: next.musicEnabled && !(this.context?.muted ?? false),
+          sfxVolume: next.sfxVolume,
+          musicVolume: next.musicVolume,
+        });
+        if (next.musicEnabled) this.audio.unlock();
+        if (this.screen === 'playing') this.ui?.updateHud(this.buildHudSnapshot());
+      },
     });
+
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => {
+        this.engine?.resize();
+      });
+      this.resizeObserver.observe(container);
+    }
 
     this.bindInputs();
     this.buildPreviewCourse();
@@ -233,6 +268,11 @@ export class MathBotRush3DGame implements GameInstance {
         this.handleAnswerInput(1);
       } else if (e.code === 'Digit3' || e.code === 'Numpad3') {
         this.handleAnswerInput(2);
+      } else if (e.code === 'Enter') {
+        if (this.sim.phase === 'challenge') {
+          e.preventDefault();
+          this.handleAnswerInput(this.sim.lane);
+        }
       }
     };
     window.addEventListener('keydown', this.keyDownHandler);
@@ -393,6 +433,7 @@ export class MathBotRush3DGame implements GameInstance {
         this.hoveredPortal = null;
       } else if (ev.type === 'correct') {
         this.audio.playCorrect(this.sim.combo);
+        this.triggerCameraShake(0.12, 0.18);
         this.robot?.setAnimationState(ev.isBonus ? 'celebrating' : 'correct', 0.8);
         if (ev.question) {
           this.courseMgr.markGateOutcome(ev.chosenLane ?? null, ev.question.correctIndex, true);
@@ -404,6 +445,7 @@ export class MathBotRush3DGame implements GameInstance {
         this.showReward(`+${ev.pointsAwarded ?? 140} PTS  •  +${ev.xpAwarded ?? 25} XP  •  +${ev.coinsAwarded ?? 5} C`);
       } else if (ev.type === 'wrong' || ev.type === 'unanswered_timeout') {
         this.audio.playWrong();
+        this.triggerCameraShake(0.28, 0.34);
         this.robot?.setAnimationState('wrong', 0.85);
         if (ev.question) {
           this.courseMgr.markGateOutcome(ev.chosenLane ?? null, ev.question.correctIndex, false);
@@ -421,6 +463,7 @@ export class MathBotRush3DGame implements GameInstance {
         }
       } else if (ev.type === 'boss_hit') {
         this.audio.playBossCrack();
+        this.triggerCameraShake(0.22, 0.28);
         this.courseMgr.shatterBossRing();
         this.robot?.setAnimationState('correct', 0.8);
         if (ev.question) {
@@ -429,28 +472,38 @@ export class MathBotRush3DGame implements GameInstance {
         this.showBanner('BOSS SEAL SHATTERED!', 'bonus');
         this.showReward(`+${ev.pointsAwarded ?? 220} PTS  •  +${ev.xpAwarded ?? 35} XP`);
       } else if (ev.type === 'boss_clear') {
-        this.audio.playVictory();
+        this.audio.playLevelComplete();
+        this.triggerCameraShake(0.32, 0.42);
         this.robot?.setAnimationState('celebrating', 1.1);
         this.showBanner('BOSS SANCTUM DEFEATED!', 'good');
       } else if (ev.type === 'portal_passed') {
         const hitCorrect =
           ev.question && typeof ev.chosenLane === 'number' && ev.chosenLane === ev.question.correctIndex;
+        this.audio.playPortalEnter(Boolean(hitCorrect));
         this.courseMgr.spawnBurst(
           new Vector3(this.sim.x, this.sim.y + 1.2, this.sim.z + 1),
           hitCorrect ? new Color3(0.18, 0.96, 0.56) : new Color3(0.98, 0.5, 0.16),
-          26
+          28
         );
         this.courseMgr.hideChallengeGate();
         this.hoveredPortal = null;
         if (this.canvas) this.canvas.style.cursor = 'default';
       } else if (ev.type === 'coin') {
         this.audio.playCoin(Boolean(ev.isCrystal));
+        this.robot?.triggerCollectPulse();
+        const world = getWorldForLevel(this.activeLevel.id);
+        this.courseMgr.spawnBurst(
+          new Vector3(this.sim.x, this.sim.y + 0.5, this.sim.z + 0.6),
+          ev.isCrystal ? Color3.FromHexString(world.accentHex) : new Color3(1, 0.84, 0.2),
+          ev.isCrystal ? 16 : 9
+        );
       } else if (ev.type === 'jump') {
         this.audio.playJump();
       } else if (ev.type === 'land') {
         this.robot?.setAnimationState('landing', 0.14);
       } else if (ev.type === 'barrier') {
         this.audio.playWrong();
+        this.triggerCameraShake(0.36, 0.36);
         this.robot?.setAnimationState('wrong', 0.55);
         this.showBanner('Energy Barrier Hit! Jump with Space', 'bad');
       } else if (ev.type === 'finish' || ev.type === 'mode_timeout') {
@@ -465,6 +518,12 @@ export class MathBotRush3DGame implements GameInstance {
         this.courseMgr.coins[i].mesh.isVisible = false;
       }
     }
+  }
+
+  private triggerCameraShake(intensity: number, duration = 0.28): void {
+    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+    this.shakeDuration = Math.max(0.08, duration);
+    this.shakeTimer = Math.max(this.shakeTimer, duration);
   }
 
   private showBanner(text: string, kind: 'good' | 'bad' | 'bonus' | 'timeout'): void {
@@ -519,6 +578,7 @@ export class MathBotRush3DGame implements GameInstance {
   private buildHudSnapshot(): HudSnapshot {
     const world = getWorldForLevel(this.activeLevel.id);
     const sim = this.sim;
+    const settings = this.progress.getSettings();
     const totalQ = sim ? Math.max(1, sim.questionQueue.length + sim.bossQuestionsTotal) : 1;
     const currentQNum = sim ? Math.min(totalQ, sim.questionIndex + sim.bossIndex + 1) : 1;
 
@@ -538,11 +598,12 @@ export class MathBotRush3DGame implements GameInstance {
       coins: sim?.coinsCollected ?? 0,
       xp: this.progress.getProgress().xp + (sim?.xpEarnedInRun ?? 0),
       accuracyPct: sim?.getAccuracyPct() ?? 100,
+      speedMps: Number((sim?.speed ?? this.activeLevel.baseSpeed).toFixed(1)),
       questionIndex: currentQNum,
       questionTotal: totalQ,
       questionTimeRemainingSec: sim?.questionTimeRemainingSec ?? this.activeLevel.questionTimeSec,
       questionTimeLimitSec: sim?.questionTimeLimitSec ?? this.activeLevel.questionTimeSec,
-      nextChallengeInSec: sim?.challengeCooldownSec ?? 7.5,
+      nextChallengeInSec: sim?.challengeCooldownSec ?? 2.6,
       modeTimerRemainingSec: sim?.modeTimerRemainingSec ?? null,
       question: sim?.getCurrentQuestion() ?? null,
       bossStep:
@@ -551,6 +612,9 @@ export class MathBotRush3DGame implements GameInstance {
           : null,
       selectedPortal: sim?.selectedPortal ?? null,
       hoveredPortal: this.hoveredPortal,
+      activeLane: sim?.lane ?? 1,
+      sfxMuted: (this.context?.muted ?? false) || !settings.sfxEnabled,
+      musicEnabled: settings.musicEnabled && !(this.context?.muted ?? false),
       feedbackBanner: this.bannerTimer > 0 ? this.feedbackBanner : null,
       explanationText: this.explanationTimer > 0 ? this.explanationText : null,
       rewardPopup: this.rewardTimer > 0 ? this.rewardPopup : null,
@@ -598,6 +662,7 @@ export class MathBotRush3DGame implements GameInstance {
       this.courseMgr.showFinishPortal(this.sim.finishPortalZ);
     }
 
+    this.courseMgr.setActiveLane(this.sim.lane, this.hoveredPortal);
     this.courseMgr.updateGatePosition(this.sim.gateWorldZ);
     this.courseMgr.update(dt, this.sim.elapsedSec, this.sim.z);
     this.robot?.updateVisual(
@@ -606,29 +671,55 @@ export class MathBotRush3DGame implements GameInstance {
       this.sim.lateralVel,
       this.sim.speed,
       this.sim.grounded,
-      this.sim.vy
+      this.sim.vy,
+      () => this.audio.playFootstep((this.sim?.speed ?? 16.5) / 16.5)
     );
 
-    // Stable, smooth third-person follow camera without abrupt jumps
+    if (this.shakeTimer > 0) {
+      this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+      if (this.shakeTimer === 0) this.shakeIntensity = 0;
+    }
+
+    // Dynamic responsive third-person follow camera with subtle sprint bob, speed FOV & impact shake
     if (this.camera) {
+      const aspect = this.engine ? this.engine.getAspectRatio(this.camera) : 1.6;
+      const portraitPullback = aspect < 1.0 ? (1.0 - aspect) * 4.2 : 0;
+      const baseFov = aspect < 0.75 ? 1.04 : aspect < 1.0 ? 0.96 : 0.84;
+      const speedFov = Math.min(0.14, Math.max(0, (this.sim.speed - 16) * 0.0085));
+      this.camera.fov += (baseFov + speedFov - this.camera.fov) * Math.min(1, dt * 6);
+
       const camMode = this.sim.getCameraMode();
+      const bobY = this.sim.grounded ? Math.sin(this.sim.elapsedSec * 14.5) * 0.055 : 0;
+      const bobX = this.sim.grounded ? Math.cos(this.sim.elapsedSec * 7.25) * 0.035 : 0;
+
       const desiredPos =
         camMode === 'portal'
-          ? new Vector3(this.sim.x * 0.65, 3.3 + this.sim.y * 0.4, this.sim.z - 6.2)
+          ? new Vector3(this.sim.x * 0.65 + bobX, 3.45 + this.sim.y * 0.4 + bobY + portraitPullback * 0.25, this.sim.z - 6.6 - portraitPullback)
           : camMode === 'challenge'
-            ? new Vector3(this.sim.x * 0.35, 4.35 + this.sim.y * 0.4, this.sim.z - 7.8)
-            : new Vector3(this.sim.x * 0.4, 4.8 + this.sim.y * 0.45, this.sim.z - 8.4);
+            ? new Vector3(this.sim.x * 0.35 + bobX, 4.4 + this.sim.y * 0.4 + bobY + portraitPullback * 0.35, this.sim.z - 8.1 - portraitPullback)
+            : new Vector3(this.sim.x * 0.42 + bobX, 4.75 + this.sim.y * 0.45 + bobY + portraitPullback * 0.35, this.sim.z - 8.6 - portraitPullback);
 
       const desiredLook = new Vector3(
         this.sim.x * 0.45,
-        camMode === 'challenge' ? 3.2 : 2.3 + this.sim.y * 0.3,
-        this.sim.z + 13.5
+        camMode === 'challenge' ? 3.1 : 2.3 + this.sim.y * 0.3,
+        this.sim.z + 14.5
       );
 
-      const blend = Math.min(1, dt * 6.5);
+      const blend = Math.min(1, dt * 7.2);
       Vector3.LerpToRef(this.camPos, desiredPos, blend, this.camPos);
       Vector3.LerpToRef(this.camLook, desiredLook, blend, this.camLook);
-      this.camera.position.copyFrom(this.camPos);
+
+      if (this.shakeTimer > 0 && this.shakeIntensity > 0) {
+        const decay = this.shakeTimer / this.shakeDuration;
+        const mag = this.shakeIntensity * decay;
+        this.camera.position.set(
+          this.camPos.x + (Math.random() - 0.5) * mag * 2,
+          this.camPos.y + (Math.random() - 0.5) * mag * 1.6,
+          this.camPos.z
+        );
+      } else {
+        this.camera.position.copyFrom(this.camPos);
+      }
       this.camera.setTarget(this.camLook);
     }
 
@@ -663,6 +754,7 @@ export class MathBotRush3DGame implements GameInstance {
   public pause(): void {
     if (this.screen !== 'playing') return;
     this.screen = 'paused';
+    this.audio.stopMusicLoop();
     this.ui?.renderPause(this.progress.getProgress(), this.progress.getSettings());
   }
 
@@ -670,6 +762,7 @@ export class MathBotRush3DGame implements GameInstance {
     if (this.screen !== 'paused' || !this.sim) return;
     this.pausedByVisibility = false;
     this.screen = 'playing';
+    this.audio.unlock();
     this.ui?.mountHud(this.buildHudSnapshot());
     this.canvas?.focus();
   }
@@ -719,6 +812,8 @@ export class MathBotRush3DGame implements GameInstance {
     if (this.pointerDownHandler && this.canvas) this.canvas.removeEventListener('pointerdown', this.pointerDownHandler);
     if (this.pointerMoveHandler && this.canvas) this.canvas.removeEventListener('pointermove', this.pointerMoveHandler);
     if (this.pointerUpHandler) window.removeEventListener('pointerup', this.pointerUpHandler);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     this.ui?.dispose();
     this.ui = null;
     this.robot?.dispose();

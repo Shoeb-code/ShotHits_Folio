@@ -62,7 +62,7 @@ function withMockCanvas<T>(fn: () => T): T {
   }
 }
 
-describe('MathBot Rush 3D — Unmirrored Text, Continuous Running & 7.5s / >=10s Timers', () => {
+describe('MathBot Rush 3D — High-Speed Runner, Static HUD Portals & Difficulty Tiers', () => {
   it('validates all 11 math operations across 6 difficulty tiers with distinct answers and explanations', () => {
     const gen = new MathGenerator();
     for (const { id: topic } of ALL_MATH_TOPICS) {
@@ -76,52 +76,70 @@ describe('MathBot Rush 3D — Unmirrored Text, Continuous Running & 7.5s / >=10s
     }
   });
 
-  it('guarantees >=10s calculation windows and 7.5s running intervals across all 30 levels', () => {
-    expect(MIN_QUESTION_TIME_SEC).toBe(10);
-    expect(NEXT_CHALLENGE_INTERVAL_SEC).toBe(7.5);
+  it('enforces difficulty answer windows (Beginner 8-10s, Intermediate 6-8s, Advanced 4-6s, Expert 3-5s) and fast base speeds', () => {
+    expect(MIN_QUESTION_TIME_SEC).toBe(3);
+    expect(NEXT_CHALLENGE_INTERVAL_SEC).toBe(2.6);
     expect(MATH_WORLDS).toHaveLength(6);
     expect(MATH_LEVELS).toHaveLength(30);
     for (let w = 1; w <= 6; w++) {
       expect(getLevelsByWorld(w)).toHaveLength(5);
     }
     for (const lvl of MATH_LEVELS) {
-      expect(lvl.questionTimeSec).toBeGreaterThanOrEqual(10);
-      expect(resolveQuestionTimeSec(lvl, 0)).toBeGreaterThanOrEqual(10);
-      expect(resolveQuestionTimeSec(lvl, 10)).toBe(10);
+      expect(lvl.baseSpeed).toBeGreaterThanOrEqual(16.5);
+      if (lvl.id <= 3) {
+        expect(lvl.difficultyLabel).toBe('Beginner');
+        expect(lvl.questionTimeSec).toBeGreaterThanOrEqual(8);
+        expect(lvl.questionTimeSec).toBeLessThanOrEqual(10);
+      } else if (lvl.id <= 6) {
+        expect(lvl.difficultyLabel).toBe('Intermediate');
+        expect(lvl.questionTimeSec).toBeGreaterThanOrEqual(6);
+        expect(lvl.questionTimeSec).toBeLessThanOrEqual(8);
+      } else if (lvl.id <= 10) {
+        expect(lvl.difficultyLabel).toBe('Advanced');
+        expect(lvl.questionTimeSec).toBeGreaterThanOrEqual(4);
+        expect(lvl.questionTimeSec).toBeLessThanOrEqual(6);
+      } else {
+        expect(lvl.difficultyLabel).toBe('Expert');
+        expect(lvl.questionTimeSec).toBeGreaterThanOrEqual(3);
+        expect(lvl.questionTimeSec).toBeLessThanOrEqual(5);
+      }
+      expect(resolveQuestionTimeSec(lvl, 0)).toBe(lvl.questionTimeSec);
+      expect(resolveQuestionTimeSec(lvl, 8)).toBe(8);
     }
   });
 
-  it('keeps robot continuously running during challenges, schedules questions every 7.5s, and preserves full >=10s answer windows', () => {
+  it('keeps robot continuously running at high speed during challenges, progressively accelerates, and never overlaps questions', () => {
     const gen = new MathGenerator();
-    const lvl = MATH_LEVELS[0]; // Beginner: 15s calculation window
+    const lvl = MATH_LEVELS[0]; // Beginner: 10s calculation window, 16.5 m/s baseSpeed
     const q1 = gen.generate(['addition'], 1);
     const q2 = gen.generate(['subtraction'], 1);
 
-    const sim = new MathRunnerSimulation('adventure', lvl, [q1, q2], [], [], [], 0, 2.0);
+    const sim = new MathRunnerSimulation('adventure', lvl, [q1, q2], [], [], [], 0, 1.5);
     expect(sim.phase).toBe('running');
+    expect(sim.speed).toBeGreaterThanOrEqual(16.5);
 
-    // Run 2.0s until Challenge 1 activates
-    for (let i = 0; i < 125 && sim.phase === 'running'; i++) {
+    // Run 1.5s until Challenge 1 activates
+    for (let i = 0; i < 95 && sim.phase === 'running'; i++) {
       sim.stepFixed(FIXED_DT);
     }
     expect(sim.phase).toBe('challenge');
     expect(sim.activeQuestion?.id).toBe(q1.id);
-    expect(sim.questionTimeRemainingSec).toBe(15);
+    expect(sim.questionTimeRemainingSec).toBe(10);
 
     const zChallengeStart = sim.z;
 
-    // Robot MUST continue running forward continuously while player calculates for 10 full seconds!
-    for (let i = 0; i < 10 * 60; i++) {
+    // Robot MUST continue running forward at high speed while player calculates for 6 full seconds!
+    for (let i = 0; i < 6 * 60; i++) {
       sim.stepFixed(FIXED_DT);
     }
-    expect(sim.speed).toBeGreaterThan(5);
-    expect(sim.z).toBeGreaterThan(zChallengeStart + 70);
-    expect(sim.phase).toBe('challenge'); // Still Q1 — never skipped before full 15s expires!
+    expect(sim.speed).toBeGreaterThan(16);
+    expect(sim.z).toBeGreaterThan(zChallengeStart + 95);
+    expect(sim.phase).toBe('challenge'); // Still Q1 — never changes mid-round!
     expect(sim.activeQuestion?.id).toBe(q1.id);
-    expect(sim.questionTimeRemainingSec).toBeCloseTo(5.0, 1);
+    expect(sim.questionTimeRemainingSec).toBeCloseTo(4.0, 1);
 
-    // Finish remaining 5s unanswered -> transitions to portal_travel, then back to 7.5s running interval
-    for (let i = 0; i < 6 * 60 && sim.phase === 'challenge'; i++) {
+    // Finish remaining 4s unanswered -> transitions to portal_travel, then back to 2.6s running interval
+    for (let i = 0; i < 5 * 60 && sim.phase === 'challenge'; i++) {
       sim.stepFixed(FIXED_DT);
     }
     expect(sim.phase).toBe('portal_travel');
@@ -131,22 +149,24 @@ describe('MathBot Rush 3D — Unmirrored Text, Continuous Running & 7.5s / >=10s
       sim.stepFixed(FIXED_DT);
     }
     expect(sim.phase).toBe('running');
-    expect(sim.challengeCooldownSec).toBeCloseTo(7.5, 1);
+    expect(sim.challengeCooldownSec).toBeCloseTo(NEXT_CHALLENGE_INTERVAL_SEC, 1);
     expect(sim.activeQuestion).toBeNull();
 
-    // Verify Question 2 activates after ~7.5 seconds of continuous running
-    for (let i = 0; i < 455 && sim.phase === 'running'; i++) {
+    // Verify Question 2 activates after ~2.6 seconds of continuous running
+    for (let i = 0; i < 165 && sim.phase === 'running'; i++) {
       sim.stepFixed(FIXED_DT);
     }
     expect(sim.phase).toBe('challenge');
     expect(sim.activeQuestion?.id).toBe(q2.id);
 
-    // Early correct answer triggers portal_travel without stopping robot
+    // Early correct answer triggers portal_travel + speed boost without stopping robot
+    const speedBeforeAnswer = sim.speed;
     const evs: ReturnType<MathRunnerSimulation['stepFixed']> = [];
     expect(sim.submitAnswer(q2.correctIndex, evs)).toBe(true);
     expect(evs.some((e) => e.type === 'correct')).toBe(true);
     expect(sim.phase).toBe('portal_travel');
-    expect(sim.speed).toBeGreaterThan(5);
+    sim.stepFixed(FIXED_DT);
+    expect(sim.speed).toBeGreaterThan(speedBeforeAnswer);
     // Repeated submit blocked cleanly (no duplicate/overlapping event)
     expect(sim.submitAnswer(q2.correctIndex, evs)).toBe(false);
 
@@ -158,7 +178,7 @@ describe('MathBot Rush 3D — Unmirrored Text, Continuous Running & 7.5s / >=10s
     expect(sim.won).toBe(true);
   });
 
-  it('handles boss Sanctum sequential questions while running and completes level', () => {
+  it('handles boss Sanctum sequential questions (including timeouts) while running and completes level', () => {
     const gen = new MathGenerator();
     const lvl = MATH_LEVELS[14];
     const q0 = gen.generate(['fractions'], 3);
@@ -176,9 +196,18 @@ describe('MathBot Rush 3D — Unmirrored Text, Continuous Running & 7.5s / >=10s
     expect(sim.won).toBe(true);
     expect(sim.bossQuestionsRemaining).toBe(0);
     expect(sim.correctCount).toBe(3);
+
+    // Verify boss timeout advances cleanly without looping infinitely
+    const simTimeout = new MathRunnerSimulation('adventure', lvl, [], [], [], [bossQs[0]], 3, 0.2);
+    for (let i = 0; i < 900 && !simTimeout.finished; i++) {
+      simTimeout.stepFixed(FIXED_DT);
+    }
+    expect(simTimeout.finished).toBe(true);
+    expect(simTimeout.unansweredCount).toBe(1);
+    expect(simTimeout.bossQuestionsRemaining).toBe(0);
   });
 
-  it('renders upright unmirrored 3D hologram and portal text planes, continuous running animation, and cleans up resources', () => {
+  it('renders 3 upright unmirrored 3D portal planes (question decoupled from 3D world), continuous running animation, and cleans up resources', () => {
     withMockCanvas(() => {
       const engine = new NullEngine();
       const scene = new Scene(engine);
@@ -194,7 +223,7 @@ describe('MathBot Rush 3D — Unmirrored Text, Continuous Running & 7.5s / >=10s
         course.showChallengeGate(q, 24);
 
         const infos = course.getTextPlanesDiagnostics();
-        expect(infos).toHaveLength(4); // 1 holographic question board + 3 portal discs
+        expect(infos).toHaveLength(3); // Only 3 portal answer discs in 3D; question is in static HUD!
         for (const info of infos) {
           expect(info.rotY).toBe(0); // Never rotated 180° (no mirroring!)
           expect(info.scaleX).toBeGreaterThan(0);
@@ -206,16 +235,21 @@ describe('MathBot Rush 3D — Unmirrored Text, Continuous Running & 7.5s / >=10s
         expect(course.courseRoot.rotation.length()).toBe(0);
       }
 
-      // Continuous running frames remain synchronized in 'running' state without reverting to 'walking'
+      // Continuous running frames remain synchronized in 'running' state and fire stride footsteps
       robot.setAnimationState('running', 1);
+      let footsteps = 0;
       for (let i = 0; i < 60; i++) {
-        robot.updateVisual(FIXED_DT, new Vector3(0, 0, i * 0.2), 0.1, 11.5, true, 0);
+        robot.updateVisual(FIXED_DT, new Vector3(0, 0, i * 0.3), 0.1, 18.5, true, 0, () => {
+          footsteps += 1;
+        });
         expect(robot.getAnimationState()).toBe('running');
       }
+      expect(footsteps).toBeGreaterThan(2);
 
       robot.applySkin(ROBOT_SKINS[2]);
+      course.setActiveLane(2, null);
       course.markGateOutcome(1, 1, true);
-      course.update(FIXED_DT, 1.0, 200); // Exercises chunk recycling too
+      course.update(FIXED_DT, 1.0, 200); // Exercises chunk recycling + shadow tracking + speed streaks
 
       robot.dispose();
       course.dispose();
@@ -244,5 +278,65 @@ describe('MathBot Rush 3D — Unmirrored Text, Continuous Running & 7.5s / >=10s
     }
     expect(pm.getProgress().unlockedLevelId).toBe(30);
     expect(pm.unlockAndSelectSkin('nova_gold').ok).toBe(true);
+  });
+
+  it('supports lane switching, jumping, barrier collisions, coin pickups, and all 4 game modes', () => {
+    const gen = new MathGenerator();
+    const lvl = MATH_LEVELS[3]; // Level 4: Intermediate, 8s timer, barriers enabled
+    const q1 = gen.generate(['addition'], 2);
+    const q2 = gen.generate(['subtraction'], 2);
+
+    const sim = new MathRunnerSimulation(
+      'time_attack',
+      lvl,
+      [q1, q2],
+      [{ id: 1, x: 0, y: 1.05, z: 3, isCrystal: true, collected: false }],
+      [{ z: 5, lane: 0, hit: false }],
+      [],
+      0,
+      0.5
+    );
+
+    const events: ReturnType<MathRunnerSimulation['stepFixed']> = [];
+    // Lane switching
+    expect(sim.lane).toBe(1);
+    sim.shiftLane(-1);
+    expect(sim.lane).toBe(0);
+    sim.shiftLane(1);
+    expect(sim.lane).toBe(1);
+
+    // Run over crystal coin at z=3
+    for (let i = 0; i < 40; i++) {
+      events.push(...sim.stepFixed(FIXED_DT));
+    }
+    expect(events.some((e) => e.type === 'coin' && e.isCrystal)).toBe(true);
+    expect(sim.coinsCollected).toBe(3);
+
+    // Jump & land physics
+    const jumpEvs: ReturnType<MathRunnerSimulation['stepFixed']> = [];
+    sim.triggerJump(jumpEvs);
+    expect(jumpEvs.some((e) => e.type === 'jump')).toBe(true);
+    expect(sim.grounded).toBe(false);
+    for (let i = 0; i < 60 && !sim.grounded; i++) {
+      jumpEvs.push(...sim.stepFixed(FIXED_DT));
+    }
+    expect(sim.grounded).toBe(true);
+    expect(jumpEvs.some((e) => e.type === 'land')).toBe(true);
+
+    // Time Attack +3s bonus on correct answer
+    while (sim.phase !== 'challenge') {
+      sim.stepFixed(FIXED_DT);
+    }
+    const timeBefore = sim.modeTimerRemainingSec ?? 0;
+    sim.submitAnswer(q1.correctIndex, []);
+    expect((sim.modeTimerRemainingSec ?? 0) - timeBefore).toBeCloseTo(3, 1);
+
+    // Practice mode has no countdown expiry
+    const practiceSim = new MathRunnerSimulation('practice', lvl, [q1], [], [], [], 0, 0.1);
+    for (let i = 0; i < 30; i++) practiceSim.stepFixed(FIXED_DT);
+    expect(practiceSim.phase).toBe('challenge');
+    for (let i = 0; i < 1200; i++) practiceSim.stepFixed(FIXED_DT);
+    expect(practiceSim.phase).toBe('challenge');
+    expect(practiceSim.unansweredCount).toBe(0);
   });
 });

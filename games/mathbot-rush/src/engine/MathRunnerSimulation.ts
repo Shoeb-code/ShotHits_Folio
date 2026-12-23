@@ -2,8 +2,8 @@ import { resolveQuestionTimeSec } from '../config/levels.js';
 import type { AdventurePhase, CameraMode, GameMode, MathLevelConfig, MathQuestion } from '../types.js';
 
 export const FIXED_DT = 1 / 60;
-export const NEXT_CHALLENGE_INTERVAL_SEC = 7.5;
-export const PORTAL_X: readonly [number, number, number] = [-4.0, 0, 4.0];
+export const NEXT_CHALLENGE_INTERVAL_SEC = 2.6;
+export const PORTAL_X: readonly [number, number, number] = [-3.8, 0, 3.8];
 
 export interface SimInput {
   targetLane?: 0 | 1 | 2;
@@ -86,10 +86,11 @@ export class MathRunnerSimulation {
   public activeQuestion: MathQuestion | null = null;
 
   // Portal approach & pacing in 3D space (never teleports!)
-  public gateWorldZ = 32;
+  public gateWorldZ = 44;
   public selectedPortal: 0 | 1 | 2 | null = null;
   public pendingOutcome: 'correct' | 'wrong' | 'timeout' | null = null;
   public portalPassedHandled = false;
+  public playerSteeredInChallenge = false;
   public boostTimer = 0;
   public stumbleTimer = 0;
 
@@ -105,12 +106,12 @@ export class MathRunnerSimulation {
     public readonly coins: SimCoin[] = [],
     public readonly barriers: SimBarrier[] = [],
     public readonly bossQueue: MathQuestion[] = [],
-    answerTimerOverrideSec: 0 | 10 | 12 | 15 | 20 | 25 = 0,
-    initialCooldownSec = 2.4
+    answerTimerOverrideSec: 0 | 3 | 5 | 6 | 8 | 10 | 12 = 0,
+    initialCooldownSec = 1.6
   ) {
     this.speed = level.baseSpeed;
     this.challengeCooldownSec = Math.max(0.2, initialCooldownSec);
-    this.questionTimeLimitSec = Math.max(10, resolveQuestionTimeSec(level, answerTimerOverrideSec));
+    this.questionTimeLimitSec = Math.max(3, resolveQuestionTimeSec(level, answerTimerOverrideSec));
     this.questionTimeRemainingSec = this.questionTimeLimitSec;
     this.bossQuestionsTotal = bossQueue.length;
     this.bossQuestionsRemaining = bossQueue.length;
@@ -150,10 +151,17 @@ export class MathRunnerSimulation {
 
   public setTargetLane(lane: 0 | 1 | 2): void {
     this.lane = lane;
+    if (this.phase === 'challenge') {
+      this.playerSteeredInChallenge = true;
+    }
   }
 
   public shiftLane(delta: -1 | 1): void {
-    this.lane = Math.max(0, Math.min(2, this.lane + delta)) as 0 | 1 | 2;
+    const next = Math.max(0, Math.min(2, this.lane + delta)) as 0 | 1 | 2;
+    this.lane = next;
+    if (this.phase === 'challenge') {
+      this.playerSteeredInChallenge = true;
+    }
   }
 
   public triggerJump(events: SimEvent[]): void {
@@ -189,7 +197,8 @@ export class MathRunnerSimulation {
     this.selectedPortal = null;
     this.pendingOutcome = null;
     this.portalPassedHandled = false;
-    this.gateWorldZ = this.z + 18.5;
+    this.playerSteeredInChallenge = false;
+    this.gateWorldZ = this.z + 44;
     this.phase = 'challenge';
 
     events.push({
@@ -213,8 +222,8 @@ export class MathRunnerSimulation {
     const isCorrect = chosenLane === q.correctIndex;
     this.pendingOutcome = isCorrect ? 'correct' : 'wrong';
 
-    // Anchor gate cleanly ahead so MathBot physically passes through the selected portal over ~0.65s
-    this.gateWorldZ = this.z + 9.2;
+    // Anchor gate cleanly ahead so MathBot physically passes through the selected portal over ~0.55s
+    this.gateWorldZ = this.z + Math.max(9.5, this.speed * 0.52);
     this.phase = 'portal_travel';
 
     if (isCorrect) {
@@ -264,7 +273,8 @@ export class MathRunnerSimulation {
     } else {
       this.combo = 0;
       this.wrongCount += 1;
-      this.stumbleTimer = 0.85;
+      this.stumbleTimer = 0.7;
+      this.score = Math.max(0, this.score - 40);
       events.push({
         type: 'wrong',
         question: q,
@@ -279,12 +289,27 @@ export class MathRunnerSimulation {
     const q = this.activeQuestion;
     if (!q || this.pendingOutcome) return;
 
+    // If player steered into a lane using A/D or Arrow keys during this challenge, evaluate that lane portal on arrival!
+    if (this.playerSteeredInChallenge) {
+      this.submitAnswer(this.lane, events);
+      return;
+    }
+
     this.combo = 0;
     this.unansweredCount += 1;
+    this.score = Math.max(0, this.score - 25);
     this.pendingOutcome = 'timeout';
     this.selectedPortal = null;
-    this.gateWorldZ = this.z + 6.5;
+    this.gateWorldZ = this.z + Math.max(8.5, this.speed * 0.45);
     this.phase = 'portal_travel';
+
+    if (this.bossActive) {
+      this.bossQuestionsRemaining = Math.max(0, this.bossQuestionsRemaining - 1);
+      this.bossIndex += 1;
+      if (this.bossQuestionsRemaining <= 0) {
+        this.bossActive = false;
+      }
+    }
 
     events.push({
       type: 'unanswered_timeout',
@@ -323,12 +348,12 @@ export class MathRunnerSimulation {
     // Smooth lateral lane steering
     const targetX = PORTAL_X[this.lane];
     const diffX = targetX - this.x;
-    this.lateralVel = diffX * 11;
+    this.lateralVel = diffX * 14.5;
     this.x += this.lateralVel * dt;
 
     // Vertical jump & gravity physics
     if (!this.grounded) {
-      this.vy -= 28 * dt;
+      this.vy -= 32 * dt;
       this.y += this.vy * dt;
       if (this.y <= 0) {
         this.y = 0;
@@ -341,17 +366,18 @@ export class MathRunnerSimulation {
     if (this.boostTimer > 0) this.boostTimer = Math.max(0, this.boostTimer - dt);
     if (this.stumbleTimer > 0) this.stumbleTimer = Math.max(0, this.stumbleTimer - dt);
 
-    // CONTINUOUS FORWARD RUNNING VELOCITY — never freezes when questions appear!
-    const escalate = this.mode === 'time_attack' ? Math.min(5, this.correctCount * 0.25) : 0;
-    const baseTarget = this.level.baseSpeed + escalate;
+    // CONTINUOUS HIGH-SPEED RUNNING VELOCITY — never freezes when questions appear!
+    // Progressive acceleration as player builds streaks and progresses through the run.
+    const progressAccel = Math.min(6.5, this.correctCount * 0.42 + this.combo * 0.28);
+    const baseTarget = this.level.baseSpeed + progressAccel;
     const desiredSpeed =
       this.boostTimer > 0
-        ? baseTarget * 1.45
+        ? baseTarget * 1.38
         : this.stumbleTimer > 0
-          ? baseTarget * 0.72
+          ? baseTarget * 0.8
           : baseTarget;
 
-    this.speed += (desiredSpeed - this.speed) * Math.min(1, dt * 8);
+    this.speed += (desiredSpeed - this.speed) * Math.min(1, dt * 8.5);
     this.z += this.speed * dt;
     this.collectAlongPath(events);
 
@@ -392,11 +418,11 @@ export class MathRunnerSimulation {
         }
       }
 
-      // Pace 3D holographic board & 3 portals smoothly in front of running MathBot
+      // Pace 3D holographic portals smoothly in front of running MathBot, visibly approaching as timer runs down
       const desiredLead =
         this.mode === 'practice'
-          ? 17.5
-          : Math.max(10.5, Math.min(19.5, 11.5 + (this.questionTimeRemainingSec / this.questionTimeLimitSec) * 8));
+          ? 24
+          : Math.max(10.5, 10.5 + (this.questionTimeRemainingSec / this.questionTimeLimitSec) * 32);
       this.gateWorldZ = this.z + desiredLead;
       return events;
     }
@@ -450,11 +476,12 @@ export class MathRunnerSimulation {
 
     for (const b of this.barriers) {
       if (b.hit) continue;
-      const bx = b.lane === 0 ? -2.4 : b.lane === 2 ? 2.4 : 0;
-      if (Math.abs(b.z - this.z) < 0.85 && Math.abs(bx - this.x) < 1.45 && this.y < 0.8) {
+      const bx = PORTAL_X[b.lane];
+      if (Math.abs(b.z - this.z) < 0.95 && Math.abs(bx - this.x) < 1.55 && this.y < 0.85) {
         b.hit = true;
         this.stumbleTimer = 0.65;
         this.combo = 0;
+        this.score = Math.max(0, this.score - 25);
         events.push({ type: 'barrier' });
       }
     }
