@@ -44,6 +44,7 @@ export interface GameHudState {
   roomCode?: string;
   playerCount?: number;
   statusText?: string;
+  isPaused?: boolean;
   isGameOver?: boolean;
   winnerName?: string;
   leaderboard?: Array<{ username: string; score: number; kills?: number; isSelf?: boolean }>;

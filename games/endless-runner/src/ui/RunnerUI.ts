@@ -1,3 +1,10 @@
+import {
+  injectGameUiKitStyles,
+  renderConfirmModalHtml,
+  renderFailShieldSvg,
+  renderInstructionsModalHtml,
+  type GameInstructionSpec,
+} from '@playgrid/game-sdk';
 import { ROBOT_SKINS, RUNNER_LEVELS, RUNNER_WORLDS, getLevelsByWorld } from '../config/levels.js';
 import type {
   LevelDifficulty,
@@ -42,6 +49,8 @@ export interface RunnerUICallbacks {
   onNextLevel(level: RunnerLevel): void;
   onCancelAutoAdvance(): void;
   onToggleMute(): void;
+  onSetVolume?(vol: number): void;
+  onGetAudioState?(): { muted: boolean; volume: number };
   onTouchLane(delta: -1 | 1): void;
   onTouchJump(): void;
   onTouchSlide(): void;
@@ -49,6 +58,31 @@ export interface RunnerUICallbacks {
 }
 
 const STYLE_ID = 'stratos-futuristic-robot-ui-v3';
+
+const RUNNER_INSTRUCTIONS: GameInstructionSpec = {
+  gameTitle: 'Stratos Runner 3D',
+  subtitle: 'Orbital Sky-Lane Runner',
+  objective: 'Dash through 30 orbital levels across 6 worlds, clear target distances and stage missions, and unlock all 6 robot chassis skins.',
+  controls: [
+    { action: 'Switch Lane', keys: ['A', 'D', '←', '→'] },
+    { action: 'Jump', keys: ['Space', 'W', '↑'] },
+    { action: 'Slide', keys: ['S', '↓'] },
+    { action: 'Pause', keys: ['P', 'Esc'] },
+  ],
+  howToPlay: [
+    'Switch between the 3 orbital lanes to dodge barriers and grab energy cores.',
+    'Jump over low walls, gears, and boulders; slide under overhead laser gates.',
+    'Pick up Shields, Magnets, Turbo Boosts, and 2x Coin power-ups.',
+  ],
+  scoringRules: [
+    'Score rises continuously with distance traveled, cores collected, and cleared obstacles.',
+    'Complete target distance and mission objectives to earn up to 3 stars.',
+  ],
+  specialMechanics: [
+    'Turbo Boost smashes straight through obstacles safely.',
+    'Shield absorbs one impact collision automatically.',
+  ],
+};
 
 function injectStyles(): void {
   if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return;
@@ -240,6 +274,7 @@ export class RunnerUI {
   private toastTimer: number | null = null;
   private countRafId: number | null = null;
   private confettiRafId: number | null = null;
+  private pauseSubModal: null | 'settings' | 'instructions' | 'confirm_restart' | 'confirm_exit' = null;
   private hudRefs: {
     score?: HTMLElement | null;
     distance?: HTMLElement | null;
@@ -259,6 +294,7 @@ export class RunnerUI {
 
   constructor(parent: HTMLElement, callbacks: RunnerUICallbacks) {
     injectStyles();
+    injectGameUiKitStyles();
     this.cb = callbacks;
     this.root = document.createElement('div');
     this.root.className = 'sr-overlay';
@@ -725,17 +761,113 @@ export class RunnerUI {
 
   public renderPause(muted: boolean): void {
     this.clearHudRefs();
-    this.root.innerHTML = `
-      <div class="sr-pe" style="position:absolute;inset:0;background:rgba(4,8,18,0.68);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px;">
-        <div class="sr-glass sr-modal-anim" style="width:100%;max-width:340px;border-radius:18px;padding:24px;text-align:center;">
-          <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;color:#38BDF8;text-transform:uppercase;">System Suspended</div>
-          <div style="font-size:24px;font-weight:900;margin:4px 0 18px;">PAUSED</div>
-          <div style="display:flex;flex-direction:column;gap:10px;">
-            <button type="button" id="sr-p-resume" class="sr-btn sr-btn-primary">Resume Mission</button>
-            <button type="button" id="sr-p-restart" class="sr-btn sr-btn-slate">Restart Level</button>
-            <button type="button" id="sr-p-mute" class="sr-btn sr-btn-slate">Sound: ${muted ? 'Off' : 'On'}</button>
-            <button type="button" id="sr-p-map" class="sr-btn sr-btn-slate">Level Select</button>
+    const audio = this.cb.onGetAudioState?.() ?? { muted, volume: 0.75 };
+
+    if (this.pauseSubModal === 'instructions') {
+      this.root.innerHTML = renderInstructionsModalHtml(RUNNER_INSTRUCTIONS, {
+        accentHex: '#38BDF8',
+        secondaryHex: '#818CF8',
+        radiusPx: 20,
+      });
+      this.root.querySelector('[data-inst-close]')?.addEventListener('click', () => {
+        this.pauseSubModal = null;
+        this.renderPause(audio.muted);
+      });
+      return;
+    }
+
+    if (this.pauseSubModal === 'confirm_restart' || this.pauseSubModal === 'confirm_exit') {
+      const isRestart = this.pauseSubModal === 'confirm_restart';
+      this.root.innerHTML = renderConfirmModalHtml({
+        title: isRestart ? 'Restart Mission?' : 'Exit to Level Select?',
+        message: 'Your current progress in this round will be lost.',
+        confirmLabel: isRestart ? 'Restart' : 'Exit Game',
+        danger: !isRestart,
+        accentHex: '#38BDF8',
+      });
+      this.root.querySelector('[data-confirm-cancel]')?.addEventListener('click', () => {
+        this.pauseSubModal = null;
+        this.renderPause(audio.muted);
+      });
+      this.root.querySelector('[data-confirm-ok]')?.addEventListener('click', () => {
+        const act = this.pauseSubModal;
+        this.pauseSubModal = null;
+        this.cb.onUserInteract();
+        if (act === 'confirm_restart') this.cb.onRestart();
+        else this.cb.onBackToMap();
+      });
+      return;
+    }
+
+    if (this.pauseSubModal === 'settings') {
+      this.root.innerHTML = `
+        <div class="pg-backdrop" role="dialog" aria-modal="true" aria-label="Stratos Runner Sound Settings">
+          <div class="pg-modal" style="max-width:410px;--pg-accent:#38BDF8;--pg-accent-dark:#0284C7;border-color:rgba(56,189,248,0.45);display:flex;flex-direction:column;gap:14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;color:#38BDF8;text-transform:uppercase;">Stratos Runner 3D</div>
+                <div style="font-size:19px;font-weight:900;">Sound &amp; Audio Settings</div>
+              </div>
+              <button type="button" id="sr-s-back" class="pg-btn pg-btn-secondary" style="padding:6px 12px;font-size:12px;">Back</button>
+            </div>
+            <div style="padding:12px;border-radius:12px;background:rgba(15,23,42,0.84);border:1px solid rgba(148,163,184,0.18);display:flex;flex-direction:column;gap:12px;">
+              <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;">
+                <span>Sound Effects</span>
+                <button type="button" id="sr-s-mute" class="pg-btn ${audio.muted ? 'pg-btn-secondary' : 'pg-btn-primary'}" style="padding:5px 12px;font-size:11px;">${audio.muted ? 'Muted' : 'Active'}</button>
+              </label>
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:5px;">
+                  <span>Master Volume</span>
+                  <span id="sr-vol-lbl">${Math.round(audio.volume * 100)}%</span>
+                </div>
+                <input id="sr-vol-range" type="range" min="0" max="100" value="${Math.round(audio.volume * 100)}" style="width:100%;accent-color:#38BDF8;" />
+              </div>
+            </div>
+            <div style="display:flex;justify-content:space-between;gap:10px;">
+              <button type="button" id="sr-s-reset" class="pg-btn pg-btn-ghost" style="font-size:12px;">Reset Audio</button>
+              <button type="button" id="sr-s-done" class="pg-btn pg-btn-primary">Done</button>
+            </div>
           </div>
+        </div>
+      `;
+      const closeSettings = () => {
+        this.pauseSubModal = null;
+        this.renderPause(this.cb.onGetAudioState?.().muted ?? audio.muted);
+      };
+      this.root.querySelector('#sr-s-back')?.addEventListener('click', closeSettings);
+      this.root.querySelector('#sr-s-done')?.addEventListener('click', closeSettings);
+      this.root.querySelector('#sr-s-mute')?.addEventListener('click', () => {
+        this.cb.onUserInteract();
+        this.cb.onToggleMute();
+        this.renderPause(this.cb.onGetAudioState?.().muted ?? !audio.muted);
+      });
+      this.root.querySelector<HTMLInputElement>('#sr-vol-range')?.addEventListener('input', (e) => {
+        const val = Number((e.target as HTMLInputElement).value);
+        const lbl = this.root.querySelector('#sr-vol-lbl');
+        if (lbl) lbl.textContent = `${val}%`;
+        this.cb.onSetVolume?.(val / 100);
+      });
+      this.root.querySelector('#sr-s-reset')?.addEventListener('click', () => {
+        if (this.cb.onGetAudioState?.().muted) this.cb.onToggleMute();
+        this.cb.onSetVolume?.(0.75);
+        this.renderPause(false);
+      });
+      return;
+    }
+
+    this.root.innerHTML = `
+      <div class="pg-backdrop" role="dialog" aria-modal="true" aria-label="Game Paused">
+        <div class="pg-modal" style="max-width:370px;text-align:center;--pg-accent:#38BDF8;--pg-accent-dark:#0284C7;border-color:rgba(56,189,248,0.45);display:flex;flex-direction:column;gap:10px;">
+          <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;color:#38BDF8;text-transform:uppercase;">Stratos Runner 3D</div>
+          <h2 style="margin:0;font-size:24px;font-weight:900;color:#FFFFFF;">Game Paused</h2>
+          <p style="margin:0 0 4px;font-size:12px;color:#94A3B8;">Orbital run &amp; power-up timers are paused.</p>
+          <button type="button" id="sr-p-resume" class="pg-btn pg-btn-primary">Resume Game</button>
+          <button type="button" id="sr-p-restart" class="pg-btn pg-btn-secondary">Restart Game</button>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <button type="button" id="sr-p-settings" class="pg-btn pg-btn-secondary" style="font-size:12px;">Sound Settings</button>
+            <button type="button" id="sr-p-help" class="pg-btn pg-btn-secondary" style="font-size:12px;">Instructions</button>
+          </div>
+          <button type="button" id="sr-p-map" class="pg-btn pg-btn-danger" style="background:rgba(244,63,94,0.14);border-color:rgba(251,113,133,0.4);color:#FDA4AF;">Exit to Levels</button>
         </div>
       </div>
     `;
@@ -744,18 +876,20 @@ export class RunnerUI {
       this.cb.onTogglePause();
     });
     this.root.querySelector('#sr-p-restart')?.addEventListener('click', () => {
-      this.cb.onUserInteract();
-      this.cb.onRestart();
+      this.pauseSubModal = 'confirm_restart';
+      this.renderPause(audio.muted);
     });
-    this.root.querySelector('#sr-p-mute')?.addEventListener('click', () => {
-      this.cb.onUserInteract();
-      this.cb.onToggleMute();
-      const btn = this.root.querySelector('#sr-p-mute');
-      if (btn) btn.textContent = btn.textContent?.includes('Off') ? 'Sound: On' : 'Sound: Off';
+    this.root.querySelector('#sr-p-settings')?.addEventListener('click', () => {
+      this.pauseSubModal = 'settings';
+      this.renderPause(audio.muted);
+    });
+    this.root.querySelector('#sr-p-help')?.addEventListener('click', () => {
+      this.pauseSubModal = 'instructions';
+      this.renderPause(audio.muted);
     });
     this.root.querySelector('#sr-p-map')?.addEventListener('click', () => {
-      this.cb.onUserInteract();
-      this.cb.onBackToMap();
+      this.pauseSubModal = 'confirm_exit';
+      this.renderPause(audio.muted);
     });
   }
 
@@ -805,9 +939,9 @@ export class RunnerUI {
     this.root.innerHTML = `
       <div class="sr-pe" style="position:absolute;inset:0;background:rgba(4,8,18,0.72);backdrop-filter:blur(9px);display:flex;align-items:center;justify-content:center;padding:16px;">
         <canvas id="sr-confetti-canvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"></canvas>
-        <div class="sr-glass sr-modal-anim" style="position:relative;width:100%;max-width:460px;border-radius:20px;padding:22px 24px;text-align:center;border-color:${victory ? `${world.accentHex}77` : 'rgba(239,68,68,0.45)'};">
+        <div class="sr-glass sr-modal-anim ${victory ? '' : 'pg-fail-enter'}" style="position:relative;width:100%;max-width:460px;border-radius:20px;padding:22px 24px;text-align:center;border-color:${victory ? `${world.accentHex}77` : 'rgba(239,68,68,0.45)'};">
           <div style="display:flex;justify-content:center;margin-bottom:6px;">
-            ${victory ? trophySvg(world.accentHex) : `<div style="width:52px;height:52px;border-radius:16px;background:rgba(239,68,68,0.16);border:1px solid rgba(239,68,68,0.45);display:flex;align-items:center;justify-content:center;color:#F87171;font-weight:900;font-size:22px;">!</div>`}
+            ${victory ? `<span class="pg-trophy-float">${trophySvg(world.accentHex)}</span>` : renderFailShieldSvg(54)}
           </div>
           <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;text-transform:uppercase;color:${victory ? world.accentHex : '#F87171'};">
             World ${world.id} &middot; Level ${level.id}: ${escapeHtml(level.name)}

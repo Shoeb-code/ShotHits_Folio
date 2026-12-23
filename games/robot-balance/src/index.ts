@@ -190,6 +190,25 @@ export class RobotBalance3DGame implements GameInstance {
         }
         if (this.screen === 'paused') this.ui?.renderPause(this.settings);
       },
+      onResetSettings: () => {
+        this.settings = {
+          sfxEnabled: true,
+          musicEnabled: true,
+          sfxVolume: 0.75,
+          graphicsQuality: 'high',
+          cameraSensitivity: 0.85,
+          cameraSensitivityTier: 'low',
+          cameraFollowStrength: 'medium',
+          cameraDistance: 'normal',
+          cameraHeight: 'normal',
+          cameraAutoFollow: true,
+          controlSensitivity: 1.0,
+        };
+        this.saveSettings();
+        this.audio.configure(false, this.settings.sfxVolume);
+        this.engine?.setHardwareScalingLevel(1);
+        return this.settings;
+      },
       onResetCamera: () => {
         this.cameraCtrl?.resetManualCamera();
         this.ui?.showToast('Camera Reset');
@@ -702,6 +721,7 @@ export class RobotBalance3DGame implements GameInstance {
   public pause(): void {
     if (this.screen === 'playing') {
       this.screen = 'paused';
+      this.context?.onHudUpdate?.({ isPaused: true });
       this.ui?.renderPause(this.settings);
     }
   }
@@ -709,6 +729,7 @@ export class RobotBalance3DGame implements GameInstance {
   public resume(): void {
     if (this.screen === 'paused') {
       this.screen = 'playing';
+      this.context?.onHudUpdate?.({ isPaused: false });
       this.ui?.mountHud(this.buildHudData(), false);
       this.canvas?.focus();
     }

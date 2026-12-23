@@ -173,6 +173,21 @@ export class MathBotRush3DGame implements GameInstance {
           sfxVolume: next.sfxVolume,
           musicVolume: next.musicVolume,
         });
+        if (patch.graphicsQuality && this.engine) {
+          const scale = patch.graphicsQuality === 'low' ? 1.5 : patch.graphicsQuality === 'medium' ? 1.15 : 1;
+          this.engine.setHardwareScalingLevel(scale);
+        }
+      },
+      onResetSettings: () => {
+        const next = this.progress.resetSettings();
+        this.audio.configure({
+          sfxMuted: (this.context?.muted ?? false) || !next.sfxEnabled,
+          musicEnabled: next.musicEnabled && !(this.context?.muted ?? false),
+          sfxVolume: next.sfxVolume,
+          musicVolume: next.musicVolume,
+        });
+        if (this.engine) this.engine.setHardwareScalingLevel(1);
+        return next;
       },
       onToggleSfxMute: () => {
         const cur = this.progress.getSettings();
@@ -736,6 +751,7 @@ export class MathBotRush3DGame implements GameInstance {
             ? Math.ceil(snap.questionTimeRemainingSec)
             : undefined,
         statusText: snap.question?.prompt,
+        isPaused: false,
       });
     }
   }
@@ -744,6 +760,7 @@ export class MathBotRush3DGame implements GameInstance {
     this.screen = 'hub';
     this.sim = null;
     this.buildPreviewCourse();
+    this.context?.onHudUpdate?.({ isPaused: false, statusText: 'World Map' });
     this.ui?.renderHub(this.progress.getProgress(), this.progress.getSettings());
   }
 
@@ -755,6 +772,7 @@ export class MathBotRush3DGame implements GameInstance {
     if (this.screen !== 'playing') return;
     this.screen = 'paused';
     this.audio.stopMusicLoop();
+    this.context?.onHudUpdate?.({ isPaused: true });
     this.ui?.renderPause(this.progress.getProgress(), this.progress.getSettings());
   }
 
@@ -763,6 +781,7 @@ export class MathBotRush3DGame implements GameInstance {
     this.pausedByVisibility = false;
     this.screen = 'playing';
     this.audio.unlock();
+    this.context?.onHudUpdate?.({ isPaused: false });
     this.ui?.mountHud(this.buildHudSnapshot());
     this.canvas?.focus();
   }

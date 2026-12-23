@@ -209,6 +209,13 @@ export class EndlessRunner3DGame implements GameInstance {
         this.audio.configure(nextMuted, this.audio.getVolume());
         this.refreshCurrentScreen();
       },
+      onSetVolume: (vol) => {
+        this.audio.configure(vol === 0 ? true : this.audio.isMuted(), vol);
+      },
+      onGetAudioState: () => ({
+        muted: this.audio.isMuted(),
+        volume: this.audio.getVolume(),
+      }),
       onTouchLane: (delta) => this.shiftLane(delta),
       onTouchJump: () => this.triggerJump(),
       onTouchSlide: () => this.triggerSlide(),
@@ -903,6 +910,7 @@ export class EndlessRunner3DGame implements GameInstance {
   public pause(): void {
     if (this.screen === 'racing') {
       this.screen = 'paused';
+      this.context?.onHudUpdate?.({ isPaused: true });
       this.ui?.renderPause(this.audio.isMuted());
     }
   }
@@ -910,6 +918,7 @@ export class EndlessRunner3DGame implements GameInstance {
   public resume(): void {
     if (this.screen === 'paused') {
       this.screen = 'racing';
+      this.context?.onHudUpdate?.({ isPaused: false });
       this.ui?.mountHud(this.buildHudState());
       this.canvas?.focus();
     }

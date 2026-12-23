@@ -119,6 +119,10 @@ export class ProgressManager {
     return this.getSettings();
   }
 
+  public resetSettings(): MathSettings {
+    return this.updateSettings(createDefaultSettings());
+  }
+
   public getProgress(): PlayerProgressState {
     return this.state;
   }
