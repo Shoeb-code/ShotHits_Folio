@@ -11,7 +11,7 @@ export interface GameVisualTheme {
   pillText: string;
   badgeVariant: 'cyan' | 'emerald' | 'amber' | 'violet' | 'indigo' | 'rose';
   roundedStyle: 'rounded-2xl' | 'rounded-3xl';
-  emblem: 'bot' | 'marble' | 'gyro' | 'runner' | 'car' | 'crosshair' | 'hex' | 'orbit' | 'tower';
+  emblem: 'bot' | 'marble' | 'gyro' | 'runner' | 'car' | 'crosshair' | 'hex' | 'orbit' | 'tower' | 'droplet';
   objective: string;
   howToPlay: string[];
   scoringRules: string[];
@@ -263,6 +263,33 @@ const THEMES: Record<string, GameVisualTheme> = {
     specialMechanics: [
       'Real Three.js 3D overhang slicing with gravity and rotational tumble physics.',
       'Dynamic altitude sky transitions and 5x consecutive Perfect width recovery.',
+    ],
+  },
+  'water-sort-3d': {
+    slug: 'water-sort-3d',
+    subtitle: 'Babylon.js 3D Liquid Sorting',
+    accentHex: '#38BDF8',
+    secondaryHex: '#8B5CF6',
+    headerBg: 'linear-gradient(135deg, rgba(8, 13, 28, 0.96) 0%, rgba(16, 28, 52, 0.95) 100%)',
+    borderColor: 'rgba(56, 189, 248, 0.38)',
+    pillBg: 'rgba(56, 189, 248, 0.16)',
+    pillText: '#BAE6FD',
+    badgeVariant: 'cyan',
+    roundedStyle: 'rounded-2xl',
+    emblem: 'droplet',
+    objective: 'Pour coloured liquids between 3D borosilicate glass tubes until every filled tube contains 4 matching units.',
+    howToPlay: [
+      'Click or tap a glass tube to lift it, then tap a valid destination tube to pour.',
+      'Only empty tubes or matching top colours with free space can accept a pour.',
+      'Use Undo (Z), Hint (H), Restart (R), or +1 Tube anytime.',
+    ],
+    scoringRules: [
+      'Earn 1–3 Stars based on moves used vs the solver-verified Par target.',
+      'Completed levels grant Alchemist Crystals for extra sorting tubes.',
+    ],
+    specialMechanics: [
+      '120 solver-verified solvable levels across Easy, Medium, Hard & Expert.',
+      'Procedural tilted pouring stream and meniscus filling animations.',
     ],
   },
 };

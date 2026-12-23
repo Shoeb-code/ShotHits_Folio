@@ -297,6 +297,34 @@ async function main() {
       playCount: 1260,
       cats: ['arcade', 'puzzle', '3d-games', 'casual-games', 'action'],
     },
+    {
+      title: 'Water Sort Puzzle 3D',
+      slug: 'water-sort-3d',
+      shortDescription: '120-level 3D borosilicate liquid sorting puzzle with realistic PBR glass and pour physics.',
+      description:
+        'Sort vibrant layered liquids across transparent 3D glass tubes across 120 solver-verified levels with Babylon.js PBR glass shaders and tilted pouring animations.',
+      instructions: 'Click or tap a tube to lift it, then tap a matching or empty tube to pour.',
+      thumbnail: '/thumbnails/water-sort-3d.svg',
+      bannerImage: '/thumbnails/water-sort-3d.svg',
+      engine: GameEngine.babylonjs,
+      gameType: GameDimension.dim_3d,
+      playerMode: PlayerMode.singleplayer,
+      assetLocation: '/games/water-sort-3d',
+      launchConfig: { entryModule: '@playgrid/game-water-sort', allowFullscreen: true, supportsWebGPU: true, recommendedBackend: 'webgl2' },
+      controls: [
+        { action: 'Select / Pour Tube', keys: ['Click', 'Tap'], touchLabel: 'TAP TUBE' },
+        { action: 'Undo / Hint', keys: ['Z', 'H'], touchLabel: 'UNDO / HINT' },
+        { action: 'Restart / Pause', keys: ['R', 'Esc'], touchLabel: 'PAUSE' },
+      ],
+      supportedDevices: ['desktop', 'mobile', 'tablet'],
+      version: '1.0.0',
+      status: GameStatus.published,
+      featured: true,
+      trending: true,
+      rating: 4.9,
+      playCount: 1180,
+      cats: ['puzzle', 'casual-games', '3d-games', 'arcade'],
+    },
   ];
 
   for (const g of seededGames) {

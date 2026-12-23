@@ -29,6 +29,7 @@ const CUSTOM_UI_SLUGS = new Set([
   'mathbot-rush-3d',
   'marble-rush-3d',
   'tower-master-3d',
+  'water-sort-3d',
 ]);
 
 function createConfiguredLoader(): GameLoader {
@@ -66,6 +67,10 @@ function createConfiguredLoader(): GameLoader {
   loader.registerInternal('tower-master-3d', async () => {
     const mod = await import('@playgrid/game-tower-master');
     return mod.createTowerMasterGame;
+  });
+  loader.registerInternal('water-sort-3d', async () => {
+    const mod = await import('@playgrid/game-water-sort');
+    return mod.createWaterSortGame;
   });
   loader.registerInternal('strike-sector-arena', async () => {
     const mod = await import('@playgrid/game-multiplayer-arena');
@@ -431,7 +436,9 @@ export function GamePlayerClient({
       {/* Main Game Viewport */}
       <div
         className={`relative ${visualTheme.roundedStyle} overflow-hidden bg-black ${
-          game.slug === 'tower-master-3d' ? 'aspect-[4/5] sm:aspect-video' : 'aspect-[16/10] sm:aspect-video'
+          game.slug === 'tower-master-3d' || game.slug === 'water-sort-3d'
+            ? 'aspect-[4/5] sm:aspect-video'
+            : 'aspect-[16/10] sm:aspect-video'
         } w-full shadow-2xl`}
         style={{
           border: `1px solid ${visualTheme.borderColor}`,
