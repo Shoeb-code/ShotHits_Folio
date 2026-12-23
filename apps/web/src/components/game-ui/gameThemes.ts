@@ -11,7 +11,7 @@ export interface GameVisualTheme {
   pillText: string;
   badgeVariant: 'cyan' | 'emerald' | 'amber' | 'violet' | 'indigo' | 'rose';
   roundedStyle: 'rounded-2xl' | 'rounded-3xl';
-  emblem: 'bot' | 'marble' | 'gyro' | 'runner' | 'car' | 'crosshair' | 'hex' | 'orbit';
+  emblem: 'bot' | 'marble' | 'gyro' | 'runner' | 'car' | 'crosshair' | 'hex' | 'orbit' | 'tower';
   objective: string;
   howToPlay: string[];
   scoringRules: string[];
@@ -236,6 +236,33 @@ const THEMES: Record<string, GameVisualTheme> = {
     specialMechanics: [
       'Dynamic flare ring switching and escalating angular velocity.',
       'Instant-response single-button arcade control scheme.',
+    ],
+  },
+  'tower-master-3d': {
+    slug: 'tower-master-3d',
+    subtitle: 'Three.js 3D Block Stacker',
+    accentHex: '#F59E0B',
+    secondaryHex: '#38BDF8',
+    headerBg: 'linear-gradient(135deg, rgba(12, 16, 28, 0.96) 0%, rgba(28, 22, 18, 0.95) 100%)',
+    borderColor: 'rgba(245, 158, 11, 0.38)',
+    pillBg: 'rgba(245, 158, 11, 0.16)',
+    pillText: '#FDE68A',
+    badgeVariant: 'amber',
+    roundedStyle: 'rounded-2xl',
+    emblem: 'tower',
+    objective: 'Stack moving beveled 3D architectural blocks as high as possible while keeping overhang alignment tight.',
+    howToPlay: [
+      'Wait for the moving block to center over the top floor of the tower.',
+      'Press Space, Left Click, or Tap anywhere to drop the block.',
+      'Align tightly for Perfect streaks to earn bonus points and recover block width.',
+    ],
+    scoringRules: [
+      'Normal placement: +10 PTS · Good: +20 PTS · Close save: +15 PTS.',
+      'Perfect placement: +50 PTS plus ascending combo bonus (doubled on milestone floors).',
+    ],
+    specialMechanics: [
+      'Real Three.js 3D overhang slicing with gravity and rotational tumble physics.',
+      'Dynamic altitude sky transitions and 5x consecutive Perfect width recovery.',
     ],
   },
 };

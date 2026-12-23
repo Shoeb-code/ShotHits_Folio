@@ -269,6 +269,34 @@ async function main() {
       playCount: 980,
       cats: ['arcade', 'adventure', '3d-games', 'casual-games', 'action'],
     },
+    {
+      title: 'Tower Master 3D',
+      slug: 'tower-master-3d',
+      shortDescription: 'Precision 3D architectural block-stacking arcade with real overlap slicing.',
+      description:
+        'Stack moving beveled 3D blocks skyward in Tower Master 3D. Time every drop to keep your tower aligned, slice overhanging edges into tumbling physics debris, chain consecutive Perfect placements for combo multipliers, and ascend through shifting sky altitudes.',
+      instructions: 'Press Space or Click/Tap anywhere on the stage to drop each moving block cleanly onto the tower.',
+      thumbnail: '/thumbnails/tower-master-3d.svg',
+      bannerImage: '/thumbnails/tower-master-3d.svg',
+      engine: GameEngine.threejs,
+      gameType: GameDimension.dim_3d,
+      playerMode: PlayerMode.singleplayer,
+      assetLocation: '/games/tower-master-3d',
+      launchConfig: { entryModule: '@playgrid/game-tower-master', allowFullscreen: true, supportsWebGPU: false, recommendedBackend: 'webgl2' },
+      controls: [
+        { action: 'Drop Block', keys: ['Space', 'Click'], touchLabel: 'TAP / DROP' },
+        { action: 'Pause / Resume', keys: ['Esc'], touchLabel: 'PAUSE' },
+        { action: 'Quick Restart', keys: ['R'], touchLabel: 'RESTART' },
+      ],
+      supportedDevices: ['desktop', 'mobile', 'tablet'],
+      version: '1.0.0',
+      status: GameStatus.published,
+      featured: true,
+      trending: true,
+      rating: 4.9,
+      playCount: 1260,
+      cats: ['arcade', 'puzzle', '3d-games', 'casual-games', 'action'],
+    },
   ];
 
   for (const g of seededGames) {
