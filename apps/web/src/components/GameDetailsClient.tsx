@@ -13,6 +13,7 @@ import { HexGridVaultExperience } from '@/components/vault/HexGridVaultExperienc
 import { RobotBalanceExperience } from '@/components/balance/RobotBalanceExperience';
 import { MathBotRushExperience } from '@/components/mathbot/MathBotRushExperience';
 import { MarbleRushExperience } from '@/components/marble/MarbleRushExperience';
+import { TowerMasterExperience } from '@/components/tower/TowerMasterExperience';
 import { apiFetch } from '@/lib/api-client';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -47,6 +48,9 @@ export function GameDetailsClient({
   }
   if (game.slug === 'marble-rush-3d') {
     return <MarbleRushExperience game={game} similar={similar} />;
+  }
+  if (game.slug === 'tower-master-3d') {
+    return <TowerMasterExperience game={game} similar={similar} />;
   }
 
   const isMultiplayer = game.playerMode === 'multiplayer' || game.playerMode === 'both';

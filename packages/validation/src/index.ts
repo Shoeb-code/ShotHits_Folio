@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const GameEngineSchema = z.enum(['babylonjs', 'phaser3', 'html5', 'unity-webgl']);
+export const GameEngineSchema = z.enum(['babylonjs', 'threejs', 'phaser3', 'html5', 'unity-webgl']);
 export const GameDimensionSchema = z.enum(['2d', '3d']);
 export const PlayerModeSchema = z.enum(['singleplayer', 'multiplayer', 'both']);
 export const GameStatusSchema = z.enum(['draft', 'published', 'archived', 'maintenance']);

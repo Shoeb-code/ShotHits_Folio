@@ -1,4 +1,4 @@
-export type GameEngine = 'babylonjs' | 'phaser3' | 'html5' | 'unity-webgl';
+export type GameEngine = 'babylonjs' | 'threejs' | 'phaser3' | 'html5' | 'unity-webgl';
 
 export type GameDimension = '2d' | '3d';
 

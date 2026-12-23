@@ -13,6 +13,7 @@ import {
   Gauge,
   HelpCircle,
   Hexagon,
+  Layers,
   Maximize2,
   Minimize2,
   Orbit,
@@ -46,6 +47,8 @@ function renderEmblem(emblem: GameVisualTheme['emblem'], color: string) {
       return <Hexagon className={cls} style={{ color }} />;
     case 'orbit':
       return <Orbit className={cls} style={{ color }} />;
+    case 'tower':
+      return <Layers className={cls} style={{ color }} />;
   }
 }
 

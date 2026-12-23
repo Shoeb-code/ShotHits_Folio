@@ -19,6 +19,8 @@ import { usePlayerPrefsStore } from '@/store/usePlayerPrefsStore';
 import { GameHeader } from './game-ui/GameHeader';
 import { GameModals, type ShellModalKind } from './game-ui/GameModals';
 import { getGameVisualTheme } from './game-ui/gameThemes';
+import { TowerMasterOverlay } from './tower/TowerMasterOverlay';
+import type { TowerMaster3DGame, TowerPlacementResult, TowerSnapshot } from '@playgrid/game-tower-master';
 
 const CUSTOM_UI_SLUGS = new Set([
   'apex-circuit-3d',
@@ -26,6 +28,7 @@ const CUSTOM_UI_SLUGS = new Set([
   'robot-balance-3d',
   'mathbot-rush-3d',
   'marble-rush-3d',
+  'tower-master-3d',
 ]);
 
 function createConfiguredLoader(): GameLoader {
@@ -59,6 +62,10 @@ function createConfiguredLoader(): GameLoader {
   loader.registerInternal('marble-rush-3d', async () => {
     const mod = await import('@playgrid/game-marble-rush');
     return mod.createMarbleRushGame;
+  });
+  loader.registerInternal('tower-master-3d', async () => {
+    const mod = await import('@playgrid/game-tower-master');
+    return mod.createTowerMasterGame;
   });
   loader.registerInternal('strike-sector-arena', async () => {
     const mod = await import('@playgrid/game-multiplayer-arena');
@@ -106,6 +113,8 @@ export function GamePlayerClient({
   const [metrics, setMetrics] = useState<PerformanceMetrics | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [bestScore, setBestScore] = useState(0);
+  const [towerSnapshot, setTowerSnapshot] = useState<TowerSnapshot | null>(null);
+  const [towerLastPlacement, setTowerLastPlacement] = useState<TowerPlacementResult | null>(null);
 
   const mpMode =
     (searchParams.get('mode') as 'matchmaking' | 'private_create' | 'private_join') ?? 'matchmaking';
@@ -252,6 +261,13 @@ export function GamePlayerClient({
       });
 
       instanceRef.current = instance;
+      if (game.slug === 'tower-master-3d') {
+        const tm = instance as TowerMaster3DGame;
+        tm.setHostBridge({
+          onSnapshot: (snap) => setTowerSnapshot(snap),
+          onPlacement: (res) => setTowerLastPlacement(res),
+        });
+      }
       instance.start();
       setLoading(false);
     } catch (err) {
@@ -414,13 +430,35 @@ export function GamePlayerClient({
 
       {/* Main Game Viewport */}
       <div
-        className={`relative ${visualTheme.roundedStyle} overflow-hidden bg-black aspect-[16/10] sm:aspect-video w-full shadow-2xl`}
+        className={`relative ${visualTheme.roundedStyle} overflow-hidden bg-black ${
+          game.slug === 'tower-master-3d' ? 'aspect-[4/5] sm:aspect-video' : 'aspect-[16/10] sm:aspect-video'
+        } w-full shadow-2xl`}
         style={{
           border: `1px solid ${visualTheme.borderColor}`,
           boxShadow: `0 28px 68px -22px rgba(0,0,0,0.85), 0 0 36px -18px ${visualTheme.accentHex}44`,
         }}
       >
         <div ref={stageRef} className="w-full h-full" />
+
+        {!loading && !errorMsg && game.slug === 'tower-master-3d' && towerSnapshot && (
+          <TowerMasterOverlay
+            snapshot={towerSnapshot}
+            lastPlacement={towerLastPlacement}
+            muted={prefs.muted}
+            volume={prefs.volume}
+            quality={prefs.quality}
+            onStartPlay={() => (instanceRef.current as TowerMaster3DGame | null)?.startPlay()}
+            onDrop={() => (instanceRef.current as TowerMaster3DGame | null)?.dropBlock()}
+            onPause={handleTogglePause}
+            onResume={handleTogglePause}
+            onRestart={handleConfirmRestart}
+            onReturnToMenu={() => (instanceRef.current as TowerMaster3DGame | null)?.returnToMenu()}
+            onExitToLobby={() => void handleConfirmExit()}
+            onToggleMute={toggleMute}
+            onChangeVolume={changeVolume}
+            onChangeQuality={applyQuality}
+          />
+        )}
 
         {/* Live Telemetry Overlay for non-custom-UI games (Arena & HTML5 games) */}
         {!loading && !errorMsg && !isCustomUiGame && (
