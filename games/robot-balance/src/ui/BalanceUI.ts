@@ -1,3 +1,13 @@
+import {
+  animateNumberCountUp,
+  injectGameUiKitStyles,
+  renderConfirmModalHtml,
+  renderFailShieldSvg,
+  renderInstructionsModalHtml,
+  renderStarSvg,
+  renderTrophySvg,
+  type GameInstructionSpec,
+} from '@playgrid/game-sdk';
 import { BALANCE_LEVELS, BALANCE_WORLDS, getBalanceLevelsByWorld } from '../config/levels.js';
 import type {
   BalanceLevelDefinition,
@@ -33,6 +43,7 @@ export interface BalanceUICallbacks {
   onToggleSound(): void;
   onVolumeChange(vol: number): void;
   onUpdateSettings(partial: Partial<BalanceSettings>): void;
+  onResetSettings(): BalanceSettings;
   onResetCamera(): void;
   onOpenSettings(): void;
   onRetryCheckpoint(): void;
@@ -45,6 +56,32 @@ export interface BalanceUICallbacks {
   onTouchJump(): void;
   onUserInteract(): void;
 }
+
+const BALANCE_INSTRUCTIONS: GameInstructionSpec = {
+  gameTitle: 'Robot Balance 3D',
+  subtitle: 'Gyro Physics Balance Platformer',
+  objective: 'Keep your gyro-stabilized robot upright across narrow beams, rotating gears, and crosswinds to reach each stage finish beacon.',
+  controls: [
+    { action: 'Move Robot', keys: ['W', 'A', 'S', 'D'] },
+    { action: 'Counter-Lean Balance', keys: ['Q', 'E'] },
+    { action: 'Jump', keys: ['Space'] },
+    { action: 'Orbit Camera', keys: ['Drag', 'Swipe'] },
+    { action: 'Retry Checkpoint / Reset Cam', keys: ['R', 'C'] },
+  ],
+  howToPlay: [
+    'Watch the top-center stability bar and roll needle while crossing narrow beams.',
+    'Tap or hold Q / E to counter-lean against tilting platforms and wind gusts.',
+    'Activate checkpoints along the route and collect energy crystals.',
+  ],
+  scoringRules: [
+    'Stars (1–3) depend on average stability %, completion time vs par, and crystals.',
+    'Fewer falls boost your stability score and bonus coin payout.',
+  ],
+  specialMechanics: [
+    'Slippery cryo beams, crosswind zones, bounce pads, and zero-G platforms.',
+    'Independent manual camera orbit that never alters movement steering.',
+  ],
+};
 
 const STYLE_ID = 'robot-balance-ui-styles-v1';
 
@@ -173,6 +210,8 @@ export class BalanceUI {
   private root: HTMLDivElement;
   private cb: BalanceUICallbacks;
   private toastTimer: number | null = null;
+  private pauseSubModal: null | 'settings' | 'instructions' | 'confirm_restart' | 'confirm_exit' = null;
+  private cancelScoreAnim: (() => void) | null = null;
   private hudRefs: {
     cp?: HTMLElement | null;
     prog?: HTMLElement | null;
@@ -190,6 +229,7 @@ export class BalanceUI {
 
   constructor(parent: HTMLElement, callbacks: BalanceUICallbacks) {
     injectStyles();
+    injectGameUiKitStyles();
     this.cb = callbacks;
     this.root = document.createElement('div');
     this.root.className = 'rb-overlay';
@@ -572,104 +612,176 @@ export class BalanceUI {
 
   public renderPause(settings: BalanceSettings): void {
     this.hudRefs = {};
+    this.cancelScoreAnim?.();
+    this.cancelScoreAnim = null;
+
+    if (this.pauseSubModal === 'instructions') {
+      this.root.innerHTML = renderInstructionsModalHtml(BALANCE_INSTRUCTIONS, {
+        accentHex: '#0EA5E9',
+        secondaryHex: '#FACC15',
+        radiusPx: 20,
+      });
+      this.root.querySelector('[data-inst-close]')?.addEventListener('click', () => {
+        this.pauseSubModal = null;
+        this.renderPause(settings);
+      });
+      return;
+    }
+
+    if (this.pauseSubModal === 'confirm_restart' || this.pauseSubModal === 'confirm_exit') {
+      const isRestart = this.pauseSubModal === 'confirm_restart';
+      this.root.innerHTML = renderConfirmModalHtml({
+        title: isRestart ? 'Restart Level?' : 'Exit to Level Select?',
+        message: 'Your current progress in this round will be lost.',
+        confirmLabel: isRestart ? 'Restart' : 'Exit Game',
+        danger: !isRestart,
+        accentHex: '#0EA5E9',
+      });
+      this.root.querySelector('[data-confirm-cancel]')?.addEventListener('click', () => {
+        this.pauseSubModal = null;
+        this.renderPause(settings);
+      });
+      this.root.querySelector('[data-confirm-ok]')?.addEventListener('click', () => {
+        const act = this.pauseSubModal;
+        this.pauseSubModal = null;
+        this.cb.onUserInteract();
+        if (act === 'confirm_restart') this.cb.onRestartLevel();
+        else this.cb.onBackToLevels();
+      });
+      return;
+    }
+
+    if (this.pauseSubModal === 'settings') {
+      this.root.innerHTML = `
+        <div class="pg-backdrop" role="dialog" aria-modal="true" aria-label="Robot Balance Settings">
+          <div class="pg-modal" style="max-width:440px;--pg-accent:#0EA5E9;--pg-accent-dark:#0284C7;border-color:rgba(14,165,233,0.45);display:flex;flex-direction:column;gap:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;color:#0EA5E9;text-transform:uppercase;">Robot Balance 3D</div>
+                <div style="font-size:19px;font-weight:900;">Audio, Controls &amp; Camera</div>
+              </div>
+              <button type="button" id="rb-s-close" class="pg-btn pg-btn-secondary" style="padding:6px 12px;font-size:12px;">Back</button>
+            </div>
+
+            <div style="padding:12px;border-radius:12px;background:rgba(15,23,42,0.82);border:1px solid rgba(148,163,184,0.16);display:flex;flex-direction:column;gap:10px;">
+              <label style="display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;">
+                <span>Sound Effects</span>
+                <button type="button" id="rb-p-mute" class="pg-btn ${settings.sfxEnabled ? 'pg-btn-primary' : 'pg-btn-secondary'}" style="padding:5px 12px;font-size:11px;">${settings.sfxEnabled ? 'Active' : 'Muted'}</button>
+              </label>
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-bottom:4px;">
+                  <span>Sound Effects Volume</span>
+                  <span id="rb-vol-val">${Math.round(settings.sfxVolume * 100)}%</span>
+                </div>
+                <input id="rb-vol-range" type="range" min="0" max="100" value="${Math.round(settings.sfxVolume * 100)}" style="width:100%;accent-color:#0EA5E9;" />
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-bottom:4px;">
+                  <span>Control Sensitivity</span>
+                  <span id="rb-ctrl-val">${settings.controlSensitivity.toFixed(1)}x</span>
+                </div>
+                <input id="rb-ctrl-range" type="range" min="50" max="160" value="${Math.round(settings.controlSensitivity * 100)}" style="width:100%;accent-color:#0EA5E9;" />
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;">
+                <span>Camera Sensitivity</span>
+                <div style="display:flex;gap:4px;">
+                  ${(['low', 'medium', 'high'] as const)
+                    .map(
+                      (v) =>
+                        `<button type="button" data-camsens="${v}" class="rb-btn ${settings.cameraSensitivityTier === v ? 'rb-btn-primary' : 'rb-btn-slate'}" style="padding:4px 8px;font-size:10px;">${v}</button>`
+                    )
+                    .join('')}
+                </div>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;">
+                <span>Auto Follow Camera</span>
+                <div style="display:flex;gap:4px;">
+                  <button type="button" id="rb-cam-auto-btn" class="rb-btn ${settings.cameraAutoFollow ? 'rb-btn-primary' : 'rb-btn-slate'}" style="padding:4px 9px;font-size:10px;">${settings.cameraAutoFollow ? 'Enabled' : 'Manual'}</button>
+                  <button type="button" id="rb-cam-reset-btn" class="rb-btn rb-btn-slate" style="padding:4px 8px;font-size:10px;">Reset Cam</button>
+                </div>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;">
+                <span>Graphics Quality</span>
+                <div style="display:flex;gap:4px;">
+                  ${(['low', 'medium', 'high'] as const)
+                    .map(
+                      (q) =>
+                        `<button type="button" data-qual="${q}" class="rb-btn ${settings.graphicsQuality === q ? 'rb-btn-primary' : 'rb-btn-slate'}" style="padding:4px 8px;font-size:10px;">${q}</button>`
+                    )
+                    .join('')}
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex;justify-content:space-between;gap:10px;">
+              <button type="button" id="rb-s-reset" class="pg-btn pg-btn-ghost" style="font-size:12px;">Reset Settings</button>
+              <button type="button" id="rb-s-done" class="pg-btn pg-btn-primary">Done</button>
+            </div>
+          </div>
+        </div>
+      `;
+      const closeSettings = () => {
+        this.pauseSubModal = null;
+        this.renderPause(settings);
+      };
+      this.root.querySelector('#rb-s-close')?.addEventListener('click', closeSettings);
+      this.root.querySelector('#rb-s-done')?.addEventListener('click', closeSettings);
+      this.root.querySelector('#rb-s-reset')?.addEventListener('click', () => {
+        const next = this.cb.onResetSettings();
+        this.renderPause(next);
+      });
+      this.root.querySelector('#rb-p-mute')?.addEventListener('click', () => {
+        this.cb.onUserInteract();
+        this.cb.onToggleSound();
+      });
+      this.root.querySelector<HTMLInputElement>('#rb-vol-range')?.addEventListener('input', (e) => {
+        const val = Number((e.target as HTMLInputElement).value);
+        const lbl = this.root.querySelector('#rb-vol-val');
+        if (lbl) lbl.textContent = `${val}%`;
+        this.cb.onVolumeChange(val / 100);
+      });
+      this.root.querySelector<HTMLInputElement>('#rb-ctrl-range')?.addEventListener('input', (e) => {
+        const val = Number((e.target as HTMLInputElement).value) / 100;
+        const lbl = this.root.querySelector('#rb-ctrl-val');
+        if (lbl) lbl.textContent = `${val.toFixed(1)}x`;
+        this.cb.onUpdateSettings({ controlSensitivity: val });
+      });
+      this.root.querySelectorAll<HTMLButtonElement>('[data-camsens]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.cb.onUpdateSettings({
+            cameraSensitivityTier: b.dataset.camsens as BalanceSettings['cameraSensitivityTier'],
+          });
+        });
+      });
+      this.root.querySelector('#rb-cam-auto-btn')?.addEventListener('click', () => {
+        this.cb.onUpdateSettings({ cameraAutoFollow: !settings.cameraAutoFollow });
+      });
+      this.root.querySelector('#rb-cam-reset-btn')?.addEventListener('click', () => {
+        this.cb.onResetCamera();
+      });
+      this.root.querySelectorAll<HTMLButtonElement>('[data-qual]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const q = b.dataset.qual as BalanceSettings['graphicsQuality'];
+          this.cb.onUpdateSettings({ graphicsQuality: q });
+        });
+      });
+      return;
+    }
+
     this.root.innerHTML = `
-      <div class="rb-pe" style="position:absolute;inset:0;background:rgba(4,8,18,0.72);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px;">
-        <div class="rb-glass" style="width:100%;max-width:380px;border-radius:18px;padding:22px;text-align:center;">
-          <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;color:#38BDF8;text-transform:uppercase;">Gyro Suspended</div>
-          <div style="font-size:22px;font-weight:900;margin:4px 0 14px;">PAUSED &amp; SETTINGS</div>
-
-          <div style="text-align:left;margin-bottom:14px;padding:12px;border-radius:12px;background:rgba(15,23,42,0.82);border:1px solid rgba(148,163,184,0.16);display:flex;flex-direction:column;gap:9px;">
-            <div>
-              <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-bottom:4px;">
-                <span>Sound Effects Volume</span>
-                <span id="rb-vol-val">${Math.round(settings.sfxVolume * 100)}%</span>
-              </div>
-              <input id="rb-vol-range" type="range" min="0" max="100" value="${Math.round(settings.sfxVolume * 100)}" style="width:100%;accent-color:#06B6D4;" />
-            </div>
-            <div>
-              <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-bottom:4px;">
-                <span>Control Sensitivity</span>
-                <span id="rb-ctrl-val">${settings.controlSensitivity.toFixed(1)}x</span>
-              </div>
-              <input id="rb-ctrl-range" type="range" min="50" max="160" value="${Math.round(settings.controlSensitivity * 100)}" style="width:100%;accent-color:#06B6D4;" />
-            </div>
-
-            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;">
-              <span>Camera Sensitivity</span>
-              <div style="display:flex;gap:4px;">
-                ${(['low', 'medium', 'high'] as const)
-                  .map(
-                    (v) =>
-                      `<button type="button" data-camsens="${v}" class="rb-btn ${settings.cameraSensitivityTier === v ? 'rb-btn-primary' : 'rb-btn-slate'}" style="padding:4px 7px;font-size:10px;">${v}</button>`
-                  )
-                  .join('')}
-              </div>
-            </div>
-
-            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;">
-              <span>Auto Follow Strength</span>
-              <div style="display:flex;gap:4px;">
-                ${(['low', 'medium', 'high'] as const)
-                  .map(
-                    (v) =>
-                      `<button type="button" data-camfollow="${v}" class="rb-btn ${settings.cameraFollowStrength === v ? 'rb-btn-primary' : 'rb-btn-slate'}" style="padding:4px 7px;font-size:10px;">${v}</button>`
-                  )
-                  .join('')}
-              </div>
-            </div>
-
-            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;">
-              <span>Camera Distance</span>
-              <div style="display:flex;gap:4px;">
-                ${(['near', 'normal', 'far'] as const)
-                  .map(
-                    (v) =>
-                      `<button type="button" data-camdist="${v}" class="rb-btn ${settings.cameraDistance === v ? 'rb-btn-primary' : 'rb-btn-slate'}" style="padding:4px 7px;font-size:10px;">${v}</button>`
-                  )
-                  .join('')}
-              </div>
-            </div>
-
-            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;">
-              <span>Camera Height</span>
-              <div style="display:flex;gap:4px;">
-                ${(['low', 'normal', 'high'] as const)
-                  .map(
-                    (v) =>
-                      `<button type="button" data-camheight="${v}" class="rb-btn ${settings.cameraHeight === v ? 'rb-btn-primary' : 'rb-btn-slate'}" style="padding:4px 7px;font-size:10px;">${v}</button>`
-                  )
-                  .join('')}
-              </div>
-            </div>
-
-            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;">
-              <span>Auto Follow Camera</span>
-              <div style="display:flex;gap:4px;">
-                <button type="button" id="rb-cam-auto-btn" class="rb-btn ${settings.cameraAutoFollow ? 'rb-btn-primary' : 'rb-btn-slate'}" style="padding:4px 9px;font-size:10px;">${settings.cameraAutoFollow ? 'Enabled' : 'Manual'}</button>
-                <button type="button" id="rb-cam-reset-btn" class="rb-btn rb-btn-slate" style="padding:4px 8px;font-size:10px;">Reset Cam</button>
-              </div>
-            </div>
-
-            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;">
-              <span>Graphics Quality</span>
-              <div style="display:flex;gap:4px;">
-                ${(['low', 'medium', 'high'] as const)
-                  .map(
-                    (q) =>
-                      `<button type="button" data-qual="${q}" class="rb-btn ${settings.graphicsQuality === q ? 'rb-btn-primary' : 'rb-btn-slate'}" style="padding:4px 7px;font-size:10px;">${q}</button>`
-                  )
-                  .join('')}
-              </div>
-            </div>
+      <div class="pg-backdrop" role="dialog" aria-modal="true" aria-label="Game Paused">
+        <div class="pg-modal" style="max-width:380px;text-align:center;--pg-accent:#0EA5E9;--pg-accent-dark:#0284C7;border-color:rgba(14,165,233,0.45);display:flex;flex-direction:column;gap:10px;">
+          <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;color:#0EA5E9;text-transform:uppercase;">Robot Balance 3D</div>
+          <h2 style="margin:0;font-size:24px;font-weight:900;color:#FFFFFF;">Game Paused</h2>
+          <p style="margin:0 0 4px;font-size:12px;color:#94A3B8;">Gyro simulation &amp; timers are safely paused.</p>
+          <button type="button" id="rb-p-resume" class="pg-btn pg-btn-primary">Resume Game</button>
+          <button type="button" id="rb-p-cp" class="pg-btn pg-btn-secondary">Restart Checkpoint</button>
+          <button type="button" id="rb-p-restart" class="pg-btn pg-btn-secondary">Restart Level</button>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <button type="button" id="rb-p-settings" class="pg-btn pg-btn-secondary" style="font-size:12px;">Settings</button>
+            <button type="button" id="rb-p-help" class="pg-btn pg-btn-secondary" style="font-size:12px;">Instructions</button>
           </div>
-
-          <div style="display:flex;flex-direction:column;gap:8px;">
-            <button type="button" id="rb-p-resume" class="rb-btn rb-btn-primary">Resume</button>
-            <button type="button" id="rb-p-cp" class="rb-btn rb-btn-slate">Restart Checkpoint</button>
-            <button type="button" id="rb-p-restart" class="rb-btn rb-btn-slate">Restart Level</button>
-            <button type="button" id="rb-p-mute" class="rb-btn rb-btn-slate">Sound Effects: ${settings.sfxEnabled ? 'On' : 'Off'}</button>
-            <button type="button" id="rb-p-levels" class="rb-btn rb-btn-slate">Exit to Levels</button>
-          </div>
+          <button type="button" id="rb-p-levels" class="pg-btn pg-btn-danger" style="background:rgba(244,63,94,0.14);border-color:rgba(251,113,133,0.4);color:#FDA4AF;">Exit to Levels</button>
         </div>
       </div>
     `;
@@ -682,68 +794,20 @@ export class BalanceUI {
       this.cb.onRetryCheckpoint();
     });
     this.root.querySelector('#rb-p-restart')?.addEventListener('click', () => {
-      this.cb.onUserInteract();
-      this.cb.onRestartLevel();
+      this.pauseSubModal = 'confirm_restart';
+      this.renderPause(settings);
     });
-    this.root.querySelector('#rb-p-mute')?.addEventListener('click', () => {
-      this.cb.onUserInteract();
-      this.cb.onToggleSound();
+    this.root.querySelector('#rb-p-settings')?.addEventListener('click', () => {
+      this.pauseSubModal = 'settings';
+      this.renderPause(settings);
+    });
+    this.root.querySelector('#rb-p-help')?.addEventListener('click', () => {
+      this.pauseSubModal = 'instructions';
+      this.renderPause(settings);
     });
     this.root.querySelector('#rb-p-levels')?.addEventListener('click', () => {
-      this.cb.onUserInteract();
-      this.cb.onBackToLevels();
-    });
-    this.root.querySelector<HTMLInputElement>('#rb-vol-range')?.addEventListener('input', (e) => {
-      const val = Number((e.target as HTMLInputElement).value);
-      const lbl = this.root.querySelector('#rb-vol-val');
-      if (lbl) lbl.textContent = `${val}%`;
-      this.cb.onVolumeChange(val / 100);
-    });
-    this.root.querySelector<HTMLInputElement>('#rb-ctrl-range')?.addEventListener('input', (e) => {
-      const val = Number((e.target as HTMLInputElement).value) / 100;
-      const lbl = this.root.querySelector('#rb-ctrl-val');
-      if (lbl) lbl.textContent = `${val.toFixed(1)}x`;
-      this.cb.onUpdateSettings({ controlSensitivity: val });
-    });
-    this.root.querySelectorAll<HTMLButtonElement>('[data-camsens]').forEach((b) => {
-      b.addEventListener('click', () => {
-        this.cb.onUpdateSettings({
-          cameraSensitivityTier: b.dataset.camsens as BalanceSettings['cameraSensitivityTier'],
-        });
-      });
-    });
-    this.root.querySelectorAll<HTMLButtonElement>('[data-camfollow]').forEach((b) => {
-      b.addEventListener('click', () => {
-        this.cb.onUpdateSettings({
-          cameraFollowStrength: b.dataset.camfollow as BalanceSettings['cameraFollowStrength'],
-        });
-      });
-    });
-    this.root.querySelectorAll<HTMLButtonElement>('[data-camdist]').forEach((b) => {
-      b.addEventListener('click', () => {
-        this.cb.onUpdateSettings({
-          cameraDistance: b.dataset.camdist as BalanceSettings['cameraDistance'],
-        });
-      });
-    });
-    this.root.querySelectorAll<HTMLButtonElement>('[data-camheight]').forEach((b) => {
-      b.addEventListener('click', () => {
-        this.cb.onUpdateSettings({
-          cameraHeight: b.dataset.camheight as BalanceSettings['cameraHeight'],
-        });
-      });
-    });
-    this.root.querySelector('#rb-cam-auto-btn')?.addEventListener('click', () => {
-      this.cb.onUpdateSettings({ cameraAutoFollow: !settings.cameraAutoFollow });
-    });
-    this.root.querySelector('#rb-cam-reset-btn')?.addEventListener('click', () => {
-      this.cb.onResetCamera();
-    });
-    this.root.querySelectorAll<HTMLButtonElement>('[data-qual]').forEach((b) => {
-      b.addEventListener('click', () => {
-        const q = b.dataset.qual as BalanceSettings['graphicsQuality'];
-        this.cb.onUpdateSettings({ graphicsQuality: q });
-      });
+      this.pauseSubModal = 'confirm_exit';
+      this.renderPause(settings);
     });
   }
 
@@ -758,48 +822,66 @@ export class BalanceUI {
     result: LevelCompletionResult;
   }): void {
     this.hudRefs = {};
+    this.cancelScoreAnim?.();
     const { level, world, elapsedSec, avgStabilityPct, falls, crystals, totalCrystals, result } = params;
-    const starsHtml = [1, 2, 3].map((n) => starSvg(result.starsEarned >= n, 34)).join('');
+    const starsHtml = [1, 2, 3]
+      .map(
+        (n, idx) =>
+          `<span class="pg-star-reveal" style="animation-delay:${idx * 120}ms;">${renderStarSvg(
+            result.starsEarned >= n,
+            34
+          )}</span>`
+      )
+      .join('');
 
     this.root.innerHTML = `
-      <div class="rb-pe" style="position:absolute;inset:0;background:rgba(4,8,18,0.7);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px;">
-        <div class="rb-glass" style="width:100%;max-width:440px;border-radius:20px;padding:22px;text-align:center;border-color:${world.accentHex}77;">
-          <div style="font-size:38px;margin-bottom:4px;">🏆</div>
-          <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;color:${world.accentHex};text-transform:uppercase;">
-            World ${world.id} &middot; Level ${level.id}: ${esc(level.name)}
+      <div class="pg-backdrop" role="dialog" aria-modal="true" aria-label="Level Complete">
+        <div class="pg-modal" style="max-width:460px;text-align:center;--pg-accent:${world.accentHex};--pg-accent-dark:#0284C7;border-color:${world.accentHex}77;display:flex;flex-direction:column;gap:14px;">
+          <div>
+            <div class="pg-trophy-float" style="margin-bottom:4px;">${renderTrophySvg(world.accentHex, 56)}</div>
+            <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;color:${world.accentHex};text-transform:uppercase;">
+              World ${world.id} &middot; Level ${level.id}: ${esc(level.name)}
+            </div>
+            <h2 style="font-size:25px;font-weight:900;margin:4px 0 2px;color:#FFFFFF;">BALANCE MASTER!</h2>
+            <p style="margin:0;font-size:12px;color:#94A3B8;">Stage cleared with precision gyro control.</p>
           </div>
-          <h2 style="font-size:26px;font-weight:900;margin:4px 0 8px;">BALANCE MASTER!</h2>
-          <div style="display:flex;justify-content:center;gap:8px;margin-bottom:14px;">${starsHtml}</div>
-          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px;">
-            <div style="padding:10px;border-radius:12px;background:rgba(15,23,42,0.82);">
-              <div style="font-size:10px;color:#94A3B8;font-weight:800;">TIME</div>
-              <div style="font-size:18px;font-weight:900;">${elapsedSec.toFixed(1)}s</div>
+          <div style="display:flex;justify-content:center;gap:10px;">${starsHtml}</div>
+          <div class="pg-stat-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));">
+            <div class="pg-stat-box">
+              <div class="pg-stat-label">Time</div>
+              <div class="pg-stat-val" style="color:${world.accentHex};">${elapsedSec.toFixed(1)}s</div>
             </div>
-            <div style="padding:10px;border-radius:12px;background:rgba(15,23,42,0.82);">
-              <div style="font-size:10px;color:#94A3B8;font-weight:800;">STABILITY SCORE</div>
-              <div style="font-size:18px;font-weight:900;">${result.stabilityScore} (${Math.round(avgStabilityPct)}%)</div>
+            <div class="pg-stat-box">
+              <div class="pg-stat-label">Stability Score</div>
+              <div class="pg-stat-val"><span id="rb-v-score">0</span> <span style="font-size:12px;color:#94A3B8;">(${Math.round(avgStabilityPct)}%)</span></div>
             </div>
-            <div style="padding:10px;border-radius:12px;background:rgba(15,23,42,0.82);">
-              <div style="font-size:10px;color:#94A3B8;font-weight:800;">CRYSTALS &middot; FALLS</div>
-              <div style="font-size:16px;font-weight:800;">💎 ${crystals}/${totalCrystals} &middot; ${falls} Falls</div>
+            <div class="pg-stat-box">
+              <div class="pg-stat-label">Crystals &middot; Falls</div>
+              <div class="pg-stat-val" style="font-size:15px;">💎 ${crystals}/${totalCrystals} &middot; ${falls} Falls</div>
             </div>
-            <div style="padding:10px;border-radius:12px;background:rgba(15,23,42,0.82);">
-              <div style="font-size:10px;color:#94A3B8;font-weight:800;">REWARDS</div>
-              <div style="font-size:15px;font-weight:800;color:#FCD34D;">+${result.coinsAwarded}c &middot; +${result.xpAwarded} XP</div>
+            <div class="pg-stat-box">
+              <div class="pg-stat-label">Rewards</div>
+              <div class="pg-stat-val" style="font-size:14px;color:#FDE047;">+${result.coinsAwarded}c &middot; +${result.xpAwarded} XP</div>
             </div>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:8px;">
             ${
               result.unlockedNextLevel
-                ? `<button type="button" id="rb-v-next" class="rb-btn rb-btn-success" style="flex:1;min-width:140px;">Next Level &rarr;</button>`
+                ? `<button type="button" id="rb-v-next" class="pg-btn pg-btn-primary" style="flex:1;min-width:140px;--pg-accent:#10B981;--pg-accent-dark:#059669;">Next Level &rarr;</button>`
                 : ''
             }
-            <button type="button" id="rb-v-replay" class="rb-btn rb-btn-slate">Replay</button>
-            <button type="button" id="rb-v-world" class="rb-btn rb-btn-slate">Back to World</button>
+            <button type="button" id="rb-v-replay" class="pg-btn ${result.unlockedNextLevel ? 'pg-btn-secondary' : 'pg-btn-primary'}" style="flex:1;">Replay</button>
+            <button type="button" id="rb-v-world" class="pg-btn pg-btn-ghost" style="flex:1;">Back to World</button>
           </div>
         </div>
       </div>
     `;
+
+    this.cancelScoreAnim = animateNumberCountUp(
+      this.root.querySelector('#rb-v-score'),
+      result.stabilityScore,
+      480
+    );
 
     this.root.querySelector('#rb-v-next')?.addEventListener('click', () => {
       this.cb.onUserInteract();
@@ -826,31 +908,32 @@ export class BalanceUI {
     const { level, checkpointIdx, totalCheckpoints, falls, progressPct } = params;
 
     this.root.innerHTML = `
-      <div class="rb-pe" style="position:absolute;inset:0;background:rgba(4,8,18,0.72);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px;">
-        <div class="rb-glass" style="width:100%;max-width:410px;border-radius:20px;padding:22px;text-align:center;border-color:rgba(239,68,68,0.5);">
-          <div style="font-size:32px;margin-bottom:4px;">🤖💨</div>
+      <div class="pg-backdrop" role="dialog" aria-modal="true" aria-label="Game Over">
+        <div class="pg-modal pg-fail-enter" style="max-width:410px;text-align:center;--pg-accent:#0EA5E9;--pg-accent-dark:#0284C7;border-color:rgba(239,68,68,0.5);display:flex;flex-direction:column;gap:12px;">
+          <div>${renderFailShieldSvg(52)}</div>
           <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;color:#F87171;text-transform:uppercase;">
             Level ${level.id} &middot; ${esc(level.name)}
           </div>
-          <h2 style="font-size:23px;font-weight:900;margin:4px 0 12px;">LOST YOUR BALANCE!</h2>
-          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:16px;">
-            <div style="padding:9px;border-radius:10px;background:rgba(15,23,42,0.82);">
-              <div style="font-size:9px;color:#94A3B8;font-weight:800;">CHECKPOINT</div>
-              <div style="font-size:15px;font-weight:900;">${checkpointIdx}/${totalCheckpoints}</div>
+          <h2 style="font-size:23px;font-weight:900;margin:0;color:#FFFFFF;">LOST YOUR BALANCE!</h2>
+          <p style="margin:0;font-size:12px;color:#94A3B8;">Resume at your checkpoint or restart the stage cleanly.</p>
+          <div class="pg-stat-grid">
+            <div class="pg-stat-box">
+              <div class="pg-stat-label">Checkpoint</div>
+              <div class="pg-stat-val">${checkpointIdx}/${totalCheckpoints}</div>
             </div>
-            <div style="padding:9px;border-radius:10px;background:rgba(15,23,42,0.82);">
-              <div style="font-size:9px;color:#94A3B8;font-weight:800;">FALLS</div>
-              <div style="font-size:15px;font-weight:900;">${falls}</div>
+            <div class="pg-stat-box">
+              <div class="pg-stat-label">Falls</div>
+              <div class="pg-stat-val" style="color:#FB923C;">${falls}</div>
             </div>
-            <div style="padding:9px;border-radius:10px;background:rgba(15,23,42,0.82);">
-              <div style="font-size:9px;color:#94A3B8;font-weight:800;">PROGRESS</div>
-              <div style="font-size:15px;font-weight:900;">${progressPct}%</div>
+            <div class="pg-stat-box">
+              <div class="pg-stat-label">Progress</div>
+              <div class="pg-stat-val" style="color:#38BDF8;">${progressPct}%</div>
             </div>
           </div>
-          <div style="display:flex;flex-direction:column;gap:8px;">
-            <button type="button" id="rb-f-cp" class="rb-btn rb-btn-primary">Retry Checkpoint</button>
-            <button type="button" id="rb-f-restart" class="rb-btn rb-btn-danger">Restart Level</button>
-            <button type="button" id="rb-f-levels" class="rb-btn rb-btn-slate">Back to Levels</button>
+          <div style="display:flex;flex-direction:column;gap:8px;padding-top:4px;">
+            <button type="button" id="rb-f-cp" class="pg-btn pg-btn-primary">Retry Checkpoint</button>
+            <button type="button" id="rb-f-restart" class="pg-btn pg-btn-danger">Restart Level</button>
+            <button type="button" id="rb-f-levels" class="pg-btn pg-btn-ghost">Back to Levels</button>
           </div>
         </div>
       </div>
@@ -871,6 +954,7 @@ export class BalanceUI {
   }
 
   public dispose(): void {
+    this.cancelScoreAnim?.();
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
     this.root.remove();
   }

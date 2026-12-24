@@ -475,6 +475,7 @@ export default function AdminDashboardPage() {
               className="h-10 px-2 rounded-2xl bg-[#F8F6FF] border border-[#DFD8F7] text-[#1E1B4B]"
             >
               <option value="babylonjs">Babylon.js</option>
+              <option value="threejs">Three.js</option>
               <option value="phaser3">Phaser 3</option>
               <option value="html5">HTML5</option>
               <option value="unity-webgl">Unity WebGL</option>

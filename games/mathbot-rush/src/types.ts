@@ -31,8 +31,11 @@ export type RobotAnimationState =
   | 'idle'
   | 'walking'
   | 'running'
+  | 'sprinting'
   | 'jumping'
   | 'landing'
+  | 'lane_change'
+  | 'collecting'
   | 'celebrating'
   | 'thinking'
   | 'correct'
@@ -116,7 +119,7 @@ export interface MathSettings {
   musicVolume: number;
   graphicsQuality: 'low' | 'medium' | 'high';
   showHintsInPractice: boolean;
-  answerTimerOverrideSec: 0 | 10 | 12 | 15 | 20 | 25; // 0 = Auto per world difficulty (>=10s guaranteed)
+  answerTimerOverrideSec: 0 | 3 | 5 | 6 | 8 | 10 | 12; // 0 = Auto per level tier (3s–10s)
 }
 
 export interface LevelProgressRecord {
@@ -184,6 +187,7 @@ export interface HudSnapshot {
   coins: number;
   xp: number;
   accuracyPct: number;
+  speedMps: number;
   questionIndex: number;
   questionTotal: number;
   questionTimeRemainingSec: number;
@@ -194,6 +198,9 @@ export interface HudSnapshot {
   bossStep?: { current: number; total: number } | null;
   selectedPortal: 0 | 1 | 2 | null;
   hoveredPortal: 0 | 1 | 2 | null;
+  activeLane: 0 | 1 | 2;
+  sfxMuted?: boolean;
+  musicEnabled?: boolean;
   feedbackBanner?: { text: string; kind: 'good' | 'bad' | 'bonus' | 'timeout' } | null;
   explanationText?: string | null;
   rewardPopup?: RewardPopup | null;

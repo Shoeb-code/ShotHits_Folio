@@ -1,4 +1,10 @@
-import { CORE_GAME_REGISTRY, PLATFORM_CATEGORIES } from '@playgrid/game-registry';
+import {
+  CORE_GAME_REGISTRY,
+  PLATFORM_CATEGORIES,
+  dedupeGamesByCanonicalKey,
+  getCanonicalGameKey,
+  getSimilarGames,
+} from '@playgrid/game-registry';
 import type {
   AchievementItem,
   AdminAnalytics,
@@ -54,6 +60,66 @@ export async function apiFetch<T>(
   return data as T;
 }
 
+function filterAndSortGames(
+  baseItems: GameRegistryEntry[],
+  query = ''
+): {
+  items: GameRegistryEntry[];
+  total: number;
+  page: number;
+  totalPages: number;
+} {
+  const params = new URLSearchParams(query);
+  const search = params.get('search')?.trim().toLowerCase() ?? '';
+  const category = params.get('category') ?? 'all';
+  const playerMode = params.get('playerMode') ?? 'all';
+  const gameType = params.get('gameType') ?? 'all';
+  const sort = params.get('sort') ?? 'popular';
+  const page = Math.max(1, Number(params.get('page') ?? 1) || 1);
+  const limit = Math.max(1, Number(params.get('limit') ?? 40) || 40);
+
+  let list = dedupeGamesByCanonicalKey([
+    ...baseItems,
+    ...CORE_GAME_REGISTRY.filter((g) => g.status === 'published'),
+  ]).filter((g) => g.status === 'published');
+
+  if (search) {
+    list = list.filter(
+      (g) =>
+        g.title.toLowerCase().includes(search) ||
+        g.shortDescription.toLowerCase().includes(search) ||
+        g.categories.some((c) => c.toLowerCase().includes(search))
+    );
+  }
+  if (category && category !== 'all') {
+    list = list.filter((g) => g.categories.includes(category));
+  }
+  if (playerMode && playerMode !== 'all') {
+    list = list.filter((g) => g.playerMode === playerMode || g.playerMode === 'both');
+  }
+  if (gameType && gameType !== 'all') {
+    list = list.filter((g) => g.gameType === gameType);
+  }
+
+  if (sort === 'recent') {
+    list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  } else if (sort === 'rating') {
+    list.sort((a, b) => b.rating - a.rating);
+  } else {
+    list.sort((a, b) => b.playCount - a.playCount);
+  }
+
+  const total = list.length;
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const start = (page - 1) * limit;
+  return {
+    items: list.slice(start, start + limit),
+    total,
+    page,
+    totalPages,
+  };
+}
+
 export async function fetchGamesSafe(query = ''): Promise<{
   items: GameRegistryEntry[];
   total: number;
@@ -61,14 +127,21 @@ export async function fetchGamesSafe(query = ''): Promise<{
   totalPages: number;
 }> {
   try {
-    return await apiFetch(`/api/games${query ? `?${query}` : ''}`, { cache: 'no-store' });
+    const res = await apiFetch<{
+      items: GameRegistryEntry[];
+      total: number;
+      page: number;
+      totalPages: number;
+    }>(`/api/games${query ? `?${query}` : ''}`, { cache: 'no-store' });
+
+    const merged = filterAndSortGames(res.items, query);
+    // When page 1 returns fewer items than merged (e.g. stale remote store), return merged catalog cleanly
+    if (merged.total > res.total || res.items.some((i) => !getCanonicalGameKey(i))) {
+      return merged;
+    }
+    return res;
   } catch {
-    return {
-      items: CORE_GAME_REGISTRY,
-      total: CORE_GAME_REGISTRY.length,
-      page: 1,
-      totalPages: 1,
-    };
+    return filterAndSortGames([], query);
   }
 }
 
@@ -86,13 +159,21 @@ export async function fetchGameBySlugSafe(slug: string): Promise<{
   similar: GameRegistryEntry[];
 } | null> {
   try {
-    return await apiFetch(`/api/games/${encodeURIComponent(slug)}`, { cache: 'no-store' });
+    const res = await apiFetch<{ game: GameRegistryEntry; similar: GameRegistryEntry[] }>(
+      `/api/games/${encodeURIComponent(slug)}`,
+      { cache: 'no-store' }
+    );
+    const pool = dedupeGamesByCanonicalKey([res.game, ...res.similar, ...CORE_GAME_REGISTRY]);
+    return {
+      game: res.game,
+      similar: getSimilarGames(pool, res.game, 4),
+    };
   } catch {
     const found = CORE_GAME_REGISTRY.find((g) => g.slug === slug);
     if (!found) return null;
     return {
       game: found,
-      similar: CORE_GAME_REGISTRY.filter((g) => g.slug !== slug).slice(0, 4),
+      similar: getSimilarGames(CORE_GAME_REGISTRY, found, 4),
     };
   }
 }

@@ -345,10 +345,12 @@ export class MultiplayerArenaGame implements GameInstance {
 
   public pause(): void {
     this.paused = true;
+    this.context?.onHudUpdate?.({ isPaused: true });
   }
 
   public resume(): void {
     this.paused = false;
+    this.context?.onHudUpdate?.({ isPaused: false });
   }
 
   public restart(): void {

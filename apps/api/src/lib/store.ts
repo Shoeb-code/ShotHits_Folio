@@ -265,10 +265,33 @@ export class LocalDataStore {
     const existingIds = new Set(this.data.games.map((g) => g.id));
     const existingSlugs = new Set(this.data.games.map((g) => g.slug));
     const existingKeys = new Set(this.data.games.map((g) => getCanonicalGameKey(g)));
-    let added = 0;
+    let changed = 0;
 
     for (const coreGame of CORE_GAME_REGISTRY) {
       const key = getCanonicalGameKey(coreGame);
+      const existingIdx = this.data.games.findIndex(
+        (g) => g.id === coreGame.id || g.slug === coreGame.slug || getCanonicalGameKey(g) === key
+      );
+      if (existingIdx !== -1) {
+        const cur = this.data.games[existingIdx];
+        if (
+          cur.thumbnail !== coreGame.thumbnail ||
+          cur.assetLocation !== coreGame.assetLocation ||
+          cur.categories.join(',') !== coreGame.categories.join(',') ||
+          cur.status !== coreGame.status ||
+          cur.title !== coreGame.title ||
+          cur.shortDescription !== coreGame.shortDescription ||
+          Boolean(cur.featured) !== Boolean(coreGame.featured) ||
+          Boolean(cur.trending) !== Boolean(coreGame.trending)
+        ) {
+          this.data.games[existingIdx] = {
+            ...structuredClone(coreGame),
+            playCount: Math.max(cur.playCount, coreGame.playCount),
+          };
+          changed += 1;
+        }
+        continue;
+      }
       if (existingIds.has(coreGame.id) || existingSlugs.has(coreGame.slug) || existingKeys.has(key)) {
         continue;
       }
@@ -276,12 +299,12 @@ export class LocalDataStore {
       existingIds.add(coreGame.id);
       existingSlugs.add(coreGame.slug);
       existingKeys.add(key);
-      added += 1;
+      changed += 1;
     }
-    if (added > 0) {
+    if (changed > 0) {
       this.persist();
     }
-    return added;
+    return changed;
   }
 
   /**

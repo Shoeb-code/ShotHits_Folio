@@ -120,6 +120,10 @@ export class ProgressManager {
     return this.getSettings();
   }
 
+  public resetSettings(): MarbleSettings {
+    return this.updateSettings(createDefaultSettings());
+  }
+
   public isWorldUnlocked(worldId: number): boolean {
     if (worldId <= 1) return true;
     const prevLastLevel = (worldId - 1) * 5;

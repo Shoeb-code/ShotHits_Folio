@@ -7,9 +7,9 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background: #090d16;
+      background: radial-gradient(circle at 50% 45%, rgba(99, 102, 241, 0.16), #060914 72%);
       color: #f8fafc;
-      font-family: system-ui, sans-serif;
+      font-family: Inter, system-ui, sans-serif;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -27,27 +27,46 @@
     let paused = false;
     let gameOver = false;
     let score = 0;
-    let ring = 0; // 0 = inner, 1 = outer
+    let ring = 0;
     let angle = 0;
     let flareAngle = Math.PI;
     let flareRing = 1;
     let last = performance.now();
+    let muted = false;
+    let volume = 0.7;
+    let audioCtx = null;
 
     function post(type, payload = {}) {
       window.parent.postMessage({ type, ...payload }, '*');
     }
 
+    function playTone(f1, f2, dur, type = 'sine') {
+      if (muted) return;
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!audioCtx) audioCtx = new AC();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(f1, now);
+        osc.frequency.exponentialRampToValueAtTime(f2, now + dur);
+        gain.gain.setValueAtTime(Math.max(0.001, 0.12 * volume), now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.02);
+      } catch {}
+    }
+
     function jump() {
-      if (paused) return;
-      if (gameOver) {
-        score = 0;
-        gameOver = false;
-        ring = 0;
-        post('PLAYGRID_SCORE', { score: 0, statusText: 'ACTIVE' });
-        return;
-      }
+      if (paused || gameOver) return;
       ring = ring === 0 ? 1 : 0;
       score += 50;
+      playTone(ring === 1 ? 540 : 420, ring === 1 ? 760 : 580, 0.09);
       post('PLAYGRID_SCORE', { score, statusText: 'ACTIVE' });
     }
 
@@ -59,10 +78,18 @@
       if (!e.data) return;
       if (e.data.type === 'PLAYGRID_PAUSE') paused = true;
       if (e.data.type === 'PLAYGRID_RESUME') paused = false;
+      if (e.data.type === 'PLAYGRID_AUDIO') {
+        muted = Boolean(e.data.muted);
+        if (typeof e.data.volume === 'number') volume = e.data.volume;
+      }
       if (e.data.type === 'PLAYGRID_RESTART') {
+        paused = false;
         score = 0;
         gameOver = false;
         ring = 0;
+        angle = 0;
+        flareAngle = Math.PI;
+        post('PLAYGRID_SCORE', { score: 0, statusText: 'ACTIVE' });
       }
     });
 
@@ -77,11 +104,12 @@
         const diff = Math.abs(Math.atan2(Math.sin(angle - flareAngle), Math.cos(angle - flareAngle)));
         if (ring === flareRing && diff < 0.22) {
           gameOver = true;
+          playTone(260, 90, 0.25, 'sawtooth');
           post('PLAYGRID_GAME_OVER', { score });
         }
       }
 
-      ctx.fillStyle = '#090d16';
+      ctx.fillStyle = '#060914';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
       const cx = canvas.width / 2;
@@ -91,20 +119,18 @@
       radii.forEach((r, idx) => {
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.strokeStyle = idx === ring ? '#6366f1' : '#1e293b';
-        ctx.lineWidth = 4;
+        ctx.strokeStyle = idx === ring ? '#818cf8' : '#1e293b';
+        ctx.lineWidth = idx === ring ? 4.5 : 3;
         ctx.stroke();
       });
 
-      // Flare obstacle
       const fx = cx + Math.cos(flareAngle) * radii[flareRing];
       const fy = cy + Math.sin(flareAngle) * radii[flareRing];
       ctx.beginPath();
       ctx.arc(fx, fy, 14, 0, Math.PI * 2);
-      ctx.fillStyle = '#ef4444';
+      ctx.fillStyle = '#fb7185';
       ctx.fill();
 
-      // Player orb
       const px = cx + Math.cos(angle) * radii[ring];
       const py = cy + Math.sin(angle) * radii[ring];
       ctx.beginPath();
@@ -113,9 +139,12 @@
       ctx.fill();
 
       ctx.fillStyle = '#f8fafc';
-      ctx.font = 'bold 20px system-ui';
+      ctx.font = '800 18px Inter, system-ui';
       ctx.textAlign = 'center';
-      ctx.fillText(gameOver ? 'CRASHED! CLICK TO RETRY · SCORE ' + score : 'SCORE: ' + score, cx, 44);
+      ctx.fillText('ORBIT SCORE: ' + score, cx, 42);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '600 12px Inter, system-ui';
+      ctx.fillText('Press SPACE or Click to swap rings', cx, canvas.height - 26);
 
       requestAnimationFrame(loop);
     }

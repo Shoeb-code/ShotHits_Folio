@@ -7,62 +7,83 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background: #0a0f1a;
+      background: radial-gradient(circle at 50% 15%, rgba(16, 185, 129, 0.16), #060d14 68%);
       color: #f8fafc;
-      font-family: system-ui, -apple-system, sans-serif;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       min-height: 100vh;
-      gap: 20px;
+      padding: 16px;
+      gap: 16px;
       user-select: none;
     }
     .header { text-align: center; }
-    .header h1 { font-size: 1.4rem; letter-spacing: 0.04em; }
-    .meta { color: #94a3b8; font-size: 0.9rem; margin-top: 6px; }
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(52, 211, 153, 0.4);
+      color: #6ee7b7;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    .header h1 { font-size: clamp(1.1rem, 3vw, 1.5rem); font-weight: 900; letter-spacing: 0.04em; }
+    .meta { color: #94a3b8; font-size: 0.88rem; margin-top: 4px; font-weight: 700; }
+    .meta strong { color: #34d399; }
     .grid {
       display: grid;
-      grid-template-columns: repeat(4, 72px);
+      grid-template-columns: repeat(4, clamp(54px, 14vw, 76px));
       gap: 10px;
-      padding: 18px;
-      background: #121826;
-      border: 1px solid rgba(255,255,255,0.08);
-      border-radius: 16px;
+      padding: 16px;
+      background: rgba(10, 20, 28, 0.9);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      border-radius: 20px;
+      box-shadow: 0 20px 48px -18px rgba(16, 185, 129, 0.35);
     }
     .cell {
-      width: 72px;
-      height: 72px;
+      width: clamp(54px, 14vw, 76px);
+      height: clamp(54px, 14vw, 76px);
+      border-radius: 14px;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      background: #132030;
+      cursor: pointer;
+      transition: transform 0.12s, background 0.15s, box-shadow 0.15s;
+    }
+    .cell:hover { border-color: rgba(52, 211, 153, 0.55); }
+    .cell.active {
+      background: linear-gradient(135deg, #10b981, #059669);
+      border-color: #6ee7b7;
+      box-shadow: 0 0 20px rgba(16, 185, 129, 0.42);
+    }
+    .cell:active { transform: scale(0.93); }
+    .btn {
+      background: rgba(16, 185, 129, 0.18);
+      color: #6ee7b7;
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      padding: 9px 18px;
       border-radius: 12px;
-      border: 1px solid rgba(255,255,255,0.12);
-      background: #1e293b;
+      font-weight: 800;
+      font-size: 13px;
       cursor: pointer;
       transition: transform 0.12s, background 0.15s;
     }
-    .cell.active {
-      background: #10b981;
-      border-color: #6ee7b7;
-      box-shadow: 0 0 18px rgba(16, 185, 129, 0.35);
-    }
-    .cell:active { transform: scale(0.94); }
-    .btn {
-      background: #6366f1;
-      color: white;
-      border: none;
-      padding: 10px 20px;
-      border-radius: 10px;
-      font-weight: 600;
-      cursor: pointer;
-    }
+    .btn:hover { background: rgba(16, 185, 129, 0.28); transform: translateY(-1px); }
   </style>
 </head>
 <body>
   <div class="header">
-    <h1>HEXGRID VAULT — STAGE <span id="stage">1</span></h1>
-    <div class="meta">Moves: <span id="moves">0</span> · Score: <span id="score">0</span></div>
+    <div class="badge">Security Conduit Puzzle</div>
+    <h1>HEXGRID VAULT &mdash; STAGE <span id="stage">1</span></h1>
+    <div class="meta">Moves: <strong id="moves">0</strong> &middot; Score: <strong id="score">0</strong></div>
   </div>
   <div class="grid" id="grid"></div>
-  <button class="btn" id="resetBtn">Reset Stage</button>
+  <button class="btn" id="resetBtn">Reset Current Scramble</button>
   <script>
     const size = 4;
     let grid = [];
@@ -70,6 +91,9 @@
     let moves = 0;
     let score = 0;
     let paused = false;
+    let muted = false;
+    let volume = 0.7;
+    let audioCtx = null;
 
     const gridEl = document.getElementById('grid');
     const stageEl = document.getElementById('stage');
@@ -78,6 +102,28 @@
 
     function post(type, payload = {}) {
       window.parent.postMessage({ type, ...payload }, '*');
+    }
+
+    function playTone(f1, f2, dur) {
+      if (muted) return;
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!audioCtx) audioCtx = new AC();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f1, now);
+        osc.frequency.exponentialRampToValueAtTime(f2, now + dur);
+        gain.gain.setValueAtTime(Math.max(0.001, 0.12 * volume), now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.02);
+      } catch {}
     }
 
     function toggleAt(r, c) {
@@ -109,16 +155,19 @@
         for (let c = 0; c < size; c++) {
           const btn = document.createElement('button');
           btn.className = 'cell' + (grid[r][c] ? ' active' : '');
+          btn.setAttribute('aria-label', 'Node ' + (r + 1) + '-' + (c + 1));
           btn.onclick = () => {
             if (paused) return;
             toggleAt(r, c);
             moves += 1;
+            playTone(360, 520, 0.06);
             render();
             const solved = grid.every((row) => row.every(Boolean));
             if (solved) {
               const stageMoves = moves;
               score += Math.max(150, 800 - stageMoves * 25);
               stage += 1;
+              playTone(523, 1046, 0.22);
               post('PLAYGRID_SCORE', {
                 score,
                 statusText: 'STAGE ' + stage,
@@ -133,13 +182,22 @@
       }
     }
 
-    document.getElementById('resetBtn').onclick = () => initStage();
+    document.getElementById('resetBtn').onclick = () => {
+      if (paused) return;
+      playTone(300, 220, 0.08);
+      initStage();
+    };
 
     window.addEventListener('message', (e) => {
       if (!e.data || typeof e.data.type !== 'string') return;
       if (e.data.type === 'PLAYGRID_PAUSE') paused = true;
       if (e.data.type === 'PLAYGRID_RESUME') paused = false;
+      if (e.data.type === 'PLAYGRID_AUDIO') {
+        muted = Boolean(e.data.muted);
+        if (typeof e.data.volume === 'number') volume = e.data.volume;
+      }
       if (e.data.type === 'PLAYGRID_RESTART') {
+        paused = false;
         stage = 1;
         score = 0;
         initStage();

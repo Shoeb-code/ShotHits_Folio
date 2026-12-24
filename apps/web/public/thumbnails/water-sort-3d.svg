@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <defs>
+    <linearGradient id="ws-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#070B16"/>
+      <stop offset="60%" stop-color="#0F1B33"/>
+      <stop offset="100%" stop-color="#09101E"/>
+    </linearGradient>
+    <linearGradient id="ws-glass" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="28%" stop-color="#BAE6FD" stop-opacity="0.08"/>
+      <stop offset="76%" stop-color="#7DD3FC" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="800" height="450" fill="url(#ws-bg)"/>
+
+  <!-- Studio Bench -->
+  <path d="M40 365 L760 365 L790 450 L10 450 Z" fill="#101829"/>
+  <rect x="70" y="364" width="660" height="4" rx="2" fill="#38BDF8" opacity="0.45"/>
+
+  <!-- Tube 1 (Left Upright: Red / Azure / Gold / Teal) -->
+  <g transform="translate(155, 130)">
+    <ellipse cx="42" cy="240" rx="46" ry="10" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="4" fill="#0B1324"/>
+    <!-- Liquid Layers -->
+    <path d="M12 180 H72 V212 C72 228 58 238 42 238 C26 238 12 228 12 212 Z" fill="#EF4444"/>
+    <rect x="12" y="138" width="60" height="42" fill="#0EA5E9"/>
+    <rect x="12" y="96" width="60" height="42" fill="#F59E0B"/>
+    <rect x="12" y="54" width="60" height="42" fill="#14B8A6"/>
+    <ellipse cx="42" cy="54" rx="30" ry="6" fill="#2DD4BF"/>
+    <!-- Glass Body & Rim -->
+    <path d="M7 18 V212 C7 232 23 244 42 244 C61 244 77 232 77 212 V18" fill="url(#ws-glass)" stroke="#BAE6FD" stroke-opacity="0.65" stroke-width="3"/>
+    <ellipse cx="42" cy="18" rx="37" ry="8" stroke="#E0F2FE" stroke-opacity="0.85" stroke-width="4" fill="none"/>
+  </g>
+
+  <!-- Tube 2 (Completed Gold Crystal Tube) -->
+  <g transform="translate(290, 124)">
+    <ellipse cx="42" cy="246" rx="46" ry="10" stroke="#FBBF24" stroke-opacity="0.8" stroke-width="4" fill="#0B1324"/>
+    <path d="M12 52 H72 V218 C72 234 58 244 42 244 C26 244 12 234 12 218 Z" fill="#F59E0B"/>
+    <ellipse cx="42" cy="52" rx="30" ry="6" fill="#FCD34D"/>
+    <path d="M7 18 V218 C7 238 23 250 42 250 C61 250 77 238 77 218 V18" fill="url(#ws-glass)" stroke="#FDE68A" stroke-opacity="0.7" stroke-width="3"/>
+    <ellipse cx="42" cy="18" rx="37" ry="8" stroke="#FEF3C7" stroke-opacity="0.9" stroke-width="4" fill="none"/>
+    <!-- Gold Stopper -->
+    <path d="M22 4 H62 L56 22 H28 Z" fill="#FBBF24"/>
+  </g>
+
+  <!-- Tube 3 (Tilted Pouring Emerald into Tube 4!) -->
+  <g transform="translate(415, 75) rotate(58 42 48)">
+    <path d="M12 108 H72 V212 C72 228 58 238 42 238 C26 238 12 228 12 212 Z" fill="#8B5CF6"/>
+    <rect x="12" y="66" width="60" height="42" fill="#10B981"/>
+    <path d="M7 18 V212 C7 232 23 244 42 244 C61 244 77 232 77 212 V18" fill="url(#ws-glass)" stroke="#BAE6FD" stroke-opacity="0.7" stroke-width="3"/>
+    <ellipse cx="42" cy="18" rx="37" ry="8" stroke="#E0F2FE" stroke-opacity="0.9" stroke-width="4" fill="none"/>
+  </g>
+
+  <!-- Pouring Liquid Arc Stream -->
+  <path d="M475 88 C515 88 538 118 544 196" stroke="#10B981" stroke-width="11" stroke-linecap="round"/>
+  <path d="M477 88 C514 88 536 118 543 196" stroke="#6EE7B7" stroke-width="3" stroke-linecap="round" opacity="0.65"/>
+
+  <!-- Tube 4 (Destination Emerald Fill) -->
+  <g transform="translate(505, 130)">
+    <ellipse cx="42" cy="240" rx="46" ry="10" stroke="#34D399" stroke-opacity="0.7" stroke-width="4" fill="#0B1324"/>
+    <path d="M12 180 H72 V212 C72 228 58 238 42 238 C26 238 12 228 12 212 Z" fill="#10B981"/>
+    <rect x="12" y="138" width="60" height="42" fill="#10B981"/>
+    <rect x="12" y="96" width="60" height="42" fill="#10B981"/>
+    <ellipse cx="42" cy="96" rx="30" ry="6" fill="#34D399"/>
+    <path d="M7 18 V212 C7 232 23 244 42 244 C61 244 77 232 77 212 V18" fill="url(#ws-glass)" stroke="#BAE6FD" stroke-opacity="0.65" stroke-width="3"/>
+    <ellipse cx="42" cy="18" rx="37" ry="8" stroke="#E0F2FE" stroke-opacity="0.85" stroke-width="4" fill="none"/>
+  </g>
+
+  <!-- Title Pill -->
+  <g transform="translate(28, 28)">
+    <rect width="206" height="32" rx="16" fill="#0F172A" fill-opacity="0.78" stroke="#38BDF8" stroke-opacity="0.55"/>
+    <text x="103" y="21" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="13" font-weight="800" letter-spacing="1.1">WATER SORT PUZZLE 3D</text>
+  </g>
+</svg>

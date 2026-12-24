@@ -173,6 +173,17 @@ export class MarbleRush3DGame implements GameInstance {
           this.worldBuilder?.setGraphicsQuality(next.graphicsQuality);
         }
       },
+      onResetSettings: () => {
+        const next = this.progress.resetSettings();
+        this.audio.configure(
+          (this.context?.muted ?? false) || !next.sfxEnabled,
+          next.sfxVolume,
+          next.musicEnabled
+        );
+        this.engine?.setHardwareScalingLevel(1.0);
+        this.worldBuilder?.setGraphicsQuality(next.graphicsQuality);
+        return next;
+      },
       onTouchControl: (mx, mz, jump) => {
         this.touchMoveX = mx;
         this.touchMoveZ = mz;
@@ -609,7 +620,7 @@ export class MarbleRush3DGame implements GameInstance {
     this.screen = 'map';
     this.audio.updateRollingAudio(0, false);
     this.loadLevelVisuals(this.activeLevel);
-    this.context?.onHudUpdate?.({ isPaused: false });
+    this.context?.onHudUpdate?.({ isPaused: false, statusText: 'World Map' });
     this.ui?.renderWorldMap(this.progress.getProgress(), this.progress.getSettings(), (wId) =>
       this.progress.isWorldUnlocked(wId)
     );
