@@ -1,12 +1,13 @@
 export type MarbleSkinId =
-  | 'ocean_blue'
-  | 'neon_plasma'
-  | 'golden_chrome'
+  | 'electric_blue'
+  | 'liquid_chrome'
+  | 'galaxy_core'
+  | 'golden_pearl'
+  | 'molten_lava'
   | 'crystal_glass'
-  | 'lava_core'
-  | 'emerald'
-  | 'galaxy'
-  | 'rainbow';
+  | 'rainbow_prism'
+  | 'emerald_glow'
+  | 'carbon_black';
 
 export interface MarbleSkinSpec {
   id: MarbleSkinId;
@@ -19,10 +20,12 @@ export interface MarbleSkinSpec {
   alpha: number;
   emissiveScale: number;
   hasTrail: boolean;
-  pattern: 'wave' | 'plasma' | 'chrome' | 'crystal' | 'lava' | 'gem' | 'galaxy' | 'rainbow';
+  pattern: 'wave' | 'plasma' | 'chrome' | 'crystal' | 'lava' | 'gem' | 'galaxy' | 'rainbow' | 'carbon';
 }
 
 export type MarbleWorldStyle = 'sky' | 'neon' | 'lava' | 'crystal' | 'jungle' | 'arctic';
+
+export type TrackSurfaceMaterial = 'stone' | 'metal' | 'wood' | 'ice' | 'crystal' | 'lava';
 
 export interface MarbleWorldTheme {
   id: number;
@@ -38,6 +41,8 @@ export interface MarbleWorldTheme {
   fogColor: [number, number, number];
   trackColor: [number, number, number];
   railColor: [number, number, number];
+  sunDirection: [number, number, number];
+  sunIntensity: number;
 }
 
 export type SegmentKind =
@@ -49,7 +54,11 @@ export type SegmentKind =
   | 'wide'
   | 'half_pipe'
   | 'moving_bridge'
+  | 'elevator'
+  | 'rotating_disc'
   | 'breakable'
+  | 'disappearing'
+  | 'tunnel'
   | 'ice'
   | 'jump_ramp'
   | 'bounce_pad'
@@ -60,6 +69,7 @@ export type SegmentKind =
 export interface TrackSegmentSpec {
   id: string;
   kind: SegmentKind;
+  surfaceMaterial?: TrackSurfaceMaterial;
   length: number;
   width: number;
   thickness: number;
@@ -73,8 +83,15 @@ export interface TrackSegmentSpec {
   isCheckpoint?: boolean;
   isFinish?: boolean;
   isBreakable?: boolean;
+  isDisappearing?: boolean;
+  disappearPeriod?: number;
+  disappearPhase?: number;
+  isTunnel?: boolean;
   isIce?: boolean;
   isHalfPipe?: boolean;
+  isRotatingDisc?: boolean;
+  isShortcut?: boolean;
+  discSpinSpeed?: number;
   moveAxis?: 'x' | 'y' | 'z';
   moveAmp?: number;
   moveFreq?: number;
@@ -84,9 +101,15 @@ export interface TrackSegmentSpec {
 export type MarbleObstacleKind =
   | 'rotating_bar'
   | 'spinning_hammer'
+  | 'spinning_wheel'
+  | 'rotating_gate'
   | 'pendulum'
   | 'bouncer'
-  | 'sliding_block';
+  | 'sliding_block'
+  | 'moving_wall'
+  | 'rolling_boulder'
+  | 'falling_rock'
+  | 'magnet_node';
 
 export interface MarbleObstacleSpec {
   id: string;
@@ -102,6 +125,16 @@ export interface MarbleObstacleSpec {
   amp?: number;
 }
 
+export type MarblePowerupKind = 'speed' | 'magnet' | 'shield';
+
+export interface MarblePowerupSpec {
+  id: string;
+  kind: MarblePowerupKind;
+  x: number;
+  y: number;
+  z: number;
+}
+
 export interface CollectibleGemSpec {
   id: string;
   x: number;
@@ -109,6 +142,7 @@ export interface CollectibleGemSpec {
   z: number;
   value: number;
   isStarGem?: boolean;
+  isSecret?: boolean;
 }
 
 export interface MarbleLevelConfig {
@@ -123,6 +157,7 @@ export interface MarbleLevelConfig {
   segments: TrackSegmentSpec[];
   obstacles: MarbleObstacleSpec[];
   gems: CollectibleGemSpec[];
+  powerups: MarblePowerupSpec[];
   fallFloorY: number;
   totalCourseLength: number;
 }
@@ -155,9 +190,11 @@ export interface MarbleProgressState {
 export interface MarbleRunResult {
   level: MarbleLevelConfig;
   world: MarbleWorldTheme;
+  score: number;
   elapsedSec: number;
   gemsCollected: number;
   totalGems: number;
+  secretsCollected: number;
   falls: number;
   starsEarned: 0 | 1 | 2 | 3;
   xpEarned: number;
@@ -169,12 +206,17 @@ export interface MarbleHudData {
   worldAccent: string;
   levelId: number;
   levelTitle: string;
+  score: number;
   elapsedSec: number;
   speedKmh: number;
   gemsCollected: number;
   totalGems: number;
+  progressPct: number;
   checkpointIdx: number;
   totalCheckpoints: number;
   distanceRemainingM: number;
   canJump: boolean;
+  speedBoostSec: number;
+  magnetSec: number;
+  hasShield: boolean;
 }

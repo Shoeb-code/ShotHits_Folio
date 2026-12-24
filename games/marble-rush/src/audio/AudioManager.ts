@@ -1,3 +1,5 @@
+import type { MarblePowerupKind } from '../types.js';
+
 export class AudioManager {
   private ctx: AudioContext | null = null;
   private rollOsc: OscillatorNode | null = null;
@@ -23,7 +25,9 @@ export class AudioManager {
   private ensureCtx(): AudioContext | null {
     if (this.disposed || this.muted || typeof window === 'undefined') return null;
     if (!this.ctx) {
-      const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      const AC =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AC) return null;
       this.ctx = new AC();
     }
@@ -49,7 +53,7 @@ export class AudioManager {
     }
 
     const active = grounded && !this.muted && speed > 1.2;
-    const targetFreq = Math.min(190, 58 + speed * 5.2);
+    const targetFreq = Math.min(195, 58 + speed * 5.0);
     const targetVol = active ? Math.min(0.075, (speed / 24) * 0.07) * this.volume : 0.0001;
     this.rollOsc.frequency.setTargetAtTime(targetFreq, ctx.currentTime, 0.08);
     this.rollGain.gain.setTargetAtTime(targetVol, ctx.currentTime, 0.08);
@@ -76,9 +80,35 @@ export class AudioManager {
     this.tone(240, 540, 0.14, 'triangle', 0.13);
   }
 
+  public playLanding(intensity = 0.5): void {
+    const k = Math.max(0.2, Math.min(1, intensity));
+    this.tone(130, 55, 0.09, 'sine', 0.12 * k);
+  }
+
   public playCollision(intensity = 0.5): void {
     const k = Math.max(0.2, Math.min(1, intensity));
     this.tone(180 + k * 90, 75, 0.11, 'triangle', 0.15 * k);
+  }
+
+  public playBoost(): void {
+    this.tone(420, 980, 0.18, 'sawtooth', 0.09);
+  }
+
+  public playPowerup(kind: MarblePowerupKind): void {
+    if (kind === 'speed') {
+      this.tone(440, 960, 0.18, 'sawtooth', 0.1);
+    } else if (kind === 'magnet') {
+      this.tone(360, 740, 0.15, 'triangle', 0.13);
+      this.tone(880, 1080, 0.14, 'sine', 0.1, 0.07);
+    } else {
+      this.tone(392, 587.33, 0.16, 'sine', 0.14);
+      this.tone(783.99, 880, 0.18, 'triangle', 0.1, 0.07);
+    }
+  }
+
+  public playShieldAbsorb(): void {
+    this.tone(320, 160, 0.16, 'triangle', 0.16);
+    this.tone(620, 420, 0.12, 'sine', 0.1, 0.04);
   }
 
   public playGem(isStar = false): void {
