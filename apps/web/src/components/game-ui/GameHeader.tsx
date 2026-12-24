@@ -9,6 +9,7 @@ import {
   CircleDot,
   Copy,
   Crosshair,
+  Droplets,
   Footprints,
   Gauge,
   HelpCircle,
@@ -52,6 +53,8 @@ function renderEmblem(emblem: GameVisualTheme['emblem'], color: string) {
       return <Layers className={cls} style={{ color }} />;
     case 'snake':
       return <Sparkles className={cls} style={{ color }} />;
+    case 'droplet':
+      return <Droplets className={cls} style={{ color }} />;
   }
 }
 

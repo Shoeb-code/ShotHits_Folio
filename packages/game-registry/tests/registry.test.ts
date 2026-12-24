@@ -37,6 +37,7 @@ describe('Game Registry', () => {
     expect(findGameBySlug(CORE_GAME_REGISTRY, 'marble-rush-3d')).toBeDefined();
     expect(findGameBySlug(CORE_GAME_REGISTRY, 'tower-master-3d')).toBeDefined();
     expect(findGameBySlug(CORE_GAME_REGISTRY, 'snake-evolution-3d')).toBeDefined();
+    expect(findGameBySlug(CORE_GAME_REGISTRY, 'water-sort-3d')).toBeDefined();
   });
 
   it('finds games by slug, prevents duplicate bundle registration, and deduplicates similar games', () => {

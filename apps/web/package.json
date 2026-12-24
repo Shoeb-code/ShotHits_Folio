@@ -21,6 +21,7 @@
     "@playgrid/game-sdk": "workspace:*",
     "@playgrid/game-snake-evolution": "workspace:*",
     "@playgrid/game-tower-master": "workspace:*",
+    "@playgrid/game-water-sort": "workspace:*",
     "@playgrid/shared-types": "workspace:*",
     "@playgrid/ui": "workspace:*",
     "@playgrid/validation": "workspace:*",
