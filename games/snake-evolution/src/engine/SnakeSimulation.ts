@@ -66,6 +66,10 @@ export class SnakeSimulation {
   public speedRushRemainingSec = 0;
   public shieldRemainingSec = 0;
   public shieldGraceSec = 0;
+  public multiplierRemainingSec = 0;
+  public slowMoRemainingSec = 0;
+  public magnetRemainingSec = 0;
+  public eatPulseTimer = 0;
   public modeTimerRemainingSec: number | null = null;
   public survivalRamp = 0;
   public portalCooldownSteps = 0;
@@ -208,8 +212,9 @@ export class SnakeSimulation {
     const diff = getDifficultyMultiplier(this.difficulty);
     const lengthBoost = Math.min(2.2, Math.max(0, this.segments.length - 4) * 0.045);
     const rushBoost = this.speedRushRemainingSec > 0 ? 1.48 : 1.0;
+    const slowFactor = this.slowMoRemainingSec > 0 ? 0.62 : 1.0;
     const survBoost = this.mode === 'survival' ? this.survivalRamp : 0;
-    return (this.levelConfig.baseStepRate * diff.speedScale + lengthBoost + survBoost) * rushBoost;
+    return (this.levelConfig.baseStepRate * diff.speedScale + lengthBoost + survBoost) * rushBoost * slowFactor;
   }
 
   private isCellBlockedForSpawn(x: number, z: number): boolean {
@@ -280,6 +285,8 @@ export class SnakeSimulation {
       type,
       x: pick.x,
       z: pick.z,
+      visualX: pick.x,
+      visualZ: pick.z,
       expiresAtSec: ttl !== null ? this.elapsedSec + ttl : null,
     };
     this.collectibles.push(item);
@@ -291,9 +298,14 @@ export class SnakeSimulation {
     if (safeDt <= 0 || this.finished) return outEvents;
 
     this.elapsedSec += safeDt;
+    const worldTimeScale = this.slowMoRemainingSec > 0 ? 0.6 : 1.0;
     if (this.speedRushRemainingSec > 0) this.speedRushRemainingSec = Math.max(0, this.speedRushRemainingSec - safeDt);
     if (this.shieldRemainingSec > 0) this.shieldRemainingSec = Math.max(0, this.shieldRemainingSec - safeDt);
     if (this.shieldGraceSec > 0) this.shieldGraceSec = Math.max(0, this.shieldGraceSec - safeDt);
+    if (this.multiplierRemainingSec > 0) this.multiplierRemainingSec = Math.max(0, this.multiplierRemainingSec - safeDt);
+    if (this.slowMoRemainingSec > 0) this.slowMoRemainingSec = Math.max(0, this.slowMoRemainingSec - safeDt);
+    if (this.magnetRemainingSec > 0) this.magnetRemainingSec = Math.max(0, this.magnetRemainingSec - safeDt);
+    if (this.eatPulseTimer > 0) this.eatPulseTimer = Math.max(0, this.eatPulseTimer - safeDt);
     if (this.comboTimer > 0) {
       this.comboTimer = Math.max(0, this.comboTimer - safeDt);
       if (this.comboTimer === 0) this.combo = 0;
@@ -325,9 +337,32 @@ export class SnakeSimulation {
       }
     }
 
-    // Update moving obstacles
+    // Magnet attraction pulls nearby food cleanly toward the snake head
+    const headLive = this.getHeadWorldGridPos();
+    if (this.magnetRemainingSec > 0) {
+      for (let i = this.collectibles.length - 1; i >= 0; i--) {
+        const c = this.collectibles[i];
+        c.visualX = c.visualX ?? c.x;
+        c.visualZ = c.visualZ ?? c.z;
+        const dx = headLive.x - c.visualX;
+        const dz = headLive.z - c.visualZ;
+        const dist = Math.hypot(dx, dz);
+        if (dist <= 4.2 && dist > 0.01) {
+          const pull = Math.min(dist, safeDt * 6.8);
+          c.visualX += (dx / dist) * pull;
+          c.visualZ += (dz / dist) * pull;
+          if (Math.hypot(headLive.x - c.visualX, headLive.z - c.visualZ) <= 0.65) {
+            this.collectibles.splice(i, 1);
+            this.processCollectible(c, outEvents);
+            if (this.finished) return outEvents;
+          }
+        }
+      }
+    }
+
+    // Update moving obstacles (slowed cleanly during Slow Motion)
     for (const m of this.movingObstacles) {
-      const t = (Math.sin(this.elapsedSec * m.speed + m.phase) + 1) * 0.5;
+      const t = (Math.sin(this.elapsedSec * m.speed * worldTimeScale + m.phase) + 1) * 0.5;
       const pos = m.minCoord + t * (m.maxCoord - m.minCoord);
       if (m.axis === 'x') m.currentX = pos;
       else m.currentZ = pos;
@@ -335,7 +370,7 @@ export class SnakeSimulation {
 
     // Update rotating blade obstacles
     for (const r of this.rotatingObstacles) {
-      r.angle += r.angularSpeed * safeDt;
+      r.angle += r.angularSpeed * worldTimeScale * safeDt;
     }
 
     // Update periodic traps
@@ -613,9 +648,6 @@ export class SnakeSimulation {
     if (item.type === 'golden') {
       basePts = 350;
       this.pendingGrowth += 2;
-    } else if (item.type === 'bonus') {
-      basePts = 250;
-      this.pendingGrowth += 1;
     } else if (item.type === 'speed') {
       basePts = 150;
       this.speedRushRemainingSec = 6.0;
@@ -624,13 +656,27 @@ export class SnakeSimulation {
       basePts = 150;
       this.shieldRemainingSec = 7.0;
       outEvents.push({ type: 'powerup', power: 'shield' });
+    } else if (item.type === 'multiplier') {
+      basePts = 150;
+      this.multiplierRemainingSec = 8.0;
+      outEvents.push({ type: 'powerup', power: 'multiplier' });
+    } else if (item.type === 'slowmo') {
+      basePts = 150;
+      this.slowMoRemainingSec = 7.0;
+      outEvents.push({ type: 'powerup', power: 'slowmo' });
+    } else if (item.type === 'magnet') {
+      basePts = 150;
+      this.magnetRemainingSec = 8.0;
+      outEvents.push({ type: 'powerup', power: 'magnet' });
     } else {
       basePts = 100;
       this.pendingGrowth += 1;
     }
 
+    this.eatPulseTimer = 0.55;
     const rushBonus = this.speedRushRemainingSec > 0 ? 1.5 : 1.0;
-    const points = Math.round(basePts * (1 + (this.combo - 1) * 0.25) * mult * rushBonus);
+    const multBonus = this.multiplierRemainingSec > 0 ? 2.0 : 1.0;
+    const points = Math.round(basePts * (1 + (this.combo - 1) * 0.25) * mult * rushBonus * multBonus);
     this.score += points;
     outEvents.push({ type: 'eat', item, points, combo: this.combo });
 
@@ -649,14 +695,14 @@ export class SnakeSimulation {
       this.spawnFood('golden');
     }
 
-    // Standard food respawn & occasional special collectibles
+    // Standard food respawn & occasional special collectibles (all 5 power-ups!)
     if (item.type === 'normal') {
       this.spawnFood('normal');
-      if (this.rand() < 0.22 && !this.collectibles.some((c) => c.type === 'golden')) {
+      if (this.rand() < 0.24 && !this.collectibles.some((c) => c.type === 'golden')) {
         this.spawnFood('golden');
-      } else if (this.levelConfig.allowPowerups && this.collectibles.length < 3 && this.rand() < 0.34) {
-        const roll = this.rand();
-        this.spawnFood(roll < 0.38 ? 'speed' : roll < 0.76 ? 'shield' : 'bonus');
+      } else if (this.levelConfig.allowPowerups && this.collectibles.length < 3 && this.rand() < 0.38) {
+        const powers: CollectibleType[] = ['speed', 'shield', 'multiplier', 'slowmo', 'magnet'];
+        this.spawnFood(powers[Math.floor(this.rand() * powers.length)]);
       }
     }
 
@@ -698,5 +744,52 @@ export class SnakeSimulation {
       }
     }
     return out;
+  }
+
+  /**
+   * Returns smooth corner-rounded spline points along the snake's actual grid trajectory
+   * so procedural 3D tube geometry never shows disconnected spheres or rigid sharp kinks.
+   */
+  public getSmoothSpinePoints(samplesPerCorner = 3): InterpolatedSegment[] {
+    const raw = this.getInterpolatedSegments();
+    if (raw.length <= 2) return raw;
+
+    const pts: InterpolatedSegment[] = [raw[0]];
+    for (let i = 1; i < raw.length - 1; i++) {
+      const a = raw[i - 1];
+      const b = raw[i];
+      const c = raw[i + 1];
+      // Check for teleport break so we don't bridge across arena
+      if (Math.hypot(b.x - a.x, b.z - a.z) > 2.2 || Math.hypot(c.x - b.x, c.z - b.z) > 2.2) {
+        pts.push(b);
+        continue;
+      }
+      // Corner rounding via quadratic Bezier across midpoints around b
+      const m1x = (a.x + b.x) * 0.5;
+      const m1z = (a.z + b.z) * 0.5;
+      const m2x = (b.x + c.x) * 0.5;
+      const m2z = (b.z + c.z) * 0.5;
+      for (let s = 0; s <= samplesPerCorner; s++) {
+        const t = s / samplesPerCorner;
+        const u = 1 - t;
+        pts.push({
+          x: u * u * m1x + 2 * u * t * b.x + t * t * m2x,
+          z: u * u * m1z + 2 * u * t * b.z + t * t * m2z,
+        });
+      }
+    }
+    pts.push(raw[raw.length - 1]);
+    return pts;
+  }
+
+  public getTurnAnticipationOffset(): number {
+    if (this.inputQueue.length === 0 || this.moveProgress < 0.45) return 0;
+    const queued = this.inputQueue[0];
+    const order: Direction[] = ['up', 'right', 'down', 'left'];
+    const curIdx = order.indexOf(this.direction);
+    const nextIdx = order.indexOf(queued);
+    if ((curIdx + 1) % 4 === nextIdx) return 0.22; // leaning slightly right before turning
+    if ((curIdx + 3) % 4 === nextIdx) return -0.22;
+    return 0;
   }
 }

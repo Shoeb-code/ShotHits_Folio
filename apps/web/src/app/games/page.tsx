@@ -7,7 +7,7 @@ import { Search, SlidersHorizontal } from 'lucide-react';
 import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { GameCard } from '@/components/GameCard';
-import { apiFetch } from '@/lib/api-client';
+import { apiFetch, fetchGamesSafe } from '@/lib/api-client';
 
 function GamesDiscoveryContent() {
   const searchParams = useSearchParams();
@@ -46,12 +46,7 @@ function GamesDiscoveryContent() {
       if (category !== 'all') params.set('category', category);
       if (playerMode !== 'all') params.set('playerMode', playerMode);
       if (gameType !== 'all') params.set('gameType', gameType);
-      return apiFetch<{
-        items: GameRegistryEntry[];
-        total: number;
-        page: number;
-        totalPages: number;
-      }>(`/api/games?${params.toString()}`);
+      return fetchGamesSafe(params.toString());
     },
   });
 

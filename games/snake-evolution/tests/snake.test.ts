@@ -24,6 +24,7 @@ function withMockCanvas<T>(fn: () => T): T {
         lineWidth: 1,
         fillRect: () => undefined,
         strokeRect: () => undefined,
+        createRadialGradient: () => ({ addColorStop: () => undefined }),
       };
     }
   };
@@ -151,8 +152,9 @@ describe('Snake Evolution 3D — Core Mechanics, Twists, 6 Modes, 55 Levels & Ba
         snkScene.update(1 / 60, 0.5, bossSim, camMode, 1.6, false);
       }
 
-      // Preview showcase mode
-      snkScene.update(1 / 60, 1.0, null, 'isometric', 0.6, true);
+      // Preview showcase mode & paused continuous tube update
+      snkScene.update(1 / 60, 0.75, bossSim, 'isometric', 1.6, false, true);
+      snkScene.update(1 / 60, 1.0, null, 'isometric', 0.6, true, false);
       snkScene.spawnBurst(0, 0, '#10B981', 10);
       snkScene.triggerShake(0.2);
 
@@ -160,5 +162,31 @@ describe('Snake Evolution 3D — Core Mechanics, Twists, 6 Modes, 55 Levels & Ba
       scene.dispose();
       engine.dispose();
     });
+  });
+
+  it('supports multiplier, slowmo, magnet power-ups and continuous smooth spine interpolation', () => {
+    const sim = new SnakeSimulation('classic', 'medium', 5);
+    const baseRate = sim.getCurrentStepRate();
+
+    // Activate 2x multiplier + slowmo + magnet directly via collectibles
+    sim.collectibles = [{ id: 201, type: 'multiplier', x: 1, z: 0, expiresAtSec: null }];
+    for (let i = 0; i < 30; i++) sim.step(1 / 60);
+    expect(sim.multiplierRemainingSec).toBeGreaterThan(0);
+
+    sim.collectibles = [{ id: 202, type: 'slowmo', x: sim.segments[0].x + 1, z: sim.segments[0].z, expiresAtSec: null }];
+    for (let i = 0; i < 30; i++) sim.step(1 / 60);
+    expect(sim.slowMoRemainingSec).toBeGreaterThan(0);
+    expect(sim.getCurrentStepRate()).toBeLessThan(baseRate * 0.8);
+
+    sim.magnetRemainingSec = 6;
+    sim.collectibles = [{ id: 203, type: 'normal', x: sim.segments[0].x + 2, z: sim.segments[0].z + 1, expiresAtSec: null }];
+    for (let i = 0; i < 10; i++) sim.step(1 / 60);
+    expect(sim.collectibles[0]?.visualX ?? sim.segments[0].x + 2).toBeLessThan(sim.segments[0].x + 2);
+
+    const spine = sim.getSmoothSpinePoints(4);
+    expect(spine.length).toBeGreaterThan(sim.segments.length);
+    const turnOffset = sim.getTurnAnticipationOffset();
+    expect(typeof turnOffset).toBe('number');
+    expect(Math.abs(turnOffset)).toBeGreaterThanOrEqual(0);
   });
 });

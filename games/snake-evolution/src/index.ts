@@ -156,6 +156,14 @@ export class SnakeEvolution3DGame implements GameInstance {
           this.ui?.updateGameplayHud(this.buildHudSnapshot(), this.isEffectivelyMuted());
         }
       },
+      onRequestRestartConfirm: () => {
+        this.audio.playClick();
+        if (this.screen === 'playing') {
+          this.screen = 'paused';
+          this.context?.onHudUpdate?.({ isPaused: true, statusText: undefined });
+        }
+        this.ui?.renderRestartConfirm(this.activeLevel, this.settings);
+      },
       onUpdateSettings: (patch) => this.updateSettings(patch),
     });
 
@@ -220,6 +228,24 @@ export class SnakeEvolution3DGame implements GameInstance {
     this.keyDownHandler = (e: KeyboardEvent) => {
       if (this.disposed || e.repeat) return;
 
+      if (e.code === 'KeyM') {
+        e.preventDefault();
+        const next = !this.settings.sfxEnabled;
+        this.updateSettings({ sfxEnabled: next });
+        if (next) {
+          this.audio.unlock();
+          this.audio.playClick();
+        }
+        if (this.screen === 'playing') {
+          this.ui?.updateGameplayHud(this.buildHudSnapshot(), this.isEffectivelyMuted());
+        } else if (this.screen === 'menu') {
+          this.ui?.renderStartScreen(this.progress, this.settings);
+        } else if (this.screen === 'paused') {
+          this.ui?.renderPause(this.activeLevel, this.settings);
+        }
+        return;
+      }
+
       if (e.code === 'Space' || e.code === 'Escape') {
         if (this.screen === 'playing') {
           e.preventDefault();
@@ -228,15 +254,35 @@ export class SnakeEvolution3DGame implements GameInstance {
         }
         if (this.screen === 'paused') {
           e.preventDefault();
-          this.resume();
+          if (e.code === 'Escape' && this.ui?.hasSubModalOpen()) {
+            this.ui.closeSubModal(this.activeLevel, this.settings);
+          } else {
+            this.resume();
+          }
+          return;
+        }
+        if (e.code === 'Escape' && this.screen === 'menu' && this.ui?.hasSubModalOpen()) {
+          e.preventDefault();
+          this.ui.closeLobbySubModal(this.progress, this.settings);
           return;
         }
       }
 
-      if (e.code === 'KeyR' && (this.screen === 'paused' || this.screen === 'results')) {
-        e.preventDefault();
-        this.restart();
-        return;
+      if (e.code === 'KeyR') {
+        if (this.screen === 'playing' || this.screen === 'paused') {
+          e.preventDefault();
+          if (this.screen === 'playing') {
+            this.screen = 'paused';
+            this.context?.onHudUpdate?.({ isPaused: true, statusText: undefined });
+          }
+          this.ui?.renderRestartConfirm(this.activeLevel, this.settings);
+          return;
+        }
+        if (this.screen === 'results') {
+          e.preventDefault();
+          this.restart();
+          return;
+        }
       }
 
       if (this.screen !== 'playing' || !this.sim) return;
@@ -304,8 +350,8 @@ export class SnakeEvolution3DGame implements GameInstance {
     this.screen = 'menu';
     this.sim = null;
     const previewSim = new SnakeSimulation('classic', 'medium', 1);
-    this.scene3d?.buildArenaForSim(previewSim);
-    this.context?.onHudUpdate?.({ isPaused: false, statusText: 'Lobby' });
+    this.scene3d?.buildArenaForSim(previewSim, false);
+    this.context?.onHudUpdate?.({ isPaused: false, statusText: undefined });
     this.ui?.renderStartScreen(this.progress, this.settings);
   }
 
@@ -317,11 +363,13 @@ export class SnakeEvolution3DGame implements GameInstance {
     this.accumulator = 0;
     this.screen = 'playing';
 
-    this.scene3d?.buildArenaForSim(this.sim);
+    this.audio.unlock();
+    this.audio.playStart();
+    this.scene3d?.buildArenaForSim(this.sim, true);
     this.context?.onHudUpdate?.({
       score: 0,
       isPaused: false,
-      statusText: `${mode.toUpperCase()} · LV ${this.activeLevel}`,
+      statusText: undefined,
     });
     this.ui?.mountGameplayHud(this.buildHudSnapshot(), this.isEffectivelyMuted());
     this.canvas?.focus();
@@ -333,15 +381,23 @@ export class SnakeEvolution3DGame implements GameInstance {
       if (ev.type === 'eat') {
         if (ev.item.type === 'golden') {
           this.audio.playGolden();
-          this.scene3d?.spawnBurst(ev.item.x, ev.item.z, '#FACC15', 18);
-          this.ui?.showToast(`GOLDEN FOOD! +${ev.points}`, '#FDE047');
+          this.scene3d?.spawnBurst(ev.item.x, ev.item.z, '#FFB52E', 18);
+          this.ui?.showToast(`GOLDEN CORE +${ev.points}`, '#FFB52E');
         } else {
           this.audio.playEat(ev.combo);
-          this.scene3d?.spawnBurst(ev.item.x, ev.item.z, '#34D399', 10);
+          this.scene3d?.spawnBurst(ev.item.x, ev.item.z, '#FFB52E', 10);
         }
       } else if (ev.type === 'powerup') {
         this.audio.playPowerup(ev.power);
-        this.ui?.showToast(ev.power === 'speed' ? 'SPEED RUSH!' : 'SHIELD BUBBLE ACTIVE!', '#67E8F9');
+        this.scene3d?.spawnBurst(this.sim.segments[0]?.x ?? 0, this.sim.segments[0]?.z ?? 0, '#A66BFF', 14);
+        const labels: Record<typeof ev.power, string> = {
+          speed: 'SPEED BOOST',
+          shield: 'SHIELD ACTIVE',
+          multiplier: '2X SCORE',
+          slowmo: 'SLOW MOTION',
+          magnet: 'MAGNET FIELD',
+        };
+        this.ui?.showToast(labels[ev.power], '#A66BFF');
       } else if (ev.type === 'portal') {
         this.audio.playPortal();
         this.scene3d?.spawnBurst(ev.from.x, ev.from.z, '#38BDF8', 12);
@@ -442,6 +498,9 @@ export class SnakeEvolution3DGame implements GameInstance {
         comboRemainingSec: 0,
         speedRushRemainingSec: 0,
         shieldRemainingSec: 0,
+        multiplierRemainingSec: 0,
+        slowMoRemainingSec: 0,
+        magnetRemainingSec: 0,
         modeTimerRemainingSec: null,
         bossHp: null,
         bossMaxHp: null,
@@ -464,6 +523,9 @@ export class SnakeEvolution3DGame implements GameInstance {
       comboRemainingSec: sim.comboTimer,
       speedRushRemainingSec: sim.speedRushRemainingSec,
       shieldRemainingSec: sim.shieldRemainingSec,
+      multiplierRemainingSec: sim.multiplierRemainingSec,
+      slowMoRemainingSec: sim.slowMoRemainingSec,
+      magnetRemainingSec: sim.magnetRemainingSec,
       modeTimerRemainingSec: sim.modeTimerRemainingSec,
       bossHp: sim.boss.active ? sim.boss.hp : null,
       bossMaxHp: sim.boss.active ? sim.boss.maxHp : null,
@@ -477,11 +539,16 @@ export class SnakeEvolution3DGame implements GameInstance {
     const t = performance.now() / 1000;
 
     if (this.screen === 'menu') {
-      this.scene3d?.update(dt, t, null, 'isometric', aspect, true);
+      this.scene3d?.update(dt, t, null, 'isometric', aspect, true, false);
       return;
     }
 
-    if (this.screen === 'paused' || !this.sim) {
+    if (!this.sim) {
+      return;
+    }
+
+    if (this.screen === 'paused') {
+      this.scene3d?.update(dt, t, this.sim, this.settings.cameraStyle, aspect, false, true);
       return;
     }
 
@@ -495,7 +562,7 @@ export class SnakeEvolution3DGame implements GameInstance {
       }
     }
 
-    this.scene3d?.update(dt, t, this.sim, this.settings.cameraStyle, aspect, false);
+    this.scene3d?.update(dt, t, this.sim, this.settings.cameraStyle, aspect, false, false);
 
     if (this.screen === 'playing') {
       const now = performance.now();
@@ -506,7 +573,7 @@ export class SnakeEvolution3DGame implements GameInstance {
         this.context?.onHudUpdate?.({
           score: snap.score,
           isPaused: false,
-          statusText: `${snap.mode.toUpperCase()} · LV ${snap.level}`,
+          statusText: undefined,
         });
       }
     }

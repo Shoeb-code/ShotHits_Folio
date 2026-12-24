@@ -1,72 +1,69 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
   <defs>
     <linearGradient id="snk-bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#070B16"/>
-      <stop offset="100%" stop-color="#0C172C"/>
+      <stop offset="0%" stop-color="#10182B"/>
+      <stop offset="100%" stop-color="#172238"/>
     </linearGradient>
-    <linearGradient id="snk-floor" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#111C33"/>
-      <stop offset="100%" stop-color="#0B1324"/>
+    <linearGradient id="snk-board" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2D4164"/>
+      <stop offset="100%" stop-color="#263653"/>
+    </linearGradient>
+    <linearGradient id="snk-body" x1="180" y1="220" x2="540" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#087B60"/>
+      <stop offset="50%" stop-color="#20D99A"/>
+      <stop offset="100%" stop-color="#8FFFCB"/>
     </linearGradient>
   </defs>
 
   <rect width="800" height="450" fill="url(#snk-bg)"/>
 
-  <!-- Isometric 3D Arena Floor -->
-  <polygon points="400,115 710,255 400,400 90,255" fill="url(#snk-floor)" stroke="#38BDF8" stroke-opacity="0.32" stroke-width="3"/>
-  <polygon points="90,255 400,400 400,420 90,275" fill="#09101E"/>
-  <polygon points="710,255 400,400 400,420 710,275" fill="#060B16"/>
+  <!-- Layered Tabletop 3D Board -->
+  <polygon points="400,98 724,250 400,402 76,250" fill="url(#snk-board)" stroke="#8FFFCB" stroke-opacity="0.24" stroke-width="2.5"/>
+  <polygon points="76,250 400,402 400,428 76,276" fill="#172238"/>
+  <polygon points="724,250 400,402 400,428 724,276" fill="#10182B"/>
 
-  <!-- Subtle Grid Lines -->
-  <g stroke="#38BDF8" stroke-opacity="0.12" stroke-width="1.5">
-    <line x1="168" y1="220" x2="478" y2="365"/>
-    <line x1="245" y1="185" x2="555" y2="330"/>
-    <line x1="322" y1="150" x2="632" y2="295"/>
-    <line x1="632" y1="220" x2="322" y2="365"/>
-    <line x1="555" y1="185" x2="245" y2="330"/>
-    <line x1="478" y1="150" x2="168" y2="295"/>
+  <!-- Subtle Checkerboard Tiles -->
+  <g stroke="#10182B" stroke-opacity="0.35" stroke-width="1.5">
+    <line x1="157" y1="212" x2="481" y2="364"/>
+    <line x1="238" y1="174" x2="562" y2="326"/>
+    <line x1="319" y1="136" x2="643" y2="288"/>
+    <line x1="643" y1="212" x2="319" y2="364"/>
+    <line x1="562" y1="174" x2="238" y2="326"/>
+    <line x1="481" y1="136" x2="157" y2="288"/>
   </g>
 
-  <!-- Linked Teleport Portal -->
-  <g transform="translate(565, 228)">
-    <ellipse cx="0" cy="22" rx="34" ry="12" fill="#0F172A" stroke="#38BDF8" stroke-width="3"/>
-    <ellipse cx="0" cy="-6" rx="28" ry="30" stroke="#38BDF8" stroke-width="6" fill="#0EA5E9" fill-opacity="0.16"/>
+  <!-- Corner Beacons -->
+  <circle cx="400" cy="112" r="7" fill="#20D99A"/>
+  <circle cx="102" cy="250" r="7" fill="#20D99A"/>
+  <circle cx="698" cy="250" r="7" fill="#20D99A"/>
+  <circle cx="400" cy="388" r="7" fill="#20D99A"/>
+
+  <!-- Power-Up Violet Crystal -->
+  <g transform="translate(555, 212)">
+    <ellipse cx="0" cy="24" rx="20" ry="7" fill="#10182B" fill-opacity="0.45"/>
+    <polygon points="0,-16 14,0 0,16 -14,0" fill="#A66BFF" stroke="#E4CEFF" stroke-width="2"/>
   </g>
 
-  <!-- Curving Connected 3D Snake Body Segments -->
-  <g>
-    <ellipse cx="220" cy="260" rx="18" ry="14" fill="#0E3E4A"/>
-    <ellipse cx="246" cy="246" rx="20" ry="15" fill="#10B981"/>
-    <ellipse cx="276" cy="236" rx="22" ry="17" fill="#0F4C5C"/>
-    <ellipse cx="310" cy="235" rx="23" ry="18" fill="#10B981"/>
-    <ellipse cx="345" cy="245" rx="24" ry="19" fill="#0F4C5C"/>
-    <ellipse cx="378" cy="262" rx="25" ry="20" fill="#10B981"/>
-    <ellipse cx="410" cy="280" rx="26" ry="21" fill="#0F4C5C"/>
-    <ellipse cx="445" cy="292" rx="27" ry="21" fill="#10B981"/>
+  <!-- Continuous Smooth 3D Snake Tube -->
+  <path d="M196 270 C245 215, 315 215, 355 256 C392 294, 442 308, 492 284" stroke="#087B60" stroke-width="44" stroke-linecap="round" fill="none"/>
+  <path d="M196 264 C245 209, 315 209, 355 250 C392 288, 442 302, 492 278" stroke="url(#snk-body)" stroke-width="36" stroke-linecap="round" fill="none"/>
+  <path d="M210 256 C255 212, 312 214, 354 252 C392 286, 440 296, 486 274" stroke="#8FFFCB" stroke-opacity="0.55" stroke-width="9" stroke-linecap="round" fill="none"/>
+
+  <!-- Sculpted Head + Expressive Eyes + Tongue -->
+  <g transform="translate(502, 274) rotate(-18)">
+    <ellipse cx="0" cy="0" rx="34" ry="25" fill="#20D99A" stroke="#8FFFCB" stroke-width="2"/>
+    <circle cx="11" cy="-11" r="7.5" fill="#FFFFFF"/>
+    <circle cx="13" cy="-11" r="4" fill="#10182B"/>
+    <circle cx="14.5" cy="-12.5" r="1.5" fill="#FFFFFF"/>
+    <circle cx="8" cy="11" r="7.5" fill="#FFFFFF"/>
+    <circle cx="10" cy="11" r="4" fill="#10182B"/>
+    <circle cx="11.5" cy="9.5" r="1.5" fill="#FFFFFF"/>
+    <path d="M33 0 L52 0 L61 -5 M52 0 L61 5" stroke="#FF5265" stroke-width="3" stroke-linecap="round"/>
   </g>
 
-  <!-- Sculpted 3D Snake Head & Eyes -->
-  <g transform="translate(495, 286) rotate(-14)">
-    <ellipse cx="0" cy="0" rx="36" ry="26" fill="#10B981" stroke="#34D399" stroke-width="2"/>
-    <rect x="-12" y="-22" width="22" height="10" rx="4" fill="#F59E0B"/>
-    <circle cx="14" cy="-10" r="7" fill="#FDE047"/>
-    <rect x="15" y="-15" width="3" height="10" fill="#0F172A"/>
-    <circle cx="10" cy="11" r="7" fill="#FDE047"/>
-    <rect x="11" y="6" width="3" height="10" fill="#0F172A"/>
-    <!-- Forked Tongue -->
-    <path d="M34 2 L54 4 L62 -2 M54 4 L62 10" stroke="#FB7185" stroke-width="3" stroke-linecap="round"/>
-  </g>
-
-  <!-- Floating Golden Food Core -->
-  <g transform="translate(598, 294)">
-    <ellipse cx="0" cy="26" rx="26" ry="8" fill="#F59E0B" fill-opacity="0.22"/>
-    <polygon points="0,-16 18,0 0,16 -18,0" fill="#FACC15" stroke="#FEF08A" stroke-width="2"/>
-    <ellipse cx="0" cy="0" rx="28" ry="11" stroke="#FDE047" stroke-width="2.5" fill="none" opacity="0.8"/>
-  </g>
-
-  <!-- Title Badge -->
-  <g transform="translate(28, 28)">
-    <rect width="196" height="32" rx="16" fill="#0F172A" fill-opacity="0.82" stroke="#10B981" stroke-opacity="0.6"/>
-    <text x="98" y="21" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="13" font-weight="800" letter-spacing="1.1">SNAKE EVOLUTION 3D</text>
+  <!-- Golden Orange Fruit Crystal -->
+  <g transform="translate(604, 294)">
+    <ellipse cx="0" cy="24" rx="22" ry="8" fill="#10182B" fill-opacity="0.5"/>
+    <polygon points="0,-16 17,0 0,16 -17,0" fill="#FFB52E" stroke="#FFE8A6" stroke-width="2"/>
   </g>
 </svg>

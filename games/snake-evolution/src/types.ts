@@ -17,13 +17,22 @@ export interface GridCell {
   z: number;
 }
 
-export type CollectibleType = 'normal' | 'golden' | 'speed' | 'shield' | 'bonus';
+export type CollectibleType =
+  | 'normal'
+  | 'golden'
+  | 'speed'
+  | 'shield'
+  | 'multiplier'
+  | 'slowmo'
+  | 'magnet';
 
 export interface CollectibleItem {
   id: number;
   type: CollectibleType;
   x: number;
   z: number;
+  visualX: number;
+  visualZ: number;
   expiresAtSec: number | null; // null = persistent (normal food)
 }
 
@@ -137,6 +146,9 @@ export interface SnakeHudSnapshot {
   comboRemainingSec: number;
   speedRushRemainingSec: number;
   shieldRemainingSec: number;
+  multiplierRemainingSec: number;
+  slowMoRemainingSec: number;
+  magnetRemainingSec: number;
   modeTimerRemainingSec: number | null;
   bossHp: number | null;
   bossMaxHp: number | null;
@@ -162,7 +174,7 @@ export interface SnakeRunSummary {
 
 export type SnakeSimEvent =
   | { type: 'eat'; item: CollectibleItem; points: number; combo: number }
-  | { type: 'powerup'; power: 'speed' | 'shield' }
+  | { type: 'powerup'; power: 'speed' | 'shield' | 'multiplier' | 'slowmo' | 'magnet' }
   | { type: 'portal'; from: GridCell; to: GridCell }
   | { type: 'shield_absorb'; reason: string }
   | { type: 'boss_hit'; remainingHp: number }

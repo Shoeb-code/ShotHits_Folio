@@ -12,6 +12,7 @@ export interface GameVisualTheme {
   badgeVariant: 'cyan' | 'emerald' | 'amber' | 'violet' | 'indigo' | 'rose';
   roundedStyle: 'rounded-2xl' | 'rounded-3xl';
   emblem: 'bot' | 'marble' | 'gyro' | 'runner' | 'car' | 'crosshair' | 'hex' | 'orbit' | 'tower' | 'snake';
+  hideTechnicalMeta?: boolean;
   objective: string;
   howToPlay: string[];
   scoringRules: string[];
@@ -267,17 +268,18 @@ const THEMES: Record<string, GameVisualTheme> = {
   },
   'snake-evolution-3d': {
     slug: 'snake-evolution-3d',
-    subtitle: 'Babylon.js 3D Classic Arcade',
-    accentHex: '#10B981',
-    secondaryHex: '#38BDF8',
-    headerBg: 'linear-gradient(135deg, rgba(6, 15, 22, 0.96) 0%, rgba(12, 28, 38, 0.95) 100%)',
-    borderColor: 'rgba(16, 185, 129, 0.38)',
-    pillBg: 'rgba(16, 185, 129, 0.16)',
-    pillText: '#6EE7B7',
+    subtitle: '3D Arcade Snake',
+    accentHex: '#20D99A',
+    secondaryHex: '#A66BFF',
+    headerBg: 'linear-gradient(135deg, rgba(16, 24, 43, 0.98) 0%, rgba(23, 34, 56, 0.96) 100%)',
+    borderColor: 'rgba(32, 217, 154, 0.28)',
+    pillBg: 'rgba(22, 201, 139, 0.16)',
+    pillText: '#8FFFCB',
     badgeVariant: 'emerald',
     roundedStyle: 'rounded-2xl',
     emblem: 'snake',
-    objective: 'Grow your articulated 3D snake, collect rare foods & power-ups, warp through linked portals, and master 6 game modes.',
+    hideTechnicalMeta: true,
+    objective: 'Grow your continuous 3D snake, collect golden food and power-ups, warp through portals, and clear 55 arenas.',
     howToPlay: [
       'Steer using WASD, Arrow Keys, mobile D-pad, or swipe gestures.',
       'Press C anytime to switch between Isometric 3D, Dynamic Follow, and Top-Down cameras.',

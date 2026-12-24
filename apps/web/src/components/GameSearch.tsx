@@ -5,7 +5,7 @@ import { Clock, Gamepad2, Search, Sparkles, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
-import { apiFetch } from '@/lib/api-client';
+import { fetchGamesSafe } from '@/lib/api-client';
 
 const RECENT_KEY = 'playgrid-recent-searches';
 
@@ -74,9 +74,7 @@ export function GameSearch({
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await apiFetch<{ items: GameRegistryEntry[] }>(
-          `/api/games?search=${encodeURIComponent(trimmed)}&limit=6`
-        );
+        const res = await fetchGamesSafe(`search=${encodeURIComponent(trimmed)}&limit=6`);
         setSuggestions(res.items);
       } catch {
         setSuggestions([]);

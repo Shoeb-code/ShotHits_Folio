@@ -67,6 +67,11 @@ export class SnakeAudio {
     this.playTone(540, 0.055, 'sine', 0.14, 0, 720);
   }
 
+  public playStart(): void {
+    this.playTone(392, 0.1, 'triangle', 0.16, 0, 493.88);
+    this.playTone(587.33, 0.12, 'triangle', 0.16, 0.06, 783.99);
+  }
+
   public playTurn(): void {
     this.playTone(230, 0.04, 'sine', 0.055, 0, 270);
   }
@@ -82,9 +87,17 @@ export class SnakeAudio {
     this.playTone(1174.66, 0.22, 'sine', 0.16, 0.12);
   }
 
-  public playPowerup(kind: 'speed' | 'shield'): void {
+  public playPowerup(kind: 'speed' | 'shield' | 'multiplier' | 'slowmo' | 'magnet'): void {
     if (kind === 'speed') {
       this.playTone(440, 0.18, 'sawtooth', 0.11, 0, 960);
+    } else if (kind === 'multiplier') {
+      this.playTone(523.25, 0.12, 'triangle', 0.16, 0, 783.99);
+      this.playTone(1046.5, 0.18, 'sine', 0.14, 0.07);
+    } else if (kind === 'slowmo') {
+      this.playTone(660, 0.2, 'sine', 0.15, 0, 330);
+    } else if (kind === 'magnet') {
+      this.playTone(340, 0.14, 'triangle', 0.15, 0, 680);
+      this.playTone(880, 0.14, 'sine', 0.12, 0.07);
     } else {
       this.playTone(392, 0.16, 'sine', 0.18, 0, 587);
       this.playTone(784, 0.2, 'sine', 0.12, 0.08);
