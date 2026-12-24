@@ -11,6 +11,8 @@ export interface GameVisualTheme {
   pillText: string;
   badgeVariant: 'cyan' | 'emerald' | 'amber' | 'violet' | 'indigo' | 'rose';
   roundedStyle: 'rounded-2xl' | 'rounded-3xl';
+  emblem: 'bot' | 'marble' | 'gyro' | 'runner' | 'car' | 'crosshair' | 'hex' | 'orbit' | 'tower' | 'snake';
+  hideTechnicalMeta?: boolean;
   emblem: 'bot' | 'marble' | 'gyro' | 'runner' | 'car' | 'crosshair' | 'hex' | 'orbit' | 'tower' | 'droplet';
   objective: string;
   howToPlay: string[];
@@ -265,6 +267,32 @@ const THEMES: Record<string, GameVisualTheme> = {
       'Dynamic altitude sky transitions and 5x consecutive Perfect width recovery.',
     ],
   },
+  'snake-evolution-3d': {
+    slug: 'snake-evolution-3d',
+    subtitle: '3D Arcade Snake',
+    accentHex: '#20D99A',
+    secondaryHex: '#A66BFF',
+    headerBg: 'linear-gradient(135deg, rgba(16, 24, 43, 0.98) 0%, rgba(23, 34, 56, 0.96) 100%)',
+    borderColor: 'rgba(32, 217, 154, 0.28)',
+    pillBg: 'rgba(22, 201, 139, 0.16)',
+    pillText: '#8FFFCB',
+    badgeVariant: 'emerald',
+    roundedStyle: 'rounded-2xl',
+    emblem: 'snake',
+    hideTechnicalMeta: true,
+    objective: 'Grow your continuous 3D snake, collect golden food and power-ups, warp through portals, and clear 55 arenas.',
+    howToPlay: [
+      'Steer using WASD, Arrow Keys, mobile D-pad, or swipe gestures.',
+      'Press C anytime to switch between Isometric 3D, Dynamic Follow, and Top-Down cameras.',
+      'Use Speed Rush and Shield Mode bubbles strategically to conquer Bosses and Mazes.',
+    ],
+    scoringRules: [
+      'Normal food (+100), Bonus (+250), Golden Core (+350 + 2 growth), Speed Rush (+50% points).',
+      'Consecutive pickups within 4.8s build Combo Multipliers.',
+    ],
+    specialMechanics: [
+      '6 Game Modes and 55 progressive arenas with moving barriers, rotating blades & portals.',
+      'Articulated 3D snake head with proximity jaw opening & connected tapered body.',
   'water-sort-3d': {
     slug: 'water-sort-3d',
     subtitle: 'Babylon.js 3D Liquid Sorting',
