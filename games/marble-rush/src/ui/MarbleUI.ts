@@ -16,9 +16,11 @@ import type {
   MarbleRunResult,
   MarbleSettings,
   MarbleSkinId,
+  MarbleWorldStyle,
 } from '../types.js';
 
 export interface MarbleUICallbacks {
+  onPreviewLevel: (levelId: number) => void;
   onStartLevel: (levelId: number) => void;
   onPause: () => void;
   onResume: () => void;
@@ -34,8 +36,9 @@ export interface MarbleUICallbacks {
 
 const MARBLE_INSTRUCTIONS: GameInstructionSpec = {
   gameTitle: 'Marble Rush 3D',
-  subtitle: 'Real-Physics 3D Marble Roller',
-  objective: 'Guide your glossy PBR marble across floating slopes, spirals, and moving bridges to reach the finish portal under par time.',
+  subtitle: '3D Physics Marble Roller',
+  objective:
+    'Roll across floating worlds, activate checkpoints, gather gems & power-ups, and reach the finish portal.',
   controls: [
     { action: 'Roll & Steer', keys: ['W', 'A', 'S', 'D'] },
     { action: 'Jump', keys: ['Space'] },
@@ -45,34 +48,71 @@ const MARBLE_INSTRUCTIONS: GameInstructionSpec = {
     { action: 'Pause', keys: ['Esc', 'P'] },
   ],
   howToPlay: [
-    'Build momentum on slopes and brake before sharp floating turns.',
-    'Activate checkpoints along each course so falls never reset your whole run.',
-    'Collect sparkling track gems to unlock 8 unique PBR marble skins.',
+    'Build downhill momentum and carve turns around open elevated edges.',
+    'Collect Speed, Magnet, and Shield orbs plus hidden Secret Diamonds.',
+    'Unlock all 30 multi-section courses and 9 PBR marble skins.',
   ],
   scoringRules: [
-    'Finish under par thresholds with track gems collected to earn up to 3 stars.',
-    'Zero-fall runs award +35 bonus XP in addition to level & gem XP.',
+    'Score scales with checkpoints, gems, secret diamonds, and completion speed.',
+    'Beat par thresholds with track gems collected to earn up to 3 stars.',
   ],
   specialMechanics: [
-    'Slope gravity, boost pads, icy low-friction surfaces, and moving bridges.',
-    'Full 360-degree camera orbit without disrupting marble steering.',
+    'Surface-accurate stone, metal, wood, crystal, lava & low-friction ice physics.',
+    'Power-ups: Speed Boost, Gem Magnet, and One-Hit Collision Shield.',
   ],
 };
+
+function renderWorldEmblem(style: MarbleWorldStyle, accent: string, size = 28): string {
+  switch (style) {
+    case 'sky':
+      return `<svg width="${size}" height="${size}" viewBox="0 0 36 36" fill="none"><path d="M8 21L18 14L28 21L18 28L8 21Z" fill="#22C55E"/><path d="M10 22L18 28L26 22L18 33L10 22Z" fill="#64748B"/><circle cx="18" cy="11" r="5" fill="${accent}"/></svg>`;
+    case 'neon':
+      return `<svg width="${size}" height="${size}" viewBox="0 0 36 36" fill="none"><rect x="7" y="10" width="6" height="20" rx="1.5" fill="#1E293B" stroke="${accent}" stroke-width="1.5"/><rect x="15" y="5" width="7" height="25" rx="1.5" fill="#0F172A" stroke="${accent}" stroke-width="1.8"/><rect x="24" y="13" width="5" height="17" rx="1.5" fill="#1E293B" stroke="#EC4899" stroke-width="1.5"/></svg>`;
+    case 'lava':
+      return `<svg width="${size}" height="${size}" viewBox="0 0 36 36" fill="none"><path d="M5 29L14 11L20 18L25 13L31 29H5Z" fill="#451A14" stroke="${accent}" stroke-width="1.6"/><path d="M14 18L18 29L22 21" stroke="#FDE047" stroke-width="2" stroke-linecap="round"/></svg>`;
+    case 'crystal':
+      return `<svg width="${size}" height="${size}" viewBox="0 0 36 36" fill="none"><polygon points="18,4 28,15 18,32 8,15" fill="${accent}" fill-opacity="0.85" stroke="#E9D5FF" stroke-width="1.5"/><polygon points="18,4 24,15 18,32" fill="rgba(255,255,255,0.22)"/></svg>`;
+    case 'jungle':
+      return `<svg width="${size}" height="${size}" viewBox="0 0 36 36" fill="none"><polygon points="6,29 18,8 30,29" fill="#3F4F34" stroke="${accent}" stroke-width="1.6"/><rect x="14" y="19" width="8" height="10" fill="#14532D"/><circle cx="18" cy="9" r="3" fill="#F59E0B"/></svg>`;
+    case 'arctic':
+      return `<svg width="${size}" height="${size}" viewBox="0 0 36 36" fill="none"><polygon points="4,29 13,10 19,20 25,8 32,29" fill="#E0F2FE" stroke="${accent}" stroke-width="1.5"/></svg>`;
+  }
+}
+
+function renderMiniCoursePreview(levelId: number, accent: string): string {
+  const pathVariant = levelId % 3;
+  const d =
+    pathVariant === 0
+      ? 'M8 32 C18 32, 22 14, 34 14 C46 14, 52 28, 66 12'
+      : pathVariant === 1
+        ? 'M8 28 L26 22 L42 28 L66 12'
+        : 'M8 14 C22 14, 24 30, 38 28 C52 26, 54 12, 66 16';
+  return `<svg width="74" height="42" viewBox="0 0 74 42" fill="none" aria-hidden="true">
+    <rect width="74" height="42" rx="8" fill="#071020"/>
+    <path d="${d}" stroke="rgba(148,163,184,0.25)" stroke-width="8" stroke-linecap="round"/>
+    <path d="${d}" stroke="${accent}" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="11" cy="${pathVariant === 2 ? 14 : 30}" r="3.5" fill="#F8FAFC"/>
+    <circle cx="65" cy="${pathVariant === 2 ? 16 : 12}" r="4" fill="#34D399"/>
+  </svg>`;
+}
 
 export class MarbleUI {
   private root: HTMLDivElement;
   private selectedWorldId = 1;
+  private selectedLevelId = 1;
   private showSkinsModal = false;
   private showSettingsModal = false;
   private showInstructionsModal = false;
   private confirmAction: 'restart' | 'exit' | null = null;
   private skinErrorMsg = '';
 
-  private hudTimerEl: HTMLElement | null = null;
-  private hudSpeedEl: HTMLElement | null = null;
-  private hudDistEl: HTMLElement | null = null;
+  private hudScoreEl: HTMLElement | null = null;
   private hudGemsEl: HTMLElement | null = null;
-  private hudCpEl: HTMLElement | null = null;
+  private hudProgBarEl: HTMLElement | null = null;
+  private hudProgTxtEl: HTMLElement | null = null;
+  private hudPowersEl: HTMLElement | null = null;
+  private hudToastEl: HTMLElement | null = null;
+  private toastTimeout: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private container: HTMLElement, private cb: MarbleUICallbacks) {
     injectGameUiKitStyles();
@@ -88,114 +128,152 @@ export class MarbleUI {
   }
 
   private clearHudRefs(): void {
-    this.hudTimerEl = null;
-    this.hudSpeedEl = null;
-    this.hudDistEl = null;
+    this.hudScoreEl = null;
     this.hudGemsEl = null;
-    this.hudCpEl = null;
+    this.hudProgBarEl = null;
+    this.hudProgTxtEl = null;
+    this.hudPowersEl = null;
+    this.hudToastEl = null;
+    if (this.toastTimeout) {
+      clearTimeout(this.toastTimeout);
+      this.toastTimeout = null;
+    }
   }
 
-  public renderWorldMap(progress: MarbleProgressState, settings: MarbleSettings, worldUnlockedFn: (wId: number) => boolean): void {
+  public showToast(text: string, accentHex = '#38BDF8'): void {
+    if (!this.hudToastEl) return;
+    this.hudToastEl.textContent = text;
+    this.hudToastEl.style.borderColor = `${accentHex}88`;
+    this.hudToastEl.style.color = accentHex;
+    this.hudToastEl.style.display = 'inline-block';
+    if (this.toastTimeout) clearTimeout(this.toastTimeout);
+    this.toastTimeout = setTimeout(() => {
+      if (this.hudToastEl) this.hudToastEl.style.display = 'none';
+    }, 1500);
+  }
+
+  public renderWorldMap(
+    progress: MarbleProgressState,
+    settings: MarbleSettings,
+    worldUnlockedFn: (wId: number) => boolean
+  ): void {
     this.clearHudRefs();
-    this.root.style.pointerEvents = 'auto';
 
     if (this.showSkinsModal) {
+      this.root.style.pointerEvents = 'auto';
       this.renderSkinsModal(progress, settings, worldUnlockedFn);
       return;
     }
     if (this.showSettingsModal) {
+      this.root.style.pointerEvents = 'auto';
       this.renderSettingsModal(progress, settings, () => {
         this.showSettingsModal = false;
         this.renderWorldMap(progress, settings, worldUnlockedFn);
       });
       return;
     }
+    if (this.showInstructionsModal) {
+      this.root.style.pointerEvents = 'auto';
+      this.root.innerHTML = renderInstructionsModalHtml(MARBLE_INSTRUCTIONS, {
+        accentHex: '#38BDF8',
+        secondaryHex: '#34D399',
+        radiusPx: 24,
+      });
+      this.root.querySelector('[data-inst-close]')?.addEventListener('click', () => {
+        this.showInstructionsModal = false;
+        this.renderWorldMap(progress, settings, worldUnlockedFn);
+      });
+      return;
+    }
 
+    this.root.style.pointerEvents = 'none';
     const activeWorld = MARBLE_WORLDS.find((w) => w.id === this.selectedWorldId) ?? MARBLE_WORLDS[0];
     const worldLevels = getLevelsByWorld(activeWorld.id);
+    if (!worldLevels.some((l) => l.id === this.selectedLevelId)) {
+      const unlockedInWorld = worldLevels.filter((l) => l.id <= progress.unlockedLevelId);
+      this.selectedLevelId = (unlockedInWorld[unlockedInWorld.length - 1] ?? worldLevels[0]).id;
+    }
+    const activeLevel = worldLevels.find((l) => l.id === this.selectedLevelId) ?? worldLevels[0];
     const activeSkin = MARBLE_SKINS.find((s) => s.id === progress.selectedSkin) ?? MARBLE_SKINS[0];
+    const canPlaySelected = activeLevel.id <= progress.unlockedLevelId;
 
     this.root.innerHTML = `
-      <div style="position:absolute;inset:0;background:radial-gradient(circle at 20% 10%, rgba(56,189,248,0.16), rgba(5,10,20,0.92) 60%);backdrop-filter:blur(10px);display:flex;flex-direction:column;padding:16px 20px;overflow-y:auto;gap:14px;">
-        <!-- Header -->
-        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
-          <div>
-            <div style="font-size:11px;font-weight:800;letter-spacing:0.18em;color:${activeWorld.accentHex};text-transform:uppercase;">3D Sphere Physics Adventure</div>
-            <div style="font-size:24px;font-weight:900;letter-spacing:-0.02em;">MARBLE RUSH 3D</div>
-          </div>
-          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-            <span style="padding:6px 12px;border-radius:999px;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.38);font-size:12px;font-weight:800;color:#7DD3FC;">GEMS: ${progress.gems}</span>
-            <span style="padding:6px 12px;border-radius:999px;background:rgba(251,191,36,0.14);border:1px solid rgba(251,191,36,0.38);font-size:12px;font-weight:800;color:#FDE047;">XP: ${progress.xp}</span>
-            <button data-act="skins" style="padding:7px 12px;border-radius:10px;border:1px solid rgba(168,85,247,0.45);background:rgba(15,23,42,0.9);color:#E9D5FF;font-size:12px;font-weight:800;cursor:pointer;">Marble: ${activeSkin.name}</button>
-            <button data-act="settings" style="padding:7px 12px;border-radius:10px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.9);color:#E2E8F0;font-size:12px;font-weight:800;cursor:pointer;">Settings</button>
-          </div>
-        </div>
-
-        <!-- 6 World Cards -->
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;">
-          ${MARBLE_WORLDS.map((w) => {
-            const wLevels = getLevelsByWorld(w.id);
-            const completedCount = wLevels.filter((l) => progress.levels[l.id]?.completed).length;
-            const unlocked = worldUnlockedFn(w.id);
-            const sel = w.id === activeWorld.id;
-            return `
-              <button data-world="${w.id}" style="text-align:left;padding:10px 12px;border-radius:13px;border:1px solid ${
-                sel ? w.accentHex : 'rgba(148,163,184,0.2)'
-              };background:${sel ? 'rgba(15,23,42,0.95)' : 'rgba(10,16,30,0.72)'};opacity:${
-                unlocked ? '1' : '0.62'
-              };cursor:pointer;">
-                <div style="display:flex;justify-content:space-between;font-size:10px;font-weight:900;color:${w.accentHex};">
-                  <span>WORLD ${w.id}</span>
-                  <span>${unlocked ? `${completedCount}/5` : 'LOCKED'}</span>
-                </div>
-                <div style="font-size:13px;font-weight:900;color:#FFF;margin-top:2px;">${w.name}</div>
-                <div style="font-size:10px;color:#94A3B8;margin-top:1px;">${w.difficultyLabel}</div>
-              </button>
-            `;
-          }).join('')}
-        </div>
-
-        <!-- 5 Levels in Active World -->
-        <div style="background:rgba(8,14,28,0.82);border:1px solid rgba(148,163,184,0.22);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+      <div style="position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:14px 16px;pointer-events:none;">
+        <!-- Minimal Top Bar overlooking live 3D world -->
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div style="pointer-events:auto;display:flex;align-items:center;gap:10px;padding:7px 14px;border-radius:16px;background:rgba(7,12,24,0.84);backdrop-filter:blur(10px);border:1px solid ${activeWorld.accentHex}44;">
+            ${renderWorldEmblem(activeWorld.style, activeWorld.accentHex, 24)}
             <div>
-              <div style="font-size:15px;font-weight:900;color:${activeWorld.accentHex};">${activeWorld.name} &middot; ${activeWorld.difficultyLabel}</div>
-              <div style="font-size:12px;color:#94A3B8;">${activeWorld.subtitle}</div>
+              <div style="font-size:15px;font-weight:900;letter-spacing:-0.01em;">MARBLE RUSH 3D</div>
+              <div style="font-size:11px;font-weight:800;color:${activeWorld.accentHex};">${activeWorld.name} &bull; ${activeWorld.difficultyLabel}</div>
             </div>
-            <button data-lvl="${Math.min(progress.unlockedLevelId, MARBLE_LEVELS.length)}" style="padding:8px 16px;border-radius:10px;border:none;background:${activeWorld.accentHex};color:#04101D;font-size:12px;font-weight:900;cursor:pointer;">Continue Lv.${progress.unlockedLevelId}</button>
           </div>
 
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;">
-            ${worldLevels
-              .map((lvl) => {
-                const unlocked = lvl.id <= progress.unlockedLevelId;
-                const rec = progress.levels[lvl.id];
-                const stars = rec?.stars ?? 0;
-                const starStr = `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`;
-                return `
-                  <div style="padding:12px;border-radius:13px;border:1px solid ${
-                    unlocked ? `${activeWorld.accentHex}55` : 'rgba(100,116,139,0.2)'
-                  };background:${unlocked ? 'rgba(15,23,42,0.9)' : 'rgba(8,12,24,0.6)'};opacity:${
-                    unlocked ? '1' : '0.6'
-                  };display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
-                    <div>
-                      <div style="display:flex;justify-content:space-between;align-items:center;">
-                        <span style="font-size:11px;font-weight:900;color:${activeWorld.accentHex};">LEVEL ${lvl.id}</span>
-                        <span style="font-size:12px;color:#FBBF24;letter-spacing:1px;">${starStr}</span>
+          <div style="pointer-events:auto;display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+            <span style="padding:7px 12px;border-radius:999px;background:rgba(7,12,24,0.84);border:1px solid rgba(56,189,248,0.35);font-size:12px;font-weight:900;color:#7DD3FC;">&#9670; ${progress.gems}</span>
+            <span style="padding:7px 12px;border-radius:999px;background:rgba(7,12,24,0.84);border:1px solid rgba(251,191,36,0.35);font-size:12px;font-weight:900;color:#FDE047;">XP ${progress.xp}</span>
+            <button type="button" data-act="skins" style="display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;border:1px solid ${activeSkin.accentHex}55;background:rgba(7,12,24,0.88);color:#F8FAFC;font-size:12px;font-weight:800;cursor:pointer;">
+              <span style="width:14px;height:14px;border-radius:99px;background:radial-gradient(circle at 30% 30%, ${activeSkin.accentHex}, ${activeSkin.baseHex});display:inline-block;"></span>
+              ${activeSkin.name}
+            </button>
+            <button type="button" data-act="help" style="padding:7px 11px;border-radius:999px;border:1px solid rgba(148,163,184,0.28);background:rgba(7,12,24,0.88);color:#E2E8F0;font-size:12px;font-weight:800;cursor:pointer;">?</button>
+            <button type="button" data-act="settings" style="padding:7px 12px;border-radius:999px;border:1px solid rgba(148,163,184,0.28);background:rgba(7,12,24,0.88);color:#E2E8F0;font-size:12px;font-weight:800;cursor:pointer;">Settings</button>
+          </div>
+        </div>
+
+        <!-- Center stays clear for the real 3D World & Course -->
+
+        <!-- Bottom World & Mini-3D Level Dock -->
+        <div style="pointer-events:auto;width:min(820px,100%);margin:0 auto;background:rgba(7,12,24,0.88);backdrop-filter:blur(14px);border:1px solid rgba(148,163,184,0.22);border-radius:22px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;box-shadow:0 24px 48px rgba(0,0,0,0.6);">
+          <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;">
+            ${MARBLE_WORLDS.map((w) => {
+              const unlocked = worldUnlockedFn(w.id);
+              const sel = w.id === activeWorld.id;
+              return `
+                <button type="button" data-world="${w.id}" style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border-radius:14px;border:1px solid ${
+                  sel ? w.accentHex : 'rgba(148,163,184,0.16)'
+                };background:${sel ? 'rgba(30,41,59,0.92)' : 'rgba(15,23,42,0.7)'};opacity:${
+                  unlocked ? '1' : '0.55'
+                };cursor:pointer;">
+                  ${renderWorldEmblem(w.style, w.accentHex, 26)}
+                  <span style="font-size:11px;font-weight:900;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;">${w.name}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+            <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;flex:1;min-width:260px;">
+              ${worldLevels
+                .map((lvl) => {
+                  const unlocked = lvl.id <= progress.unlockedLevelId;
+                  const rec = progress.levels[lvl.id];
+                  const stars = rec?.stars ?? 0;
+                  const sel = lvl.id === activeLevel.id;
+                  return `
+                    <button type="button" ${unlocked ? '' : 'disabled'} data-pick="${lvl.id}" style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 4px;border-radius:14px;border:1px solid ${
+                      sel ? activeWorld.accentHex : unlocked ? 'rgba(148,163,184,0.22)' : 'rgba(100,116,139,0.16)'
+                    };background:${sel ? '#13223A' : '#0B1324'};opacity:${
+                      unlocked ? '1' : '0.45'
+                    };cursor:${unlocked ? 'pointer' : 'not-allowed'};">
+                      ${renderMiniCoursePreview(lvl.id, activeWorld.accentHex)}
+                      <div style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:900;color:#FFF;">
+                        <span>${String(lvl.id).padStart(2, '0')}</span>
+                        <span style="font-size:10px;color:#FBBF24;">${unlocked ? `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}` : 'LOCK'}</span>
                       </div>
-                      <div style="font-size:14px;font-weight:900;color:#FFF;margin-top:3px;">${lvl.title}</div>
-                      <div style="font-size:11px;color:#94A3B8;margin-top:2px;">${lvl.description}</div>
-                      <div style="font-size:10px;color:#CBD5E1;margin-top:4px;">${rec?.bestTimeSec ? `Best: ${rec.bestTimeSec.toFixed(1)}s` : `Par: ${lvl.targetTimeSec}s`} &bull; ${lvl.gems.length} Gems</div>
-                    </div>
-                    <button ${unlocked ? '' : 'disabled'} data-lvl="${lvl.id}" style="padding:7px 10px;border-radius:9px;border:none;background:${
-                      unlocked ? activeWorld.accentHex : '#1E293B'
-                    };color:${unlocked ? '#04101D' : '#64748B'};font-size:12px;font-weight:900;cursor:${
-                      unlocked ? 'pointer' : 'not-allowed'
-                    };">${unlocked ? (rec?.completed ? 'Replay' : 'Play') : 'Locked'}</button>
-                  </div>
-                `;
-              })
-              .join('')}
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>
+
+            <button type="button" ${canPlaySelected ? '' : 'disabled'} data-play="${activeLevel.id}" style="min-width:146px;padding:14px 22px;border-radius:16px;border:none;background:${
+              canPlaySelected ? activeWorld.accentHex : '#334155'
+            };color:#04101D;font-size:14px;font-weight:900;letter-spacing:0.06em;cursor:${
+              canPlaySelected ? 'pointer' : 'not-allowed'
+            };box-shadow:0 10px 24px ${activeWorld.accentHex}44;">
+              &#9654; PLAY LV.${activeLevel.id}
+            </button>
           </div>
         </div>
       </div>
@@ -204,18 +282,30 @@ export class MarbleUI {
     this.root.querySelectorAll('[data-world]').forEach((b) => {
       b.addEventListener('click', () => {
         this.selectedWorldId = Number((b as HTMLElement).dataset.world ?? 1);
+        const wLvls = getLevelsByWorld(this.selectedWorldId);
+        this.selectedLevelId = wLvls[0].id;
+        this.cb.onPreviewLevel(this.selectedLevelId);
         this.renderWorldMap(progress, settings, worldUnlockedFn);
       });
     });
-    this.root.querySelectorAll('[data-lvl]').forEach((b) => {
+    this.root.querySelectorAll('[data-pick]').forEach((b) => {
       b.addEventListener('click', () => {
-        const lid = Number((b as HTMLElement).dataset.lvl ?? 1);
-        this.cb.onStartLevel(lid);
+        const lid = Number((b as HTMLElement).dataset.pick ?? 1);
+        this.selectedLevelId = lid;
+        this.cb.onPreviewLevel(lid);
+        this.renderWorldMap(progress, settings, worldUnlockedFn);
       });
+    });
+    this.root.querySelector('[data-play]')?.addEventListener('click', () => {
+      this.cb.onStartLevel(activeLevel.id);
     });
     this.root.querySelector('[data-act="skins"]')?.addEventListener('click', () => {
       this.showSkinsModal = true;
       this.skinErrorMsg = '';
+      this.renderWorldMap(progress, settings, worldUnlockedFn);
+    });
+    this.root.querySelector('[data-act="help"]')?.addEventListener('click', () => {
+      this.showInstructionsModal = true;
       this.renderWorldMap(progress, settings, worldUnlockedFn);
     });
     this.root.querySelector('[data-act="settings"]')?.addEventListener('click', () => {
@@ -224,35 +314,35 @@ export class MarbleUI {
     });
   }
 
-  private renderSkinsModal(progress: MarbleProgressState, settings: MarbleSettings, worldUnlockedFn: (wId: number) => boolean): void {
+  private renderSkinsModal(
+    progress: MarbleProgressState,
+    settings: MarbleSettings,
+    worldUnlockedFn: (wId: number) => boolean
+  ): void {
     this.root.innerHTML = `
-      <div style="position:absolute;inset:0;background:rgba(4,9,20,0.92);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:20px;">
-        <div style="width:min(820px,100%);background:#0B1326;border:1px solid rgba(56,189,248,0.35);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:14px;max-height:90%;overflow-y:auto;">
+      <div class="pg-backdrop" role="dialog" aria-modal="true" aria-label="Marble Armory">
+        <div class="pg-modal" style="max-width:820px;--pg-accent:#38BDF8;--pg-accent-dark:#0284C7;--pg-radius:26px;border-color:rgba(56,189,248,0.4);display:flex;flex-direction:column;gap:14px;max-height:90%;overflow-y:auto;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <div>
-              <div style="font-size:11px;font-weight:800;color:#38BDF8;letter-spacing:0.14em;">MARBLE COLLECTION</div>
-              <div style="font-size:20px;font-weight:900;">8 PBR Marble Skins</div>
-            </div>
+            <div style="font-size:20px;font-weight:900;">Marble Armory</div>
             <div style="display:flex;align-items:center;gap:10px;">
-              <span style="padding:6px 12px;border-radius:999px;background:rgba(56,189,248,0.16);color:#7DD3FC;font-size:12px;font-weight:800;">GEMS: ${progress.gems}</span>
-              <button data-close="1" style="padding:7px 14px;border-radius:10px;border:1px solid rgba(148,163,184,0.3);background:#1E293B;color:#FFF;font-size:12px;font-weight:800;cursor:pointer;">Back</button>
+              <span style="padding:6px 12px;border-radius:999px;background:rgba(56,189,248,0.16);color:#7DD3FC;font-size:12px;font-weight:900;">&#9670; ${progress.gems}</span>
+              <button type="button" data-close="1" class="pg-btn pg-btn-secondary" style="padding:7px 14px;border-radius:999px;font-size:12px;">Done</button>
             </div>
           </div>
-          ${this.skinErrorMsg ? `<div style="padding:8px 12px;border-radius:10px;background:rgba(249,115,22,0.16);color:#FDBA74;font-size:12px;font-weight:700;">${this.skinErrorMsg}</div>` : ''}
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;">
+          ${this.skinErrorMsg ? `<div style="padding:8px 12px;border-radius:12px;background:rgba(249,115,22,0.16);color:#FDBA74;font-size:12px;font-weight:700;">${this.skinErrorMsg}</div>` : ''}
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px;">
             ${MARBLE_SKINS.map((s) => {
               const unlocked = progress.unlockedSkins.includes(s.id);
               const selected = progress.selectedSkin === s.id;
               return `
-                <div style="padding:14px;border-radius:14px;border:1px solid ${
+                <div style="padding:12px;border-radius:18px;border:1px solid ${
                   selected ? s.accentHex : 'rgba(148,163,184,0.22)'
                 };background:#0F172A;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;">
-                  <div style="width:52px;height:52px;border-radius:999px;background:radial-gradient(circle at 32% 30%, ${s.accentHex}, ${s.baseHex} 72%);box-shadow:0 0 18px ${s.accentHex}55;"></div>
-                  <div style="font-size:14px;font-weight:900;">${s.name}</div>
-                  <div style="font-size:11px;color:#94A3B8;">${unlocked ? (selected ? 'Equipped' : 'Unlocked') : `${s.costGems} Gems`}</div>
-                  <button data-skin="${s.id}" style="width:100%;padding:7px 10px;border-radius:9px;border:none;background:${
+                  <div style="width:50px;height:50px;border-radius:999px;background:radial-gradient(circle at 32% 30%, ${s.accentHex}, ${s.baseHex} 72%);box-shadow:0 0 18px ${s.accentHex}55;"></div>
+                  <div style="font-size:13px;font-weight:900;">${s.name}</div>
+                  <button type="button" data-skin="${s.id}" style="width:100%;padding:7px 8px;border-radius:999px;border:none;background:${
                     selected ? '#34D399' : unlocked ? s.accentHex : '#FBBF24'
-                  };color:#04101D;font-size:12px;font-weight:900;cursor:pointer;">${selected ? 'Equipped' : unlocked ? 'Equip' : 'Unlock'}</button>
+                  };color:#04101D;font-size:12px;font-weight:900;cursor:pointer;">${selected ? 'Equipped' : unlocked ? 'Equip' : `${s.costGems} Gems`}</button>
                 </div>
               `;
             }).join('')}
@@ -278,14 +368,11 @@ export class MarbleUI {
       <div class="pg-backdrop" role="dialog" aria-modal="true" aria-label="Marble Rush Settings">
         <div class="pg-modal" style="max-width:440px;--pg-accent:#38BDF8;--pg-accent-dark:#0284C7;--pg-radius:26px;border-color:rgba(56,189,248,0.45);display:flex;flex-direction:column;gap:14px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <div>
-              <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;color:#34D399;text-transform:uppercase;">Marble Rush 3D</div>
-              <div style="font-size:19px;font-weight:900;">Camera, Graphics &amp; Audio</div>
-            </div>
-            <button data-close="1" class="pg-btn pg-btn-secondary" style="padding:6px 12px;border-radius:999px;font-size:12px;">Done</button>
+            <div style="font-size:19px;font-weight:900;">Settings</div>
+            <button type="button" data-close="1" class="pg-btn pg-btn-secondary" style="padding:6px 12px;border-radius:999px;font-size:12px;">Done</button>
           </div>
           <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;">
-            <span>Camera Orbit Sensitivity</span>
+            <span>Camera Sensitivity</span>
             <select data-cam="1" style="padding:7px 12px;border-radius:999px;background:#0F172A;color:#FFF;border:1px solid rgba(56,189,248,0.35);">
               <option value="low" ${settings.cameraSensitivity === 'low' ? 'selected' : ''}>Low</option>
               <option value="medium" ${settings.cameraSensitivity === 'medium' ? 'selected' : ''}>Medium</option>
@@ -293,7 +380,7 @@ export class MarbleUI {
             </select>
           </label>
           <div style="display:flex;flex-direction:column;gap:6px;">
-            <span style="font-size:12px;font-weight:700;color:#CBD5E1;">Graphics Quality</span>
+            <span style="font-size:12px;font-weight:700;color:#CBD5E1;">Graphics</span>
             <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
               ${(['low', 'medium', 'high'] as const)
                 .map(
@@ -306,23 +393,25 @@ export class MarbleUI {
             </div>
           </div>
           <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;">
-            <span>Rolling &amp; Impact Audio</span>
+            <span>Sound Effects</span>
             <input type="checkbox" data-sfx="1" ${settings.sfxEnabled ? 'checked' : ''} style="width:16px;height:16px;accent-color:#34D399;" />
           </label>
           <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:#CBD5E1;">
-            <span>Master Volume (<span data-vol-lbl="1">${Math.round(settings.sfxVolume * 100)}</span>%)</span>
+            <span>Volume (<span data-vol-lbl="1">${Math.round(settings.sfxVolume * 100)}</span>%)</span>
             <input type="range" min="0" max="1" step="0.05" value="${settings.sfxVolume}" data-vol="1" style="accent-color:#38BDF8;" />
           </label>
           <div style="display:flex;justify-content:space-between;gap:10px;padding-top:4px;">
-            <button type="button" data-reset-set="1" class="pg-btn pg-btn-ghost" style="border-radius:999px;font-size:12px;">Reset Settings</button>
-            <button type="button" data-close="1" class="pg-btn pg-btn-primary" style="border-radius:999px;padding:9px 20px;">Save &amp; Close</button>
+            <button type="button" data-reset-set="1" class="pg-btn pg-btn-ghost" style="border-radius:999px;font-size:12px;">Reset</button>
+            <button type="button" data-close="1" class="pg-btn pg-btn-primary" style="border-radius:999px;padding:9px 20px;">Save</button>
           </div>
         </div>
       </div>
     `;
     this.root.querySelectorAll('[data-close]').forEach((el) => el.addEventListener('click', onClose));
     this.root.querySelector('[data-cam]')?.addEventListener('change', (e) => {
-      this.cb.onUpdateSettings({ cameraSensitivity: (e.target as HTMLSelectElement).value as MarbleSettings['cameraSensitivity'] });
+      this.cb.onUpdateSettings({
+        cameraSensitivity: (e.target as HTMLSelectElement).value as MarbleSettings['cameraSensitivity'],
+      });
     });
     this.root.querySelectorAll<HTMLButtonElement>('[data-gfx]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -346,50 +435,48 @@ export class MarbleUI {
     });
   }
 
+  /**
+   * Minimal Gameplay HUD restricted cleanly to Score, Gems, Progress, and Pause (+ active Power-Up pills)
+   */
   public mountHud(data: MarbleHudData, isTouch: boolean): void {
     this.clearHudRefs();
     this.root.style.pointerEvents = 'none';
 
     this.root.innerHTML = `
       <div style="position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:12px 14px;">
-        <div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px;">
-          <!-- Top-Left: World, Level & Checkpoint -->
-          <div style="padding:8px 13px;border-radius:14px;background:rgba(7,12,24,0.8);backdrop-filter:blur(8px);border:1px solid ${data.worldAccent}55;">
-            <div style="font-size:10px;font-weight:900;color:${data.worldAccent};letter-spacing:0.14em;text-transform:uppercase;">${data.worldName} &bull; LV ${data.levelId}</div>
-            <div style="font-size:14px;font-weight:900;">${data.levelTitle}</div>
-            <div data-h="cp" style="font-size:10px;color:#94A3B8;font-weight:700;margin-top:2px;">Checkpoint ${data.checkpointIdx}/${data.totalCheckpoints}</div>
-          </div>
-
-          <!-- Top-Center: Timer · Speed · Distance -->
-          <div style="display:flex;align-items:center;gap:12px;padding:8px 16px;border-radius:14px;background:rgba(7,12,24,0.82);backdrop-filter:blur(8px);border:1px solid rgba(148,163,184,0.24);">
-            <div style="text-align:center;">
-              <div style="font-size:9px;color:#94A3B8;font-weight:800;">TIME</div>
-              <div data-h="time" style="font-size:16px;font-weight:900;font-variant-numeric:tabular-nums;">0.0s</div>
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
+          <div style="display:flex;align-items:center;gap:10px;padding:7px 14px;border-radius:14px;background:rgba(7,12,24,0.8);backdrop-filter:blur(8px);border:1px solid ${data.worldAccent}44;">
+            <div>
+              <div style="font-size:9px;color:#94A3B8;font-weight:800;">SCORE</div>
+              <div data-h="score" style="font-size:16px;font-weight:900;font-variant-numeric:tabular-nums;">${data.score.toLocaleString()}</div>
             </div>
-            <div style="width:1px;height:26px;background:rgba(148,163,184,0.22);"></div>
-            <div style="text-align:center;">
-              <div style="font-size:9px;color:#94A3B8;font-weight:800;">SPEED</div>
-              <div data-h="speed" style="font-size:16px;font-weight:900;color:${data.worldAccent};">0 km/h</div>
-            </div>
-            <div style="width:1px;height:26px;background:rgba(148,163,184,0.22);"></div>
-            <div style="text-align:center;">
-              <div style="font-size:9px;color:#94A3B8;font-weight:800;">GOAL</div>
-              <div data-h="dist" style="font-size:16px;font-weight:900;">${data.distanceRemainingM}m</div>
+            <div style="width:1px;height:24px;background:rgba(148,163,184,0.22);"></div>
+            <div>
+              <div style="font-size:9px;color:#94A3B8;font-weight:800;">GEMS</div>
+              <div data-h="gems" style="font-size:15px;font-weight:900;color:#7DD3FC;">${data.gemsCollected}/${data.totalGems}</div>
             </div>
           </div>
 
-          <!-- Top-Right: Gems & Quick Actions -->
-          <div style="display:flex;align-items:center;gap:7px;pointer-events:auto;">
-            <div style="padding:7px 11px;border-radius:11px;background:rgba(7,12,24,0.8);border:1px solid ${data.worldAccent}55;font-size:12px;font-weight:900;color:#7DD3FC;">
-              GEMS <span data-h="gems">${data.gemsCollected}/${data.totalGems}</span>
+          <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+            <div style="display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:14px;background:rgba(7,12,24,0.8);backdrop-filter:blur(8px);border:1px solid rgba(148,163,184,0.22);">
+              <span style="font-size:10px;font-weight:900;color:${data.worldAccent};">PROGRESS</span>
+              <div style="width:110px;height:7px;border-radius:99px;background:rgba(255,255,255,0.12);overflow:hidden;">
+                <div data-h="prog-bar" style="height:100%;width:${data.progressPct}%;background:${data.worldAccent};transition:width 120ms;"></div>
+              </div>
+              <span data-h="prog-txt" style="font-size:11px;font-weight:900;color:#F8FAFC;">${data.progressPct}%</span>
             </div>
-            <button data-h-cam="1" title="Reset Camera (C)" style="padding:7px 10px;border-radius:10px;border:1px solid rgba(148,163,184,0.28);background:rgba(7,12,24,0.84);color:#E2E8F0;font-size:11px;font-weight:800;cursor:pointer;">Cam (C)</button>
-            <button data-h-cp="1" title="Restart Checkpoint (R)" style="padding:7px 10px;border-radius:10px;border:1px solid rgba(148,163,184,0.28);background:rgba(7,12,24,0.84);color:#E2E8F0;font-size:11px;font-weight:800;cursor:pointer;">Retry (R)</button>
-            <button data-h-pause="1" style="padding:7px 12px;border-radius:10px;border:1px solid rgba(148,163,184,0.3);background:rgba(7,12,24,0.88);color:#FFF;font-size:12px;font-weight:800;cursor:pointer;">Pause</button>
+            <div data-h="powers" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;"></div>
+          </div>
+
+          <div style="pointer-events:auto;">
+            <button type="button" data-h-pause="1" aria-label="Pause" style="padding:8px 14px;border-radius:12px;border:1px solid rgba(148,163,184,0.3);background:rgba(7,12,24,0.86);color:#FFF;font-size:12px;font-weight:900;cursor:pointer;">II PAUSE</button>
           </div>
         </div>
 
-        <!-- Bottom Touch Controls & Desktop Controls Reminder -->
+        <div style="align-self:center;">
+          <div data-h="toast" style="display:none;padding:6px 16px;border-radius:999px;background:rgba(6,12,26,0.9);border:1px solid rgba(56,189,248,0.55);font-size:12px;font-weight:900;letter-spacing:0.05em;"></div>
+        </div>
+
         ${
           isTouch
             ? `
@@ -397,24 +484,20 @@ export class MarbleUI {
             <div data-joy="1" style="width:110px;height:110px;border-radius:999px;background:rgba(8,14,28,0.65);border:2px solid ${data.worldAccent}66;position:relative;touch-action:none;">
               <div data-joy-knob="1" style="width:42px;height:42px;border-radius:999px;background:${data.worldAccent};position:absolute;left:34px;top:34px;"></div>
             </div>
-            <div style="display:flex;gap:10px;touch-action:none;">
-              <button data-touch-brake="1" style="width:68px;height:56px;border-radius:14px;border:1px solid rgba(251,146,60,0.6);background:rgba(124,45,18,0.75);color:#FED7AA;font-size:12px;font-weight:900;touch-action:none;">BRAKE</button>
-              <button data-touch-jump="1" style="width:74px;height:56px;border-radius:14px;border:1px solid ${data.worldAccent};background:rgba(14,116,144,0.82);color:#ECFEFF;font-size:12px;font-weight:900;touch-action:none;">JUMP</button>
-            </div>
+            <button type="button" data-touch-jump="1" style="width:78px;height:58px;border-radius:14px;border:1px solid ${data.worldAccent};background:rgba(14,116,144,0.82);color:#ECFEFF;font-size:12px;font-weight:900;touch-action:none;">JUMP</button>
           </div>`
-            : `<div style="align-self:center;padding:4px 12px;border-radius:999px;background:rgba(5,10,20,0.68);font-size:11px;font-weight:700;color:#94A3B8;">WASD / Arrows: Roll &amp; Steer &bull; Space: Jump &bull; Right-Drag / Two-Finger: Orbit Cam &bull; R: Checkpoint &bull; C: Reset Cam</div>`
+            : `<div></div>`
         }
       </div>
     `;
 
-    this.hudTimerEl = this.root.querySelector('[data-h="time"]');
-    this.hudSpeedEl = this.root.querySelector('[data-h="speed"]');
-    this.hudDistEl = this.root.querySelector('[data-h="dist"]');
+    this.hudScoreEl = this.root.querySelector('[data-h="score"]');
     this.hudGemsEl = this.root.querySelector('[data-h="gems"]');
-    this.hudCpEl = this.root.querySelector('[data-h="cp"]');
+    this.hudProgBarEl = this.root.querySelector('[data-h="prog-bar"]');
+    this.hudProgTxtEl = this.root.querySelector('[data-h="prog-txt"]');
+    this.hudPowersEl = this.root.querySelector('[data-h="powers"]');
+    this.hudToastEl = this.root.querySelector('[data-h="toast"]');
 
-    this.root.querySelector('[data-h-cam]')?.addEventListener('click', () => this.cb.onResetCamera());
-    this.root.querySelector('[data-h-cp]')?.addEventListener('click', () => this.cb.onRestartCheckpoint());
     this.root.querySelector('[data-h-pause]')?.addEventListener('click', () => this.cb.onPause());
 
     if (isTouch) {
@@ -464,12 +547,6 @@ export class MarbleUI {
     };
     joy?.addEventListener('pointerup', resetStick);
     joy?.addEventListener('pointercancel', resetStick);
-
-    this.root.querySelector('[data-touch-brake]')?.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      this.cb.onTouchControl(mx, -1, false);
-    });
-    this.root.querySelector('[data-touch-brake]')?.addEventListener('pointerup', () => this.cb.onTouchControl(mx, 0, false));
     this.root.querySelector('[data-touch-jump]')?.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.cb.onTouchControl(mx, mz, true);
@@ -477,11 +554,30 @@ export class MarbleUI {
   }
 
   public updateHud(data: MarbleHudData): void {
-    if (this.hudTimerEl) this.hudTimerEl.textContent = `${data.elapsedSec.toFixed(1)}s`;
-    if (this.hudSpeedEl) this.hudSpeedEl.textContent = `${data.speedKmh} km/h`;
-    if (this.hudDistEl) this.hudDistEl.textContent = `${data.distanceRemainingM}m`;
+    if (this.hudScoreEl) this.hudScoreEl.textContent = data.score.toLocaleString();
     if (this.hudGemsEl) this.hudGemsEl.textContent = `${data.gemsCollected}/${data.totalGems}`;
-    if (this.hudCpEl) this.hudCpEl.textContent = `Checkpoint ${data.checkpointIdx}/${data.totalCheckpoints}`;
+    if (this.hudProgBarEl) this.hudProgBarEl.style.width = `${data.progressPct}%`;
+    if (this.hudProgTxtEl) this.hudProgTxtEl.textContent = `${data.progressPct}%`;
+
+    if (this.hudPowersEl) {
+      const pills: string[] = [];
+      if (data.speedBoostSec > 0) {
+        pills.push(
+          `<span style="padding:3px 9px;border-radius:999px;background:rgba(7,12,24,0.88);border:1px solid #22D3EE;color:#67E8F9;font-size:11px;font-weight:900;">BOOST ${Math.ceil(data.speedBoostSec)}s</span>`
+        );
+      }
+      if (data.magnetSec > 0) {
+        pills.push(
+          `<span style="padding:3px 9px;border-radius:999px;background:rgba(7,12,24,0.88);border:1px solid #A855F7;color:#D8B4FE;font-size:11px;font-weight:900;">MAGNET ${Math.ceil(data.magnetSec)}s</span>`
+        );
+      }
+      if (data.hasShield) {
+        pills.push(
+          `<span style="padding:3px 9px;border-radius:999px;background:rgba(7,12,24,0.88);border:1px solid #34D399;color:#6EE7B7;font-size:11px;font-weight:900;">SHIELD</span>`
+        );
+      }
+      this.hudPowersEl.innerHTML = pills.join('');
+    }
   }
 
   public renderPause(progress: MarbleProgressState, settings: MarbleSettings): void {
@@ -509,9 +605,9 @@ export class MarbleUI {
     if (this.confirmAction) {
       const isRestart = this.confirmAction === 'restart';
       this.root.innerHTML = renderConfirmModalHtml({
-        title: isRestart ? 'Restart Level?' : 'Exit to Level Map?',
-        message: 'Your current progress in this course run will be lost.',
-        confirmLabel: isRestart ? 'Restart' : 'Exit Game',
+        title: isRestart ? 'Restart Level?' : 'Exit to World Map?',
+        message: 'Your current course progress will be lost.',
+        confirmLabel: isRestart ? 'Restart' : 'Exit',
         danger: !isRestart,
         accentHex: '#38BDF8',
       });
@@ -530,18 +626,16 @@ export class MarbleUI {
 
     this.root.innerHTML = `
       <div class="pg-backdrop" role="dialog" aria-modal="true" aria-label="Game Paused">
-        <div class="pg-modal" style="max-width:380px;text-align:center;--pg-accent:#38BDF8;--pg-accent-dark:#0284C7;--pg-radius:26px;border-color:rgba(56,189,248,0.45);display:flex;flex-direction:column;gap:10px;">
-          <div style="font-size:10px;font-weight:800;letter-spacing:0.16em;color:#34D399;text-transform:uppercase;">Marble Rush 3D</div>
-          <h2 style="margin:0;font-size:24px;font-weight:900;color:#FFFFFF;">Game Paused</h2>
-          <p style="margin:0 0 6px;font-size:12px;color:#94A3B8;">Course timer &amp; sphere physics are paused.</p>
-          <button type="button" data-p="resume" class="pg-btn pg-btn-primary" style="border-radius:999px;">Resume Game</button>
-          <button type="button" data-p="cp" class="pg-btn pg-btn-secondary" style="border-radius:999px;">Restart from Checkpoint</button>
-          <button type="button" data-p="restart" class="pg-btn pg-btn-secondary" style="border-radius:999px;">Restart Level</button>
+        <div class="pg-modal" style="max-width:360px;text-align:center;--pg-accent:#38BDF8;--pg-accent-dark:#0284C7;--pg-radius:26px;border-color:rgba(56,189,248,0.45);display:flex;flex-direction:column;gap:10px;">
+          <h2 style="margin:0 0 4px;font-size:22px;font-weight:900;color:#FFFFFF;">PAUSED</h2>
+          <button type="button" data-p="resume" class="pg-btn pg-btn-primary" style="border-radius:999px;">Resume</button>
+          <button type="button" data-p="cp" class="pg-btn pg-btn-secondary" style="border-radius:999px;">Checkpoint</button>
+          <button type="button" data-p="restart" class="pg-btn pg-btn-secondary" style="border-radius:999px;">Restart</button>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
             <button type="button" data-p="settings" class="pg-btn pg-btn-secondary" style="border-radius:999px;font-size:12px;">Settings</button>
-            <button type="button" data-p="help" class="pg-btn pg-btn-secondary" style="border-radius:999px;font-size:12px;">Instructions</button>
+            <button type="button" data-p="help" class="pg-btn pg-btn-secondary" style="border-radius:999px;font-size:12px;">Help</button>
           </div>
-          <button type="button" data-p="map" class="pg-btn pg-btn-danger" style="border-radius:999px;background:rgba(244,63,94,0.14);border-color:rgba(251,113,133,0.4);color:#FDA4AF;">Exit to Level Map</button>
+          <button type="button" data-p="map" class="pg-btn pg-btn-danger" style="border-radius:999px;background:rgba(244,63,94,0.14);border-color:rgba(251,113,133,0.4);color:#FDA4AF;">World Map</button>
         </div>
       </div>
     `;
@@ -570,16 +664,14 @@ export class MarbleUI {
     this.root.style.pointerEvents = 'auto';
     this.root.innerHTML = `
       <div class="pg-backdrop" role="dialog" aria-modal="true" aria-label="Marble Off Track">
-        <div class="pg-modal pg-fail-enter" style="max-width:390px;text-align:center;--pg-accent:#38BDF8;--pg-accent-dark:#0284C7;--pg-radius:26px;border-color:rgba(251,146,60,0.48);display:flex;flex-direction:column;gap:12px;">
+        <div class="pg-modal pg-fail-enter" style="max-width:360px;text-align:center;--pg-accent:#38BDF8;--pg-accent-dark:#0284C7;--pg-radius:26px;border-color:rgba(251,146,60,0.48);display:flex;flex-direction:column;gap:12px;">
           <div style="margin-bottom:2px;">${renderFailShieldSvg(52)}</div>
-          <div style="font-size:11px;font-weight:800;color:#FB923C;letter-spacing:0.14em;text-transform:uppercase;">Off Track</div>
-          <h2 style="margin:0;font-size:24px;font-weight:900;color:#FFFFFF;">Marble Rolled Off!</h2>
-          <p style="margin:0 0 4px;font-size:12px;color:#94A3B8;">Recover cleanly at your last checkpoint or restart the course.</p>
+          <h2 style="margin:0;font-size:22px;font-weight:900;color:#FFFFFF;">OFF TRACK</h2>
           <button type="button" data-f="cp" class="pg-btn pg-btn-primary" style="border-radius:999px;">${
-            hasCheckpoint ? 'Restart from Checkpoint' : 'Try Again'
+            hasCheckpoint ? 'Checkpoint' : 'Retry'
           }</button>
-          <button type="button" data-f="lvl" class="pg-btn pg-btn-secondary" style="border-radius:999px;">Restart Level</button>
-          <button type="button" data-f="map" class="pg-btn pg-btn-ghost" style="border-radius:999px;">Level Map</button>
+          <button type="button" data-f="lvl" class="pg-btn pg-btn-secondary" style="border-radius:999px;">Restart</button>
+          <button type="button" data-f="map" class="pg-btn pg-btn-ghost" style="border-radius:999px;">World Map</button>
         </div>
       </div>
     `;
@@ -605,39 +697,38 @@ export class MarbleUI {
 
     this.root.innerHTML = `
       <div class="pg-backdrop" role="dialog" aria-modal="true" aria-label="Course Complete">
-        <div class="pg-modal" style="max-width:480px;text-align:center;--pg-accent:${accent};--pg-accent-dark:#0284C7;--pg-radius:26px;border-color:${accent}66;display:flex;flex-direction:column;gap:14px;">
+        <div class="pg-modal" style="max-width:450px;text-align:center;--pg-accent:${accent};--pg-accent-dark:#0284C7;--pg-radius:26px;border-color:${accent}66;display:flex;flex-direction:column;gap:14px;">
           <div>
-            <div class="pg-trophy-float" style="margin-bottom:4px;">${renderTrophySvg(accent, 56)}</div>
-            <div style="font-size:11px;font-weight:800;letter-spacing:0.16em;color:${accent};text-transform:uppercase;">${result.world.name} &bull; COURSE COMPLETE</div>
-            <h2 style="font-size:26px;font-weight:900;margin:3px 0 2px;color:#FFFFFF;">${result.level.title}</h2>
-            <p style="margin:0;font-size:12px;color:#94A3B8;">Goal reached with precision marble physics!</p>
+            <div class="pg-trophy-float" style="margin-bottom:4px;">${renderTrophySvg(accent, 54)}</div>
+            <div style="font-size:11px;font-weight:800;letter-spacing:0.16em;color:${accent};text-transform:uppercase;">${result.world.name} &bull; LV ${result.level.id}</div>
+            <h2 style="font-size:24px;font-weight:900;margin:3px 0 2px;color:#FFFFFF;">${result.level.title}</h2>
           </div>
 
           <div style="display:flex;justify-content:center;gap:10px;">${starsHtml}</div>
 
           <div class="pg-stat-grid">
             <div class="pg-stat-box" style="border-radius:16px;">
-              <div class="pg-stat-label">Time</div>
-              <div class="pg-stat-val" style="color:${accent};">${result.elapsedSec.toFixed(2)}s</div>
+              <div class="pg-stat-label">Score</div>
+              <div class="pg-stat-val" style="color:${accent};">${result.score.toLocaleString()}</div>
             </div>
             <div class="pg-stat-box" style="border-radius:16px;">
               <div class="pg-stat-label">Gems</div>
               <div class="pg-stat-val" style="color:#34D399;">${result.gemsCollected}/${result.totalGems}</div>
             </div>
             <div class="pg-stat-box" style="border-radius:16px;">
-              <div class="pg-stat-label">XP Earned</div>
-              <div class="pg-stat-val" style="color:#FDE047;">+${result.xpEarned}</div>
+              <div class="pg-stat-label">Time</div>
+              <div class="pg-stat-val" style="color:#FDE047;">${result.elapsedSec.toFixed(1)}s</div>
             </div>
           </div>
 
           <div style="display:flex;flex-wrap:wrap;gap:8px;padding-top:2px;">
             ${
               hasNext
-                ? `<button type="button" data-v="next" class="pg-btn pg-btn-primary" style="flex:1;min-width:140px;border-radius:999px;--pg-accent:#10B981;--pg-accent-dark:#059669;">Next Level (${result.level.id + 1}) &rarr;</button>`
+                ? `<button type="button" data-v="next" class="pg-btn pg-btn-primary" style="flex:1;min-width:140px;border-radius:999px;--pg-accent:#10B981;--pg-accent-dark:#059669;">Next (${result.level.id + 1}) &rarr;</button>`
                 : ''
             }
-            <button type="button" data-v="replay" class="pg-btn ${hasNext ? 'pg-btn-secondary' : 'pg-btn-primary'}" style="flex:1;min-width:120px;border-radius:999px;">Replay</button>
-            <button type="button" data-v="map" class="pg-btn pg-btn-ghost" style="flex:1;min-width:120px;border-radius:999px;">Level Map</button>
+            <button type="button" data-v="replay" class="pg-btn ${hasNext ? 'pg-btn-secondary' : 'pg-btn-primary'}" style="flex:1;min-width:110px;border-radius:999px;">Replay</button>
+            <button type="button" data-v="map" class="pg-btn pg-btn-ghost" style="flex:1;min-width:110px;border-radius:999px;">Map</button>
           </div>
         </div>
       </div>

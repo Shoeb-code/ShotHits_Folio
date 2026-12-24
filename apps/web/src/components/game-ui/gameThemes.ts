@@ -11,9 +11,8 @@ export interface GameVisualTheme {
   pillText: string;
   badgeVariant: 'cyan' | 'emerald' | 'amber' | 'violet' | 'indigo' | 'rose';
   roundedStyle: 'rounded-2xl' | 'rounded-3xl';
-  emblem: 'bot' | 'marble' | 'gyro' | 'runner' | 'car' | 'crosshair' | 'hex' | 'orbit' | 'tower' | 'snake';
+  emblem: 'bot' | 'marble' | 'gyro' | 'runner' | 'car' | 'crosshair' | 'hex' | 'orbit' | 'tower' | 'snake' | 'droplet';
   hideTechnicalMeta?: boolean;
-  emblem: 'bot' | 'marble' | 'gyro' | 'runner' | 'car' | 'crosshair' | 'hex' | 'orbit' | 'tower' | 'droplet';
   objective: string;
   howToPlay: string[];
   scoringRules: string[];
@@ -293,6 +292,8 @@ const THEMES: Record<string, GameVisualTheme> = {
     specialMechanics: [
       '6 Game Modes and 55 progressive arenas with moving barriers, rotating blades & portals.',
       'Articulated 3D snake head with proximity jaw opening & connected tapered body.',
+    ],
+  },
   'water-sort-3d': {
     slug: 'water-sort-3d',
     subtitle: 'Babylon.js 3D Liquid Sorting',

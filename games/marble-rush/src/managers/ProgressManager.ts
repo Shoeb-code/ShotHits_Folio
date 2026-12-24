@@ -17,8 +17,8 @@ export function createDefaultProgress(): MarbleProgressState {
     unlockedLevelId: 1,
     xp: 0,
     gems: 0,
-    unlockedSkins: ['ocean_blue'],
-    selectedSkin: 'ocean_blue',
+    unlockedSkins: ['electric_blue'],
+    selectedSkin: 'electric_blue',
     levels: {},
   };
 }
@@ -58,13 +58,17 @@ export class ProgressManager {
       const raw = store.getItem(STORAGE_PROGRESS);
       if (!raw) return fallback;
       const parsed = JSON.parse(raw) as Partial<MarbleProgressState>;
+      const validSkin = MARBLE_SKINS.some((s) => s.id === parsed.selectedSkin)
+        ? parsed.selectedSkin!
+        : 'electric_blue';
       return {
         ...fallback,
         ...parsed,
+        selectedSkin: validSkin,
         unlockedSkins:
           Array.isArray(parsed.unlockedSkins) && parsed.unlockedSkins.length > 0
-            ? parsed.unlockedSkins
-            : ['ocean_blue'],
+            ? parsed.unlockedSkins.filter((id) => MARBLE_SKINS.some((s) => s.id === id))
+            : ['electric_blue'],
         levels: parsed.levels && typeof parsed.levels === 'object' ? parsed.levels : {},
       };
     } catch {
@@ -155,10 +159,20 @@ export class ProgressManager {
     world: MarbleWorldTheme;
     elapsedSec: number;
     gemsCollected: number;
+    secretsCollected?: number;
     falls: number;
+    score?: number;
   }): MarbleRunResult {
     const starsEarned = this.calculateStars(input.level, input.elapsedSec, input.gemsCollected);
-    const xpEarned = input.level.rewardXp + input.gemsCollected * 6 + (input.falls === 0 ? 35 : 0);
+    const secretsCollected = input.secretsCollected ?? 0;
+    const xpEarned =
+      input.level.rewardXp + input.gemsCollected * 6 + secretsCollected * 25 + (input.falls === 0 ? 35 : 0);
+    const computedScore =
+      input.score ??
+      Math.max(
+        200,
+        Math.round(8000 / Math.max(10, input.elapsedSec) + input.gemsCollected * 60 + secretsCollected * 200 + starsEarned * 250)
+      );
 
     this.state.gems += input.gemsCollected;
     this.state.xp += xpEarned;
@@ -186,9 +200,11 @@ export class ProgressManager {
     return {
       level: input.level,
       world: input.world,
+      score: computedScore,
       elapsedSec: Number(input.elapsedSec.toFixed(2)),
       gemsCollected: input.gemsCollected,
       totalGems: input.level.gems.length,
+      secretsCollected,
       falls: input.falls,
       starsEarned,
       xpEarned,

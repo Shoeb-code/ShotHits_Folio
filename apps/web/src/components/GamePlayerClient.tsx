@@ -72,6 +72,7 @@ function createConfiguredLoader(): GameLoader {
   loader.registerInternal('snake-evolution-3d', async () => {
     const mod = await import('@playgrid/game-snake-evolution');
     return mod.createSnakeEvolutionGame;
+  });
   loader.registerInternal('water-sort-3d', async () => {
     const mod = await import('@playgrid/game-water-sort');
     return mod.createWaterSortGame;

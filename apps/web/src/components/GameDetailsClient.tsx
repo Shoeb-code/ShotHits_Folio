@@ -56,6 +56,7 @@ export function GameDetailsClient({
   }
   if (game.slug === 'snake-evolution-3d') {
     return <SnakeEvolutionExperience game={game} similar={similar} />;
+  }
   if (game.slug === 'water-sort-3d') {
     return <WaterSortExperience game={game} similar={similar} />;
   }
