@@ -155,10 +155,20 @@ export class ProgressManager {
     world: MarbleWorldTheme;
     elapsedSec: number;
     gemsCollected: number;
+    secretsCollected?: number;
     falls: number;
+    score?: number;
   }): MarbleRunResult {
     const starsEarned = this.calculateStars(input.level, input.elapsedSec, input.gemsCollected);
-    const xpEarned = input.level.rewardXp + input.gemsCollected * 6 + (input.falls === 0 ? 35 : 0);
+    const secretsCollected = input.secretsCollected ?? 0;
+    const xpEarned =
+      input.level.rewardXp + input.gemsCollected * 6 + secretsCollected * 25 + (input.falls === 0 ? 35 : 0);
+    const computedScore =
+      input.score ??
+      Math.max(
+        200,
+        Math.round(8000 / Math.max(10, input.elapsedSec) + input.gemsCollected * 60 + secretsCollected * 200 + starsEarned * 250)
+      );
 
     this.state.gems += input.gemsCollected;
     this.state.xp += xpEarned;
@@ -186,9 +196,11 @@ export class ProgressManager {
     return {
       level: input.level,
       world: input.world,
+      score: computedScore,
       elapsedSec: Number(input.elapsedSec.toFixed(2)),
       gemsCollected: input.gemsCollected,
       totalGems: input.level.gems.length,
+      secretsCollected,
       falls: input.falls,
       starsEarned,
       xpEarned,

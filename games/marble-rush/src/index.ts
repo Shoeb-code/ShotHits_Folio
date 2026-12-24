@@ -54,7 +54,9 @@ export class MarbleRush3DGame implements GameInstance {
 
   private accumulator = 0;
   private elapsedSec = 0;
+  private runScore = 0;
   private gemsCollected = 0;
+  private secretsCollected = 0;
   private falls = 0;
   private lastHudEmit = 0;
 
@@ -113,19 +115,29 @@ export class MarbleRush3DGame implements GameInstance {
     this.canvas = canvas;
 
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: true });
-    this.engine.setHardwareScalingLevel(this.graphicsSettings.hardwareScalingLevel || 1);
+    const qScale =
+      settings.graphicsQuality === 'low' ? 1.5 : settings.graphicsQuality === 'medium' ? 1.15 : 1.0;
+    this.engine.setHardwareScalingLevel(qScale);
 
     this.scene = new Scene(this.engine);
     this.camera = new FreeCamera('mr-cam', new Vector3(0, 4.5, -8.5), this.scene);
     this.camera.minZ = 0.2;
-    this.camera.maxZ = 420;
+    this.camera.maxZ = 460;
 
     this.worldBuilder = new WorldBuilder(this.scene, this.graphicsSettings.shadowsEnabled);
+    this.worldBuilder.setGraphicsQuality(settings.graphicsQuality);
     this.marbleVis = new MarbleVisual(this.scene, this.worldBuilder.shadowGen);
     this.cameraCtrl = new MarbleCameraController(this.camera);
     this.syncActiveSkin();
 
     this.ui = new MarbleUI(container, {
+      onPreviewLevel: (lid) => {
+        const lvl = MARBLE_LEVELS.find((l) => l.id === lid) ?? MARBLE_LEVELS[0];
+        this.activeLevel = lvl;
+        if (this.screen === 'map') {
+          this.loadLevelVisuals(lvl);
+        }
+      },
       onStartLevel: (lid) => {
         this.audio.unlock();
         this.audio.playClick();
@@ -155,8 +167,10 @@ export class MarbleRush3DGame implements GameInstance {
           next.musicEnabled
         );
         if (patch.graphicsQuality) {
-          const scale = next.graphicsQuality === 'low' ? 1.5 : next.graphicsQuality === 'medium' ? 1.15 : 1.0;
+          const scale =
+            next.graphicsQuality === 'low' ? 1.5 : next.graphicsQuality === 'medium' ? 1.15 : 1.0;
           this.engine?.setHardwareScalingLevel(scale);
+          this.worldBuilder?.setGraphicsQuality(next.graphicsQuality);
         }
       },
       onTouchControl: (mx, mz, jump) => {
@@ -177,7 +191,10 @@ export class MarbleRush3DGame implements GameInstance {
       const dt = Math.min(0.05, this.engine.getDeltaTime() / 1000);
       this.stepFrame(dt);
       this.scene.render();
-      const metrics = this.perf.recordFrame(this.engine.getDeltaTime(), this.graphicsSettings.adaptiveResolution);
+      const metrics = this.perf.recordFrame(
+        this.engine.getDeltaTime(),
+        this.graphicsSettings.adaptiveResolution
+      );
       if (metrics) {
         this.engine.setHardwareScalingLevel(metrics.adaptiveScale);
         this.context?.onMetrics?.(metrics);
@@ -200,14 +217,16 @@ export class MarbleRush3DGame implements GameInstance {
       level.obstacles,
       level.gems,
       level.fallFloorY,
-      world.style
+      world.style,
+      level.powerups
     );
     this.worldBuilder?.build(
       world,
       level,
       this.physics.segments,
       this.physics.obstacles,
-      this.physics.gems
+      this.physics.gems,
+      this.physics.powerups
     );
     this.marbleVis?.sync(FIXED_DT, this.physics.state, 0);
     this.cameraCtrl?.reset(
@@ -221,7 +240,9 @@ export class MarbleRush3DGame implements GameInstance {
   private beginLevel(level: MarbleLevelConfig): void {
     this.activeLevel = level;
     this.elapsedSec = 0;
+    this.runScore = 0;
     this.gemsCollected = 0;
+    this.secretsCollected = 0;
     this.falls = 0;
     this.accumulator = 0;
     this.keys.clear();
@@ -229,6 +250,7 @@ export class MarbleRush3DGame implements GameInstance {
     this.loadLevelVisuals(level);
     this.syncActiveSkin();
     this.screen = 'playing';
+    this.context?.onHudUpdate?.({ isPaused: false, score: 0 });
     this.ui?.mountHud(this.buildHudData(), this.isTouch);
     this.canvas?.focus();
   }
@@ -243,6 +265,7 @@ export class MarbleRush3DGame implements GameInstance {
       this.physics.state.z
     );
     this.screen = 'playing';
+    this.context?.onHudUpdate?.({ isPaused: false });
     this.ui?.mountHud(this.buildHudData(), this.isTouch);
     this.canvas?.focus();
   }
@@ -348,25 +371,54 @@ export class MarbleRush3DGame implements GameInstance {
       worldAccent: world.accentHex,
       levelId: this.activeLevel.id,
       levelTitle: this.activeLevel.title,
+      score: this.runScore,
       elapsedSec: this.elapsedSec,
       speedKmh: Math.round((phys?.state.speed ?? 0) * 3.6),
       gemsCollected: this.gemsCollected,
       totalGems: this.activeLevel.gems.length,
+      progressPct: phys?.getProgressPct() ?? 0,
       checkpointIdx: passedCp,
       totalCheckpoints: totalCp,
       distanceRemainingM: phys?.getDistanceRemaining() ?? 0,
       canJump: Boolean(phys?.state.grounded),
+      speedBoostSec: phys?.state.speedBoostRemaining ?? 0,
+      magnetSec: phys?.state.magnetRemaining ?? 0,
+      hasShield: Boolean(phys?.state.hasShield),
     };
   }
 
   private stepFrame(dt: number): void {
+    const t = performance.now() * 0.001;
     if (this.screen === 'map') {
-      const t = performance.now() * 0.0005;
       if (this.camera && this.physics) {
-        this.camera.position.set(Math.sin(t) * 8, 5.5, -10);
-        this.camera.setTarget(new Vector3(0, 1.2, 8));
-        this.worldBuilder?.sync(t * 2, this.physics.segments, this.physics.obstacles, this.physics.gems, 0);
+        const s = this.physics.state;
+        const yaw = t * 0.28;
+        this.camera.position.set(s.x + Math.sin(yaw) * 14, s.y + 6.5, s.z - Math.cos(yaw) * 14);
+        this.camera.setTarget(new Vector3(s.x, s.y + 1.0, s.z + 16));
+        this.worldBuilder?.sync(
+          t,
+          this.physics.segments,
+          this.physics.obstacles,
+          this.physics.gems,
+          0,
+          this.physics.powerups
+        );
       }
+      return;
+    }
+
+    if (this.screen === 'victory' && this.physics) {
+      const s = this.physics.state;
+      this.cameraCtrl?.updateVictoryOrbit(dt, s.x, s.y, s.z, t);
+      this.worldBuilder?.sync(
+        t,
+        this.physics.segments,
+        this.physics.obstacles,
+        this.physics.gems,
+        s.checkpointIdx,
+        this.physics.powerups
+      );
+      this.marbleVis?.sync(dt, s, 1);
       return;
     }
 
@@ -395,10 +447,30 @@ export class MarbleRush3DGame implements GameInstance {
       });
       this.jumpQueued = false;
 
-      if (ev.jumped) this.audio.playJump();
-      if (ev.bounced) this.audio.playCollision(0.75);
-      if (ev.collidedIntensity > 0.15) {
+      if (ev.jumped) {
+        this.audio.playJump();
+        this.cameraCtrl?.triggerFeedback('jump');
+      }
+      if (ev.landed && ev.landingSpeed > 4.5) {
+        const k = Math.min(1, ev.landingSpeed / 16);
+        this.audio.playLanding(k);
+        this.cameraCtrl?.triggerFeedback('land', k);
+      }
+      if (ev.bounced) {
+        this.audio.playCollision(0.75);
+        this.cameraCtrl?.triggerFeedback('collision', 0.55);
+      }
+      if (ev.boosted) {
+        this.audio.playBoost();
+        this.cameraCtrl?.triggerFeedback('boost');
+      }
+      if (ev.shieldAbsorbed) {
+        this.audio.playShieldAbsorb();
+        this.cameraCtrl?.triggerFeedback('collision', 0.45);
+        this.ui?.showToast('SHIELD ABSORBED!', '#34D399');
+      } else if (ev.collidedIntensity > 0.15) {
         this.audio.playCollision(ev.collidedIntensity);
+        this.cameraCtrl?.triggerFeedback('collision', ev.collidedIntensity);
         if (ev.impactPos) {
           this.marbleVis?.spawnBurst(
             new Vector3(ev.impactPos.x, ev.impactPos.y, ev.impactPos.z),
@@ -409,10 +481,19 @@ export class MarbleRush3DGame implements GameInstance {
         }
       }
       if (ev.collectedGems > 0) {
-        this.gemsCollected += 1;
+        this.gemsCollected += ev.collectedGems;
+        this.runScore += ev.collectedGems * (ev.collectedSecret ? 120 : 55);
+        if (ev.collectedSecret) this.secretsCollected += 1;
         this.audio.playGem(ev.collectedGems > 1);
         const wAccent = getWorldById(this.activeLevel.worldId).accentHex;
-        this.ui?.showToast(ev.collectedGems > 1 ? `+${ev.collectedGems} STAR GEM!` : '+1 GEM', '#FDE047');
+        this.ui?.showToast(
+          ev.collectedSecret
+            ? 'SECRET DIAMOND +5!'
+            : ev.collectedGems > 1
+              ? `+${ev.collectedGems} GEMS`
+              : '+1 GEM',
+          ev.collectedSecret ? '#F472B6' : '#FDE047'
+        );
         this.marbleVis?.spawnBurst(
           new Vector3(this.physics.state.x, this.physics.state.y, this.physics.state.z),
           Color3.FromHexString(wAccent),
@@ -420,9 +501,28 @@ export class MarbleRush3DGame implements GameInstance {
           7
         );
       }
+      if (ev.activatedPowerup) {
+        this.audio.playPowerup(ev.activatedPowerup);
+        this.cameraCtrl?.triggerFeedback('boost');
+        const label =
+          ev.activatedPowerup === 'speed'
+            ? 'SPEED BOOST'
+            : ev.activatedPowerup === 'magnet'
+              ? 'MAGNET ACTIVE'
+              : 'SHIELD READY';
+        this.ui?.showToast(label, '#67E8F9');
+        this.marbleVis?.spawnBurst(
+          new Vector3(this.physics.state.x, this.physics.state.y, this.physics.state.z),
+          new Color3(0.4, 0.9, 1),
+          18,
+          8
+        );
+      }
       if (ev.activatedCheckpoint !== null) {
+        this.runScore += 150;
         this.audio.playCheckpoint();
-        this.ui?.showToast('CHECKPOINT ACTIVATED!', '#34D399');
+        this.cameraCtrl?.triggerFeedback('checkpoint');
+        this.ui?.showToast('CHECKPOINT', '#34D399');
       }
       if (ev.fell) {
         this.falls += 1;
@@ -438,25 +538,30 @@ export class MarbleRush3DGame implements GameInstance {
       }
     }
 
-    const density = this.graphicsSettings.quality === 'low' ? 0.35 : this.graphicsSettings.particleDensity;
+    const density =
+      this.graphicsSettings.quality === 'low' ? 0.35 : this.graphicsSettings.particleDensity;
     this.marbleVis?.sync(dt, this.physics.state, density);
     this.worldBuilder?.sync(
       this.elapsedSec,
       this.physics.segments,
       this.physics.obstacles,
       this.physics.gems,
-      this.physics.state.checkpointIdx
+      this.physics.state.checkpointIdx,
+      this.physics.powerups
     );
     this.cameraCtrl?.update(dt, this.physics.state, this.physics.segments);
     this.audio.updateRollingAudio(this.physics.state.speed, this.physics.state.grounded);
 
+    const progressBonus = (this.physics?.getProgressPct() ?? 0) * 10;
+    const liveScore = Math.max(this.runScore, this.runScore + progressBonus);
+
     const now = performance.now();
     if (now - this.lastHudEmit > 60) {
       this.lastHudEmit = now;
-      const hud = this.buildHudData();
+      const hud = { ...this.buildHudData(), score: liveScore };
       this.ui?.updateHud(hud);
       this.context?.onHudUpdate?.({
-        score: Math.max(100, Math.round(5000 / Math.max(8, this.elapsedSec) + this.gemsCollected * 50)),
+        score: liveScore,
         speedKmh: hud.speedKmh,
         coins: this.gemsCollected,
       });
@@ -478,22 +583,25 @@ export class MarbleRush3DGame implements GameInstance {
     }
 
     const world = getWorldById(this.activeLevel.worldId);
+    const timeBonus = Math.max(200, Math.round(6000 / Math.max(12, this.elapsedSec)));
+    const totalScore = this.runScore + timeBonus + (this.falls === 0 ? 500 : 0);
     const result = this.progress.recordCompletion({
       level: this.activeLevel,
       world,
       elapsedSec: this.elapsedSec,
       gemsCollected: this.gemsCollected,
+      secretsCollected: this.secretsCollected,
       falls: this.falls,
+      score: totalScore,
     });
-    const finalScore = Math.max(150, Math.round(6000 / Math.max(8, result.elapsedSec) + result.gemsCollected * 60 + result.starsEarned * 250));
     const meta = {
       levelId: this.activeLevel.id,
       stars: result.starsEarned,
       gems: result.gemsCollected,
       timeSec: result.elapsedSec,
     };
-    this.context?.onScore?.(finalScore, meta);
-    this.context?.onGameOver?.(finalScore, meta);
+    this.context?.onScore?.(result.score, meta);
+    this.context?.onGameOver?.(result.score, meta);
     this.ui?.renderVictory(result);
   }
 
@@ -501,6 +609,7 @@ export class MarbleRush3DGame implements GameInstance {
     this.screen = 'map';
     this.audio.updateRollingAudio(0, false);
     this.loadLevelVisuals(this.activeLevel);
+    this.context?.onHudUpdate?.({ isPaused: false });
     this.ui?.renderWorldMap(this.progress.getProgress(), this.progress.getSettings(), (wId) =>
       this.progress.isWorldUnlocked(wId)
     );
@@ -514,12 +623,14 @@ export class MarbleRush3DGame implements GameInstance {
     if (this.screen !== 'playing') return;
     this.screen = 'paused';
     this.audio.updateRollingAudio(0, false);
+    this.context?.onHudUpdate?.({ isPaused: true });
     this.ui?.renderPause(this.progress.getProgress(), this.progress.getSettings());
   }
 
   public resume(): void {
     if (this.screen !== 'paused') return;
     this.screen = 'playing';
+    this.context?.onHudUpdate?.({ isPaused: false });
     this.ui?.mountHud(this.buildHudData(), this.isTouch);
     this.canvas?.focus();
   }
@@ -530,6 +641,9 @@ export class MarbleRush3DGame implements GameInstance {
 
   public setGraphics(settings: Partial<GraphicsSettings>): void {
     this.graphicsSettings = { ...this.graphicsSettings, ...settings };
+    if (settings.quality) {
+      this.worldBuilder?.setGraphicsQuality(settings.quality);
+    }
     if (this.engine && settings.hardwareScalingLevel) {
       this.engine.setHardwareScalingLevel(settings.hardwareScalingLevel);
     }
