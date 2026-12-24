@@ -144,9 +144,9 @@ export function GameHeader({
               <h1 className="text-sm sm:text-base font-black tracking-tight text-white truncate">
                 {game.title}
               </h1>
-              {statusLabel && !theme.hideTechnicalMeta && (
+              {statusLabel && (
                 <span
-                  className="hidden md:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider border truncate max-w-[190px]"
+                  className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider border truncate max-w-[190px]"
                   style={{
                     background: theme.pillBg,
                     color: theme.pillText,
@@ -160,7 +160,7 @@ export function GameHeader({
             {!theme.hideTechnicalMeta && (
               <div className="flex items-center gap-2 text-[11px] text-slate-400 truncate">
                 <span className="font-semibold text-slate-300 truncate">{theme.subtitle}</span>
-                {metrics && (
+                {metrics && process.env.NODE_ENV === 'development' && (
                   <>
                     <span className="text-slate-600">•</span>
                     <span className="font-mono font-bold" style={{ color: theme.accentHex }}>

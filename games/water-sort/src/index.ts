@@ -146,7 +146,6 @@ export class WaterSort3DGame implements GameInstance {
       },
       onHint: () => {
         this.audio.unlock();
-        this.audio.playClick();
         this.triggerHint();
       },
       onAddExtraTube: () => {
@@ -319,8 +318,8 @@ export class WaterSort3DGame implements GameInstance {
     const preview = generateLevel(Math.min(4, Math.max(1, this.progress.unlockedLevel)));
     this.tubes = cloneTubes(preview.initialTubes);
     const aspect = this.engine && this.camera ? this.engine.getAspectRatio(this.camera) : 1.6;
-    this.scene3d?.buildPuzzleTubes(this.tubes, aspect);
-    this.scene3d?.updateCameraFraming(this.tubes.length, undefined, undefined, aspect, true);
+    this.scene3d?.buildPuzzleTubes(this.tubes, aspect, true);
+    this.scene3d?.updateCameraFraming(this.tubes.length, undefined, undefined, aspect, true, true);
     this.context?.onHudUpdate?.({ isPaused: false, statusText: 'Lobby' });
     this.ui?.renderStartMenu(this.progress, this.settings);
   }
@@ -456,11 +455,11 @@ export class WaterSort3DGame implements GameInstance {
     this.extraTubeUsed = prev.extraTubeUsed;
     this.selectedTube = null;
     this.hintMove = null;
-    this.audio.playDeselect();
+    this.audio.playUndo();
 
     const aspect = this.engine && this.camera ? this.engine.getAspectRatio(this.camera) : 1.6;
     if (this.tubes.length !== this.scene3d?.getTubeCount()) {
-      this.scene3d?.buildPuzzleTubes(this.tubes, aspect);
+      this.scene3d?.buildPuzzleTubes(this.tubes, aspect, false);
     } else {
       this.scene3d?.syncAllTubes(this.tubes);
     }
@@ -478,8 +477,9 @@ export class WaterSort3DGame implements GameInstance {
     }
     this.hintMove = hint;
     this.selectedTube = hint.from;
+    this.audio.playHint();
     this.syncSceneInteraction();
-    this.ui?.showToast(`Hint: Pour Tube ${hint.from + 1} into Tube ${hint.to + 1}`, 'info');
+    this.ui?.showToast(`Hint: Tube ${hint.from + 1} → Tube ${hint.to + 1}`, 'info');
     this.ui?.updateGameplayHud(this.buildHudState(), this.isEffectivelyMuted());
   }
 
@@ -505,7 +505,7 @@ export class WaterSort3DGame implements GameInstance {
     this.audio.playTubeComplete();
 
     const aspect = this.engine && this.camera ? this.engine.getAspectRatio(this.camera) : 1.6;
-    this.scene3d?.buildPuzzleTubes(this.tubes, aspect);
+    this.scene3d?.buildPuzzleTubes(this.tubes, aspect, false);
     this.syncSceneInteraction();
     this.ui?.showToast('Added 1 Extra Empty Tube!', 'good');
     this.ui?.updateGameplayHud(this.buildHudState(), this.isEffectivelyMuted());

@@ -115,14 +115,23 @@ describe('Water Sort Puzzle 3D — Core Rules, Solver, 120 Levels & Babylon Scen
       cam.setTarget(new Vector3(0, 1.8, 0));
 
       const wsScene = new WaterSortScene(scene, false);
-      const cfg = generateLevel(25); // Medium 2-row level (7 tubes)
+      const easyCfg = generateLevel(1); // 5 tubes
+      wsScene.buildPuzzleTubes(easyCfg.initialTubes, 1.78);
+      wsScene.update(1 / 60, 0, 1.78, false);
+      const desktopDist = Math.abs(cam.position.z);
+      expect(desktopDist).toBeGreaterThanOrEqual(11.5);
+
+      const cfg = generateLevel(25); // Medium 2-row level (9 tubes)
       wsScene.buildPuzzleTubes(cfg.initialTubes, 1.6);
       expect(wsScene.getTubeCount()).toBe(cfg.initialTubes.length);
 
-      // Verify responsive mobile portrait layout handles 12-tube Expert boards
+      // Verify responsive mobile portrait layout handles 12-tube Expert boards without clipping
       const expertCfg = generateLevel(100);
       wsScene.buildPuzzleTubes(expertCfg.initialTubes, 0.56);
+      wsScene.update(1 / 60, 0.1, 0.56, false);
+      const portraitDist = Math.abs(cam.position.z);
       expect(wsScene.getTubeCount()).toBe(expertCfg.initialTubes.length);
+      expect(portraitDist).toBeGreaterThan(desktopDist);
 
       // Run a full pour animation frame-by-frame to completion
       const hint = findBestHint(expertCfg.initialTubes)!;

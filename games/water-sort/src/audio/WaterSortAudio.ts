@@ -54,7 +54,7 @@ export class WaterSortAudio {
 
     const peak = Math.max(0.001, this.volume * gainScale);
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(peak, now + 0.01);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
 
     osc.connect(gain);
@@ -64,38 +64,52 @@ export class WaterSortAudio {
   }
 
   public playClick(): void {
-    this.playTone(580, 0.055, 'sine', 0.14, 0, 740);
+    this.playTone(580, 0.055, 'sine', 0.14, 0, 760);
   }
 
   public playSelect(): void {
-    // Crisp crystal glass clink when lifting a tube
-    this.playTone(1180, 0.09, 'sine', 0.14, 0, 1420);
-    this.playTone(2360, 0.07, 'sine', 0.06, 0.005);
+    // Crisp borosilicate glass chime & soft upward whoosh
+    this.playTone(1240, 0.095, 'sine', 0.13, 0, 1480);
+    this.playTone(2480, 0.075, 'sine', 0.055, 0.008);
   }
 
   public playDeselect(): void {
-    this.playTone(760, 0.07, 'sine', 0.1, 0, 560);
+    this.playTone(740, 0.075, 'sine', 0.095, 0, 540);
   }
 
   public playInvalid(): void {
-    // Soft low dull glass thud
-    this.playTone(170, 0.12, 'triangle', 0.18, 0, 115);
-    this.playTone(135, 0.12, 'sine', 0.14, 0.07, 95);
+    // Soft muted glass thud
+    this.playTone(170, 0.11, 'triangle', 0.16, 0, 112);
+    this.playTone(130, 0.11, 'sine', 0.12, 0.06, 92);
+  }
+
+  public playUndo(): void {
+    this.playTone(620, 0.08, 'sine', 0.11, 0, 440);
+    this.playTone(460, 0.09, 'sine', 0.08, 0.05, 360);
+  }
+
+  public playHint(): void {
+    this.playTone(880, 0.11, 'sine', 0.11, 0, 1120);
+    this.playTone(1320, 0.16, 'triangle', 0.09, 0.07);
   }
 
   public playPour(amount: number, destEndHeight: number): void {
-    // Rising liquid bubble droplets synchronized to pour volume
-    const droplets = Math.max(2, amount + 1);
-    const baseFreq = 320 + destEndHeight * 42;
+    // Bottle swoosh into position + pitched liquid stream droplets + soft settle ripple
+    this.playTone(340, 0.14, 'sine', 0.05, 0, 520);
+    const droplets = Math.max(3, amount + 2);
+    const baseFreq = 310 + destEndHeight * 44;
     for (let i = 0; i < droplets; i++) {
-      const delay = 0.12 + i * 0.085;
-      const f = baseFreq + i * 58;
-      this.playTone(f, 0.11, 'sine', 0.13, delay, f * 1.32);
+      const delay = 0.17 + i * 0.085;
+      const f = baseFreq + i * 54;
+      this.playTone(f, 0.12, 'sine', 0.12, delay, f * 1.35);
     }
+    // Gentle final liquid settle resonance
+    const settleDelay = 0.22 + droplets * 0.085;
+    this.playTone(baseFreq + droplets * 48, 0.14, 'triangle', 0.08, settleDelay, baseFreq + droplets * 38);
   }
 
   public playTubeComplete(): void {
-    this.playTone(659.25, 0.16, 'triangle', 0.16, 0.02);
+    this.playTone(659.25, 0.16, 'triangle', 0.15, 0.02);
     this.playTone(987.77, 0.24, 'sine', 0.16, 0.1);
   }
 

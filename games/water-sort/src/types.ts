@@ -22,18 +22,18 @@ export interface LiquidColorDef {
 }
 
 export const LIQUID_COLORS: readonly LiquidColorDef[] = [
-  { id: 'crimson', name: 'Ruby Red', hex: '#EF4444', rgb: [0.94, 0.24, 0.27] },
-  { id: 'azure', name: 'Sky Azure', hex: '#0EA5E9', rgb: [0.06, 0.65, 0.92] },
-  { id: 'emerald', name: 'Jade Emerald', hex: '#10B981', rgb: [0.06, 0.74, 0.51] },
-  { id: 'amber', name: 'Solar Amber', hex: '#F59E0B', rgb: [0.96, 0.64, 0.05] },
-  { id: 'violet', name: 'Amethyst Violet', hex: '#8B5CF6', rgb: [0.55, 0.36, 0.96] },
-  { id: 'coral', name: 'Rose Coral', hex: '#FB7185', rgb: [0.98, 0.44, 0.55] },
-  { id: 'teal', name: 'Lagoon Teal', hex: '#14B8A6', rgb: [0.08, 0.74, 0.66] },
-  { id: 'orange', name: 'Tangerine', hex: '#F97316', rgb: [0.98, 0.45, 0.09] },
-  { id: 'indigo', name: 'Cobalt Indigo', hex: '#6366F1', rgb: [0.38, 0.4, 0.95] },
-  { id: 'lime', name: 'Citrus Lime', hex: '#84CC16', rgb: [0.52, 0.82, 0.09] },
-  { id: 'magenta', name: 'Orchid Pink', hex: '#E879F9', rgb: [0.9, 0.44, 0.96] },
-  { id: 'slate', name: 'Frost Silver', hex: '#94A3B8', rgb: [0.64, 0.72, 0.84] },
+  { id: 'emerald', name: 'Emerald Green', hex: '#008B62', rgb: [0.0, 0.545, 0.384] },
+  { id: 'azure', name: 'Sapphire Blue', hex: '#0755C9', rgb: [0.027, 0.333, 0.788] },
+  { id: 'crimson', name: 'Ruby Red', hex: '#C51D42', rgb: [0.773, 0.114, 0.259] },
+  { id: 'violet', name: 'Amethyst Purple', hex: '#7136B8', rgb: [0.443, 0.212, 0.722] },
+  { id: 'amber', name: 'Amber Orange', hex: '#D97706', rgb: [0.851, 0.467, 0.024] },
+  { id: 'teal', name: 'Deep Turquoise', hex: '#008F91', rgb: [0.0, 0.561, 0.569] },
+  { id: 'indigo', name: 'Midnight Blue', hex: '#252B80', rgb: [0.145, 0.169, 0.502] },
+  { id: 'magenta', name: 'Magenta', hex: '#BD287F', rgb: [0.741, 0.157, 0.498] },
+  { id: 'coral', name: 'Crimson', hex: '#9D1830', rgb: [0.616, 0.094, 0.188] },
+  { id: 'orange', name: 'Burnt Citrine', hex: '#B45309', rgb: [0.706, 0.325, 0.035] },
+  { id: 'lime', name: 'Deep Viridian', hex: '#15803D', rgb: [0.082, 0.502, 0.239] },
+  { id: 'slate', name: 'Cobalt Ice', hex: '#0369A1', rgb: [0.012, 0.412, 0.631] },
 ] as const;
 
 export type TubeState = LiquidColorId[];

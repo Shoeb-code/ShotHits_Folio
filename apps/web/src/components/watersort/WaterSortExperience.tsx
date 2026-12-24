@@ -104,7 +104,7 @@ export function WaterSortExperience({
           >
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-400/35 text-[11px] font-extrabold tracking-[0.16em] text-sky-300 uppercase">
               <Sparkles className="w-3.5 h-3.5" />
-              BABYLON.JS 3D PUZZLE &middot; 120 LEVELS
+              3D LIQUID PUZZLE &middot; 120 LEVELS
             </div>
 
             <div className="space-y-2.5">
@@ -164,11 +164,11 @@ export function WaterSortExperience({
             <div className="flex items-center gap-2.5">
               <span className="w-2.5 h-2.5 rounded-full bg-sky-400" />
               <span className="text-xs font-extrabold uppercase tracking-[0.14em] text-slate-200">
-                Water Sort Puzzle 3D &middot; Babylon.js PBR Glass &amp; Pour Engine
+                Water Sort Puzzle 3D
               </span>
             </div>
-            <span className="inline-flex items-center gap-1 text-[11px] font-mono text-emerald-400">
-              <ShieldCheck className="w-3.5 h-3.5" /> WebGL 2 / Instant Play
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400">
+              <ShieldCheck className="w-3.5 h-3.5" /> Ready to Play
             </span>
           </div>
 

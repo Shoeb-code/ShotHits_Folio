@@ -296,7 +296,7 @@ const THEMES: Record<string, GameVisualTheme> = {
   },
   'water-sort-3d': {
     slug: 'water-sort-3d',
-    subtitle: 'Babylon.js 3D Liquid Sorting',
+    subtitle: '3D Liquid Sorting Puzzle',
     accentHex: '#38BDF8',
     secondaryHex: '#8B5CF6',
     headerBg: 'linear-gradient(135deg, rgba(8, 13, 28, 0.96) 0%, rgba(16, 28, 52, 0.95) 100%)',
@@ -306,6 +306,7 @@ const THEMES: Record<string, GameVisualTheme> = {
     badgeVariant: 'cyan',
     roundedStyle: 'rounded-2xl',
     emblem: 'droplet',
+    hideTechnicalMeta: true,
     objective: 'Pour coloured liquids between 3D borosilicate glass tubes until every filled tube contains 4 matching units.',
     howToPlay: [
       'Click or tap a glass tube to lift it, then tap a valid destination tube to pour.',
