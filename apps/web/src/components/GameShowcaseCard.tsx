@@ -12,6 +12,7 @@ import {
 } from 'motion/react';
 import Link from 'next/link';
 import React, { useEffect, useRef, useState } from 'react';
+import { GameThumbnailImage } from '@/components/GameThumbnailImage';
 
 export type ShowcaseCardLayout = 'featured' | 'supporting' | 'horizontal';
 
@@ -124,11 +125,15 @@ export function GameShowcaseCard({
                 : 'aspect-[16/10]'
           }`}
         >
-          <motion.img
+          <GameThumbnailImage
             src={game.thumbnail}
+            slug={game.slug}
+            title={game.title}
+            primaryCategory={game.primaryCategory}
+            gameType={game.gameType}
             alt={game.title}
             loading="lazy"
-            style={
+            motionStyle={
               tiltEnabled
                 ? {
                     x: imgX,

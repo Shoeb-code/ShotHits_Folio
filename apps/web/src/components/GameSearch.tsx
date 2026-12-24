@@ -5,6 +5,7 @@ import { Clock, Gamepad2, Search, Sparkles, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
+import { GameThumbnailImage } from '@/components/GameThumbnailImage';
 import { fetchGamesSafe } from '@/lib/api-client';
 
 const RECENT_KEY = 'playgrid-recent-searches';
@@ -251,11 +252,18 @@ export function GameSearch({
                       idx === activeIndex ? 'bg-[#F0F9FF]' : 'hover:bg-slate-50'
                     }`}
                   >
-                    <img
-                      src={game.thumbnail}
-                      alt={game.title}
-                      className="w-12 h-8 rounded-lg object-cover shrink-0 bg-[#F0F9FF]"
-                    />
+                    <div className="w-12 h-8 rounded-lg overflow-hidden shrink-0 bg-[#F0F9FF]">
+                      <GameThumbnailImage
+                        src={game.thumbnail}
+                        slug={game.slug}
+                        title={game.title}
+                        primaryCategory={game.primaryCategory}
+                        gameType={game.gameType}
+                        alt={game.title}
+                        compact
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-bold text-slate-900 truncate">{game.title}</div>
                       <div className="text-xs text-slate-500 capitalize">

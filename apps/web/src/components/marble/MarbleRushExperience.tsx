@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import React, { useRef, useState } from 'react';
 import { GamePlayerClient } from '@/components/GamePlayerClient';
+import { GameThumbnailImage } from '@/components/GameThumbnailImage';
 import { apiFetch } from '@/lib/api-client';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -73,9 +74,14 @@ export function MarbleRushExperience({
             className="lg:col-span-7"
           >
             <div className="relative aspect-[16/10] rounded-3xl overflow-hidden border border-sky-500/35 bg-[#040914] shadow-[0_28px_70px_-20px_rgba(56,189,248,0.38)]">
-              <img
+              <GameThumbnailImage
                 src={game.bannerImage ?? game.thumbnail}
+                slug={game.slug}
+                title={game.title}
+                primaryCategory={game.primaryCategory}
+                gameType={game.gameType}
                 alt={game.title}
+                loading="eager"
                 className="w-full h-full object-cover"
               />
             </div>
@@ -239,8 +245,16 @@ export function MarbleRushExperience({
                 href={`/games/${item.slug}`}
                 className="rounded-2xl border border-slate-800 bg-[#0B1222] overflow-hidden hover:border-sky-400/50 transition-colors"
               >
-                <div className="aspect-[16/10] bg-[#070C18]">
-                  <img src={item.thumbnail} alt={item.title} className="w-full h-full object-cover" />
+                <div className="aspect-[16/10] bg-[#070C18] overflow-hidden">
+                  <GameThumbnailImage
+                    src={item.thumbnail}
+                    slug={item.slug}
+                    title={item.title}
+                    primaryCategory={item.primaryCategory}
+                    gameType={item.gameType}
+                    alt={item.title}
+                    className="w-full h-full object-cover"
+                  />
                 </div>
                 <div className="p-3.5">
                   <div className="text-sm font-extrabold text-white truncate">{item.title}</div>

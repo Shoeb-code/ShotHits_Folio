@@ -23,6 +23,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 import { GamePlayerClient } from '@/components/GamePlayerClient';
+import { GameThumbnailImage } from '@/components/GameThumbnailImage';
 import { apiFetch } from '@/lib/api-client';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -609,8 +610,12 @@ export function ApexCircuitExperience({
                   className="group rounded-[1.5rem] bg-[#070A10] border border-slate-800 hover:border-[#0284C7] overflow-hidden shadow-[0_18px_36px_-20px_rgba(0,0,0,0.85)] hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between"
                 >
                   <div className="relative aspect-[16/10] bg-[#0F172A] overflow-hidden">
-                    <img
+                    <GameThumbnailImage
                       src={item.thumbnail}
+                      slug={item.slug}
+                      title={item.title}
+                      primaryCategory={item.primaryCategory}
+                      gameType={item.gameType}
                       alt={item.title}
                       loading="lazy"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"

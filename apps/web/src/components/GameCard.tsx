@@ -5,6 +5,7 @@ import { Play, Users } from 'lucide-react';
 import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from 'motion/react';
 import Link from 'next/link';
 import React, { useEffect, useState } from 'react';
+import { GameThumbnailImage } from '@/components/GameThumbnailImage';
 
 function formatPlayCount(count: number): string {
   if (count >= 1000) {
@@ -102,10 +103,14 @@ export function GameCard({
             isShowcase ? 'aspect-[16/10]' : 'aspect-video'
           }`}
         >
-          <motion.img
+          <GameThumbnailImage
             src={game.thumbnail}
+            slug={game.slug}
+            title={game.title}
+            primaryCategory={game.primaryCategory}
+            gameType={game.gameType}
             alt={game.title}
-            style={
+            motionStyle={
               prefersReducedMotion || isTouch
                 ? undefined
                 : { x: imgX, y: imgY }

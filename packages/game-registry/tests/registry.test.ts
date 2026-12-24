@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   CORE_GAME_REGISTRY,
@@ -68,5 +70,20 @@ describe('Game Registry', () => {
     expect(similarToRunner.filter((g) => getCanonicalGameKey(g) === getCanonicalGameKey(apex!)).length).toBe(1);
     const similarToApex = getSimilarGames(withFakeDup, apex!, 4);
     expect(similarToApex.some((g) => getCanonicalGameKey(g) === getCanonicalGameKey(apex!))).toBe(false);
+  });
+
+  it('maps every game thumbnail to its own existing public SVG asset', () => {
+    const publicDir = path.resolve(__dirname, '../../../apps/web/public');
+    for (const game of CORE_GAME_REGISTRY) {
+      expect(game.thumbnail).toBe(`/thumbnails/${game.slug}.svg`);
+      if (game.bannerImage) {
+        const bannerPath = path.join(publicDir, game.bannerImage.replace(/^\//, ''));
+        expect(fs.existsSync(bannerPath)).toBe(true);
+      }
+      const thumbPath = path.join(publicDir, game.thumbnail.replace(/^\//, ''));
+      expect(fs.existsSync(thumbPath), `Missing thumbnail file for ${game.slug}`).toBe(true);
+      const svg = fs.readFileSync(thumbPath, 'utf8');
+      expect(svg).toContain('<svg');
+    }
   });
 });

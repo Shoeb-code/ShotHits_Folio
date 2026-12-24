@@ -4,6 +4,7 @@ import { ArrowRight, Play, Sparkles, Users } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
 import React from 'react';
+import { GameThumbnailImage } from '@/components/GameThumbnailImage';
 import type { DiscoveryPortalEntry } from './discovery-logic';
 
 export function PortalInformationPanel({
@@ -39,8 +40,12 @@ export function PortalInformationPanel({
             href={`/games/${game.slug}`}
             className="relative w-full sm:w-32 lg:w-32 aspect-[16/10] sm:aspect-square rounded-2xl overflow-hidden bg-[#F0F9FF] border border-slate-200/80 shrink-0 group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7]"
           >
-            <img
+            <GameThumbnailImage
               src={game.thumbnail}
+              slug={game.slug}
+              title={game.title}
+              primaryCategory={game.primaryCategory}
+              gameType={game.gameType}
               alt={game.title}
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             />

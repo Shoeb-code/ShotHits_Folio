@@ -30,6 +30,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { GamePlayerClient } from '@/components/GamePlayerClient';
+import { GameThumbnailImage } from '@/components/GameThumbnailImage';
 import { apiFetch } from '@/lib/api-client';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -168,8 +169,12 @@ function SimilarPuzzleCard({
     >
       <Link href={`/games/${item.slug}`} className="block">
         <div className="relative aspect-[16/10] bg-[#070C18] overflow-hidden">
-          <img
+          <GameThumbnailImage
             src={item.thumbnail}
+            slug={item.slug}
+            title={item.title}
+            primaryCategory={item.primaryCategory}
+            gameType={item.gameType}
             alt={item.title}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
           />

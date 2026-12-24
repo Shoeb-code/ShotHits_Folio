@@ -12,6 +12,7 @@ import {
 } from 'motion/react';
 import Link from 'next/link';
 import React, { useEffect, useMemo, useState } from 'react';
+import { GameThumbnailImage } from '@/components/GameThumbnailImage';
 import { buildRecommendations } from './recommendation-logic';
 
 export function RecommendedGamesStudio({
@@ -288,11 +289,15 @@ export function RecommendedGamesStudio({
                         transition={{ duration: 0.28, ease: 'easeOut' }}
                         className="w-full h-full"
                       >
-                        <motion.img
+                        <GameThumbnailImage
                           src={activeEntry.game.bannerImage || activeEntry.game.thumbnail}
+                          slug={activeEntry.game.slug}
+                          title={activeEntry.game.title}
+                          primaryCategory={activeEntry.game.primaryCategory}
+                          gameType={activeEntry.game.gameType}
                           alt={`${activeEntry.game.title} 3D game showcase`}
                           loading="lazy"
-                          style={tiltEnabled ? { x: artShiftX, y: artShiftY } : undefined}
+                          motionStyle={tiltEnabled ? { x: artShiftX, y: artShiftY } : undefined}
                           className="w-full h-full object-cover scale-[1.05] group-hover:scale-[1.09] transition-transform duration-500 will-change-transform"
                         />
                       </motion.div>
@@ -345,12 +350,19 @@ export function RecommendedGamesStudio({
                         aria-pressed={isSelected}
                         className="flex-1 min-w-0 flex items-center gap-3 text-left pl-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] rounded-lg"
                       >
-                        <img
-                          src={item.game.thumbnail}
-                          alt={item.game.title}
-                          loading="lazy"
-                          className="w-14 h-12 rounded-xl object-cover bg-[#E0F2FE] border border-slate-200/80 shrink-0"
-                        />
+                        <div className="w-14 h-12 rounded-xl overflow-hidden bg-[#E0F2FE] border border-slate-200/80 shrink-0">
+                          <GameThumbnailImage
+                            src={item.game.thumbnail}
+                            slug={item.game.slug}
+                            title={item.game.title}
+                            primaryCategory={item.game.primaryCategory}
+                            gameType={item.game.gameType}
+                            alt={item.game.title}
+                            loading="lazy"
+                            compact
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
                         <div className="min-w-0 flex-1 space-y-0.5">
                           <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#0284C7] capitalize truncate">
                             {item.game.primaryCategory.replace('-', ' ')}

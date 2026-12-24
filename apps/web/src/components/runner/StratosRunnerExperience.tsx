@@ -23,6 +23,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import React, { useRef, useState } from 'react';
 import { GamePlayerClient } from '@/components/GamePlayerClient';
+import { GameThumbnailImage } from '@/components/GameThumbnailImage';
 import { apiFetch } from '@/lib/api-client';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -464,8 +465,12 @@ export function StratosRunnerExperience({
                 className="group rounded-2xl overflow-hidden bg-[#0B1324] border border-slate-800 hover:border-[#38BDF8]/60 transition-all hover:-translate-y-1 flex flex-col"
               >
                 <div className="aspect-video overflow-hidden bg-slate-950">
-                  <img
+                  <GameThumbnailImage
                     src={item.thumbnail}
+                    slug={item.slug}
+                    title={item.title}
+                    primaryCategory={item.primaryCategory}
+                    gameType={item.gameType}
                     alt={item.title}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />

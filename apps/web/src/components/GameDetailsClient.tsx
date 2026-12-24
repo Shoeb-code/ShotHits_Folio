@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import React, { useState } from 'react';
 import { GameCard } from '@/components/GameCard';
+import { GameThumbnailImage } from '@/components/GameThumbnailImage';
 import { ApexCircuitExperience } from '@/components/racing/ApexCircuitExperience';
 import { StratosRunnerExperience } from '@/components/runner/StratosRunnerExperience';
 import { HexGridVaultExperience } from '@/components/vault/HexGridVaultExperience';
@@ -56,6 +57,7 @@ export function GameDetailsClient({
   }
   if (game.slug === 'snake-evolution-3d') {
     return <SnakeEvolutionExperience game={game} similar={similar} />;
+  }
   if (game.slug === 'water-sort-3d') {
     return <WaterSortExperience game={game} similar={similar} />;
   }
@@ -98,9 +100,14 @@ export function GameDetailsClient({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <div className="lg:col-span-7 space-y-6">
           <div className="relative aspect-video rounded-3xl overflow-hidden border border-[#E7E1FA] bg-white shadow-xl">
-            <img
+            <GameThumbnailImage
               src={game.bannerImage ?? game.thumbnail}
+              slug={game.slug}
+              title={game.title}
+              primaryCategory={game.primaryCategory}
+              gameType={game.gameType}
               alt={game.title}
+              loading="eager"
               className="w-full h-full object-cover"
             />
           </div>

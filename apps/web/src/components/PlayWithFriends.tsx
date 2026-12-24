@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import dynamic from 'next/dynamic';
+import { GameThumbnailImage } from '@/components/GameThumbnailImage';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -613,8 +614,12 @@ export function PlayWithFriends({
                 >
                   <Link href={`/games/${game.slug}`} className="block group">
                     <div className="relative aspect-[16/10] bg-[#F0F9FF] overflow-hidden">
-                      <img
+                      <GameThumbnailImage
                         src={game.thumbnail}
+                        slug={game.slug}
+                        title={game.title}
+                        primaryCategory={game.primaryCategory}
+                        gameType={game.gameType}
                         alt={game.title}
                         loading="lazy"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
